@@ -114,6 +114,35 @@ const messages = {
     // Offline fallback; live entries come from the repository changelog API.
     "changelog.entries": [
       {
+        version: "0.45.1",
+        dateISO: "2026-12-01",
+        date: "December 1, 2026",
+        title: "Warren makes the update control keep its promise and renders Markdown and HTML in the editor.",
+        summary:
+          "A release that makes the update control do what its click promises, opens Markdown and HTML in the Embedded Editor as rendered pages, and stops a Host from mistaking a passive subscriber for someone who can answer the terminal. Clicking the update disc now downloads the release in the background and turns into a restart action once it is staged, and only that second click shows the installing overlay; the disc keeps its arrow, and a turning ring replaces it while the download runs. .md, .html and .htm files open in preview and toggle back to source with ⇧⌘V. Terminal queries are answered by the Host unless a focused peer is receiving the bytes and can reply itself, so a TUI that asks about a mode no longer waits for an answer that never comes. The JSON control protocol remains at 4.0: no method was added or changed, and this release migrates no state.",
+        sections: [
+          {
+            title: "Fixed",
+            items: [
+              "Download on click, then offer a restart. The update indicator appeared only when the download was already staged, so the first click fell through to the installing overlay and the app looked busy before it had fetched anything. The indicator now appears as soon as a release is found; clicking it downloads in the background with a quiet, non-clickable state; once the release is staged the indicator becomes a restart action, and only that click shows the installing overlay.",
+              "Show the arrow inside the update disc. The halo behind the glyph draws a solid core in the same tint, so it filled the cut-out arrow and left a plain blue dot. The glyph is painted in its own colour, and downloading uses the accent arrow inside a turning ring instead of a static mark.",
+              "Answer terminal queries unless a focused peer receives them. The Host skipped its own query responder whenever any peer was attached, but a passive or unfocused subscriber cannot write input back to the PTY, and a newly subscribing peer receives only the post-checkpoint snapshot instead of the catch-up bytes. Such a session answered nothing, so a TUI waiting for a DECRQM or OSC reply timed out and disabled the feature it asked about. The Host now answers unless the peer receiving these bytes already holds the focused control lease.",
+              "Open editor files through a payload URL. The file URI was assembled by string concatenation, so a path with characters that need percent-encoding, or a remote authority carrying a port, produced a URI the editor could not resolve. The URI is now built with URLComponents and passed in the open payload.",
+              "Preview Markdown and HTML automatically. The Embedded Editor installed no association for either format, so a .md or .html file opened as source. The managed profile now associates .md with VS Code's built-in Markdown preview and .html/.htm with a small bundled Warren preview extension, and ⇧⌘V or the sidebar control toggles back to source. The extension is written into the managed extensions directory during prepare, so preview works offline, and an association a user already made is kept.",
+              "Drop the mark from the empty worktree stage. The panel showed a terminal icon above \"No sessions here yet\"; the icon is gone and the title reads \"No sessions here\", so the empty state points at the tab bar instead of repeating a glyph the window already carries.",
+            ],
+          },
+          {
+            title: "Release notes",
+            items: [
+              "The JSON control protocol remains at 4.0, no method was added or changed, and this release migrates no state.",
+              "Nothing persisted changes shape.",
+              "Local packaging uses the available Apple Development signing identity and is not notarized; the archive is suitable for internal or temporary testing, not general public distribution.",
+            ],
+          },
+        ],
+      },
+      {
         version: "0.45.0",
         dateISO: "2026-11-26",
         date: "November 26, 2026",
@@ -2367,6 +2396,35 @@ const messages = {
     "changelog.error": "更新日志暂时不可用，可以先查看仓库。",
     // Offline fallback; live entries come from the repository changelog API.
     "changelog.entries": [
+      {
+        version: "0.45.1",
+        dateISO: "2026-12-01",
+        date: "2026 年 12 月 1 日",
+        title: "Warren 让更新控件兑现它的点击，并在编辑器里渲染 Markdown 与 HTML。",
+        summary:
+          "这个版本让更新控件兑现它的点击，让内嵌编辑器把 Markdown 与 HTML 当作渲染后的页面打开，并让 Host 不再把被动订阅者当作能替终端回话的人。点一下更新圆盘现在会在后台下载，暂存好之后才变成重启动作，只有那一次点击才会显示安装遮罩；圆盘保留自己的箭头，下载期间则用转动的一圈代替它。.md、.html 与 .htm 文件会自动以预览打开，用 ⇧⌘V 切回源码。终端查询由 Host 回答，除非收到这些字节的正是持有焦点的对端、它自己能回；于是询问某个模式的 TUI 不再等一个永远不来的回答。JSON 控制协议仍为 4.0：没有新增或改动任何方法，本版本不迁移任何状态。",
+        sections: [
+          {
+            title: "修正",
+            items: [
+              "点一下就开始下载，暂存好之后再提供重启。更新指示原先只在下载已经暂存后才出现，所以第一次点击直接落到安装遮罩上，应用在还没取到任何东西时就显得很忙。现在只要发现有新版本，指示就会出现；点它会安静地在后台下载（期间不可再点）；暂存完成后指示变成重启动作，只有那一次点击才会显示安装遮罩。",
+              "让更新圆盘显示出里面的箭头。图标背后的光晕会用同一个色调画出一块实心核心，于是把镂空的箭头填满，只剩一个蓝色圆点。现在图标用自己的颜色绘制，下载时则在转动的一圈里显示强调色的箭头，而不是一个静止的标记。",
+              "终端查询由 Host 回答，除非收到字节的是持有焦点的对端。原先只要有任何对端连着，Host 就跳过自己的查询应答器，但被动或无焦点订阅者无法把输入写回 PTY，而新订阅的对端只会收到 checkpoint 之后的快照，收不到追平的那些字节。这样的会话什么也不回答，于是等待 DECRQM 或 OSC 回复的 TUI 超时，并把它刚才询问的功能关掉。现在 Host 会回答，除非收到这些字节的对端已经持有焦点控制租约。",
+              "编辑器通过 payload URL 打开文件。文件 URI 原先靠字符串拼接，于是需要百分号转义的路径、或带端口的 remote authority，会生成编辑器解析不了的 URI。现在 URI 用 URLComponents 构造，并通过 open 的 payload 传入。",
+              "Markdown 与 HTML 自动预览。内嵌编辑器原先没有为这两种格式装任何关联，于是 .md 或 .html 文件以源码打开。托管配置现在把 .md 关联到 VS Code 内置的 Markdown 预览，把 .html/.htm 关联到一个很小的内置 Warren 预览扩展，用 ⇧⌘V 或侧边控件切回源码。该扩展在 prepare 阶段写入托管的扩展目录，所以离线也能预览，而用户自己已经建立的关联会保留。",
+              "去掉空 worktree 面板上的图标。面板原先在「No sessions here yet」上方画了一个终端图标；现在图标已经去掉，标题是「No sessions here」，于是空状态指向 tab 栏，而不是重复一个窗口里已经有的图标。",
+            ],
+          },
+          {
+            title: "版本说明",
+            items: [
+              "JSON 控制协议仍为 4.0，没有新增或改动任何方法，本版本不迁移任何状态。",
+              "没有任何持久化的形状改变。",
+              "本地打包使用可用的 Apple Development 签名身份，未做公证；该归档适合内部或临时测试，不适合面向公众分发。",
+            ],
+          },
+        ],
+      },
       {
         version: "0.45.0",
         dateISO: "2026-11-26",

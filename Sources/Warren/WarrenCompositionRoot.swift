@@ -553,6 +553,20 @@ struct WarrenCompositionRoot: View {
                 updateStatus = .available(version: release.displayVersion)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: WarrenUpdateNotification.downloading)) { note in
+            guard let release = note.userInfo?[WarrenUpdateNotification.keyRelease] as? WarrenRelease else {
+                return
+            }
+            updateStatus = .downloading(version: release.displayVersion)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: WarrenUpdateNotification.downloaded)) { note in
+            guard let release = note.userInfo?[WarrenUpdateNotification.keyRelease] as? WarrenRelease else {
+                return
+            }
+            withAnimation(WarrenMotion.animation(.overlay, reduceMotion: reduceMotion)) {
+                updateStatus = .downloaded(version: release.displayVersion)
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: WarrenUpdateNotification.installing)) { _ in
             withAnimation(WarrenMotion.animation(.overlay, reduceMotion: reduceMotion)) {
                 updateStatus = .updating
@@ -2058,8 +2072,7 @@ private struct WarrenTerminalStatusPill: View {
 private struct WarrenEmptyWorkspacePanel: View {
     var body: some View {
         WarrenDesktopEmptyStage(
-            mark: .symbol("apple.terminal"),
-            title: "No sessions here yet",
+            title: "No sessions here",
             message: "Start a shell or an Agent from + in the tab bar.",
             // Only what starts a Session: tab and pane shortcuts have
             // nothing to act on until one is open.

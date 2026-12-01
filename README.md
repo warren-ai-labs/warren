@@ -302,7 +302,10 @@ on a random loopback-only port, uses an isolated profile under
 process group when the local endpoint or app window goes away. After the editor
 is ready, Warren installs `golang.go` and `rust-lang.rust-analyzer` in a
 background utility task; extension downloads never block the editor from
-opening. Existing VS Code and Cursor profiles are not read or modified.
+opening. Markdown (`.md`) and HTML (`.html`/`.htm`) files open in preview
+automatically—using VS Code's built-in Markdown preview and a bundled Warren
+HTML preview extension—and toggle back to source with `⇧⌘V` or the sidebar
+preview control. Existing VS Code and Cursor profiles are not read or modified.
 
 The managed profile uses Warren's Ember colors and a compact editor layout:
 the File Explorer lives on the right, while the Activity Bar, title controls,

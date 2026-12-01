@@ -75,6 +75,10 @@ final class WarrenEmbeddedEditorTests: XCTestCase {
             into: [
                 "editor.wordWrap": "off",
                 "workbench.sideBar.location": "left",
+                "workbench.editorAssociations": [
+                    "*.svg": "custom.svgViewer",
+                    "*.md": "default",
+                ],
             ],
             appearance: .dark
         )
@@ -90,6 +94,11 @@ final class WarrenEmbeddedEditorTests: XCTestCase {
         XCTAssertEqual(settings["workbench.activityBar.location"] as? String, "top")
         XCTAssertEqual(settings["workbench.colorTheme"] as? String, "Default Dark Modern")
         XCTAssertEqual(settings["workbench.iconTheme"] as? String, "vs-seti")
+        let associations = settings["workbench.editorAssociations"] as? [String: String]
+        XCTAssertEqual(associations?["*.md"], "vscode.markdown.preview.editor")
+        XCTAssertEqual(associations?["*.html"], WarrenEmbeddedEditorHTMLPreviewExtension.viewType)
+        XCTAssertEqual(associations?["*.htm"], WarrenEmbeddedEditorHTMLPreviewExtension.viewType)
+        XCTAssertEqual(associations?["*.svg"], "custom.svgViewer")
         XCTAssertEqual(settings["window.customTitleBarVisibility"] as? String, "never")
         XCTAssertEqual(settings["window.density.editorTabHeight"] as? String, "compact")
         XCTAssertEqual(settings["editor.minimap.enabled"] as? Bool, false)
@@ -220,6 +229,67 @@ final class WarrenEmbeddedEditorTests: XCTestCase {
             WarrenEmbeddedEditorExtensionRegistry.installedExtensionIDs(in: root),
             ["golang.go"]
         )
+    }
+
+    func testWorkspaceURLEncodesFilePathsAndGotoLinePayload() throws {
+        let serverURL = URL(string: "http://127.0.0.1:54321/")!
+        let url = WarrenEmbeddedEditorConfiguration.workspaceURL(
+            serverURL: serverURL,
+            path: "/work/my repo",
+            filePath: "/work/my repo/docs/a #1.md",
+            line: 42,
+            column: 7
+        )
+        let components = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        let folder = components.queryItems?.first(where: { $0.name == "folder" })?.value
+        let payload = components.queryItems?.first(where: { $0.name == "payload" })?.value
+        XCTAssertEqual(folder, "/work/my repo")
+        let payloadData = try XCTUnwrap(payload?.data(using: .utf8))
+        let items = try XCTUnwrap(JSONSerialization.jsonObject(with: payloadData) as? [[String]])
+        XCTAssertEqual(items, [
+            ["gotoLineMode", "true"],
+            ["openFile", "vscode-remote://127.0.0.1:54321/work/my%20repo/docs/a%20%231.md:42:7"],
+        ])
+    }
+
+    func testHTMLPreviewExtensionInstallsAndRegistersInExistingManifest() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let manifestURL = root.appendingPathComponent("extensions.json")
+        let existingManifest: [[String: Any]] = [
+            [
+                "identifier": ["id": "golang.go"],
+                "version": "0.56.0",
+                "relativeLocation": "golang.go-0.56.0",
+            ],
+        ]
+        try JSONSerialization.data(withJSONObject: existingManifest).write(to: manifestURL)
+
+        try WarrenEmbeddedEditorHTMLPreviewExtension.install(in: root)
+        try WarrenEmbeddedEditorHTMLPreviewExtension.install(in: root)
+
+        let installed = WarrenEmbeddedEditorExtensionRegistry.installedExtensionIDs(in: root)
+        XCTAssertTrue(installed.contains(WarrenEmbeddedEditorHTMLPreviewExtension.identifier))
+
+        let extDir = root.appendingPathComponent(
+            WarrenEmbeddedEditorHTMLPreviewExtension.directoryName,
+            isDirectory: true
+        )
+        XCTAssertTrue(
+            FileManager.default.fileExists(
+                atPath: extDir.appendingPathComponent("extension.js").path
+            )
+        )
+
+        let updatedData = try Data(contentsOf: manifestURL)
+        let entries = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: updatedData) as? [[String: Any]]
+        )
+        let ids = entries.compactMap { ($0["identifier"] as? [String: Any])?["id"] as? String }
+        XCTAssertEqual(ids, ["golang.go", WarrenEmbeddedEditorHTMLPreviewExtension.identifier])
     }
 
     @MainActor
@@ -393,6 +463,18 @@ final class WarrenEmbeddedEditorTests: XCTestCase {
                 for: URL(string: "https://example.com")!
             ),
             .openExternally
+        )
+        XCTAssertEqual(
+            WarrenEmbeddedEditorNavigationPolicy.decision(
+                for: URL(string: "about:srcdoc")!
+            ),
+            .allow
+        )
+        XCTAssertEqual(
+            WarrenEmbeddedEditorNavigationPolicy.decision(
+                for: URL(string: "about:blank")!
+            ),
+            .allow
         )
         XCTAssertEqual(
             WarrenEmbeddedEditorNavigationPolicy.decision(
@@ -911,7 +993,7 @@ final class WarrenEmbeddedEditorTests: XCTestCase {
         XCTAssertTrue(source.contains("label: \"Git Commit Changes\""))
         XCTAssertTrue(source.contains("id: \"markdown-preview\""))
         XCTAssertTrue(source.contains("icon: \"open-preview\""))
-        XCTAssertTrue(source.contains("label: \"Markdown Preview\""))
+        XCTAssertTrue(source.contains("label: \"Toggle Preview\""))
         XCTAssertTrue(source.contains("id: \"reload\""))
         XCTAssertTrue(source.contains("KeyE"))
         XCTAssertTrue(source.contains("KeyF"))
@@ -940,6 +1022,7 @@ final class WarrenEmbeddedEditorTests: XCTestCase {
         )
         XCTAssertTrue(previewScript?.source.contains("color-scheme: dark") == true)
         XCTAssertTrue(previewScript?.source.contains("--vscode-editor-background") == true)
+        XCTAssertTrue(previewScript?.source.contains(":not([data-warren-html-preview])") == true)
     }
 
     @MainActor
@@ -1393,55 +1476,269 @@ final class WarrenEmbeddedEditorTests: XCTestCase {
         while webView.isHidden, ContinuousClock.now < revealDeadline {
             try await Task.sleep(for: .milliseconds(200))
         }
-        try await Task.sleep(for: .seconds(4))
 
-        let inspection = try await webView.evaluateJavaScript(#"""
-        (() => {
-            const ids = ["files", "search", "git", "markdown-preview", "reload"];
-            const sidebar = document.querySelector(".part.sidebar");
-            const editorEl = document.querySelector(".monaco-editor");
-            const editorAttrs = editorEl
-                ? Object.fromEntries([...editorEl.attributes].map((a) => [a.name, a.value]))
-                : null;
-            const statusItems = [...document.querySelectorAll(".part.statusbar .statusbar-item")].map((el) => ({
-                id: el.id,
-                aria: el.getAttribute("aria-label"),
-                text: el.textContent?.trim()
-            }));
-            const controls = Object.fromEntries(ids.map((id) => {
-                const el = document.querySelector(`.warren-sidebar-control-${id}`);
-                const rect = el?.getBoundingClientRect();
-                const style = el ? getComputedStyle(el) : null;
-                return [id, {
-                    present: el !== null,
-                    display: style?.display ?? null,
-                    width: rect ? Math.round(rect.width) : 0,
-                    height: rect ? Math.round(rect.height) : 0
-                }];
-            }));
-            return JSON.stringify({
-                sidebarWidth: sidebar ? Math.round(sidebar.getBoundingClientRect().width) : 0,
-                editorAttrs,
-                statusItems,
-                activeTab: document.querySelector(".part.editor .tab.active")?.getAttribute("aria-label")
-                    ?? document.querySelector(".part.editor .tab.active")?.textContent?.trim()
-                    ?? document.querySelector(".part.editor .tab")?.getAttribute("aria-label")
-                    ?? null,
-                controls
-            });
-        })();
-        """#)
-        let raw = try XCTUnwrap(inspection as? String)
-        let data = try XCTUnwrap(raw.data(using: .utf8))
-        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        let controls = try XCTUnwrap(json["controls"] as? [String: [String: Any]])
-        for id in ["files", "search", "git", "markdown-preview", "reload"] {
+        let controlIDs = ["files", "search", "git", "markdown-preview", "reload"]
+        var raw = "{}"
+        var controls: [String: [String: Any]] = [:]
+        let controlsDeadline = ContinuousClock.now + .seconds(15)
+        while ContinuousClock.now < controlsDeadline {
+            let inspection = try await webView.evaluateJavaScript(#"""
+            (() => {
+                const ids = ["files", "search", "git", "markdown-preview", "reload"];
+                const sidebar = document.querySelector(".part.sidebar");
+                const editorEl = document.querySelector(".monaco-editor");
+                const editorAttrs = editorEl
+                    ? Object.fromEntries([...editorEl.attributes].map((a) => [a.name, a.value]))
+                    : null;
+                const statusItems = [...document.querySelectorAll(".part.statusbar .statusbar-item")].map((el) => ({
+                    id: el.id,
+                    aria: el.getAttribute("aria-label"),
+                    text: el.textContent?.trim()
+                }));
+                const controls = Object.fromEntries(ids.map((id) => {
+                    const el = document.querySelector(`.warren-sidebar-control-${id}`);
+                    const rect = el?.getBoundingClientRect();
+                    const style = el ? getComputedStyle(el) : null;
+                    return [id, {
+                        present: el !== null,
+                        display: style?.display ?? null,
+                        width: rect ? Math.round(rect.width) : 0,
+                        height: rect ? Math.round(rect.height) : 0
+                    }];
+                }));
+                return JSON.stringify({
+                    sidebarWidth: sidebar ? Math.round(sidebar.getBoundingClientRect().width) : 0,
+                    editorAttrs,
+                    statusItems,
+                    activeTab: document.querySelector(".part.editor .tab.active")?.getAttribute("aria-label")
+                        ?? document.querySelector(".part.editor .tab.active")?.textContent?.trim()
+                        ?? document.querySelector(".part.editor .tab")?.getAttribute("aria-label")
+                        ?? null,
+                    controls
+                });
+            })();
+            """#)
+            if let snapshot = inspection as? String,
+               let data = snapshot.data(using: .utf8),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let parsedControls = json["controls"] as? [String: [String: Any]] {
+                raw = snapshot
+                controls = parsedControls
+                let allVisible = controlIDs.allSatisfy { id in
+                    guard let entry = parsedControls[id] else { return false }
+                    return entry["present"] as? Bool == true
+                        && entry["display"] as? String != "none"
+                        && (entry["width"] as? Int ?? 0) > 0
+                        && (entry["height"] as? Int ?? 0) > 0
+                }
+                if allVisible {
+                    break
+                }
+            }
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        for id in controlIDs {
             let entry = try XCTUnwrap(controls[id], "Missing control \(id): \(raw)")
             XCTAssertEqual(entry["present"] as? Bool, true, "\(id) should be present: \(raw)")
             XCTAssertNotEqual(entry["display"] as? String, "none", "\(id) should be visible: \(raw)")
             XCTAssertGreaterThan(entry["width"] as? Int ?? 0, 0, "\(id) should have positive width: \(raw)")
             XCTAssertGreaterThan(entry["height"] as? Int ?? 0, 0, "\(id) should have positive height: \(raw)")
         }
+    }
+
+    /// Opt-in live acceptance against the real `code-server` binary:
+    /// 1. Prewarm a workspace (empty editor), then `openFile` opens a file on the
+    ///    already-running web view.
+    /// 2. Subsequent `openFile` calls replace the active editor with the new file.
+    /// 3. `.md` files auto-open in Markdown Preview.
+    /// 4. `.html` files auto-open in `warren.htmlPreview` and load relative assets.
+    @MainActor
+    func testLiveCodeServerOpensFilesAfterPrewarmAndAutoPreviewsMarkdownAndHTML() async throws {
+        guard ProcessInfo.processInfo.environment["WARREN_LIVE_EDITOR_TEST"] == "1" else {
+            throw XCTSkip("Set WARREN_LIVE_EDITOR_TEST=1 to verify against a live code-server")
+        }
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("warren-live-open-\(UUID().uuidString)", isDirectory: true)
+        let tempSupport = tempRoot.appendingPathComponent("EmbeddedEditor", isDirectory: true)
+        let workspaceDir = tempRoot.appendingPathComponent("workspace", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempSupport, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: workspaceDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let firstFile = workspaceDir.appendingPathComponent("alpha.txt")
+        let markdownFile = workspaceDir.appendingPathComponent("guide.md")
+        let cssFile = workspaceDir.appendingPathComponent("theme.css")
+        let htmlFile = workspaceDir.appendingPathComponent("demo.html")
+
+        try "line 1\nline 2\nline 3\n".write(to: firstFile, atomically: true, encoding: .utf8)
+        try "# Warren Guide\n\nHello **preview**.\n".write(to: markdownFile, atomically: true, encoding: .utf8)
+        try "body { background-color: rgb(12, 34, 56); color: rgb(250, 240, 230); }\n".write(
+            to: cssFile,
+            atomically: true,
+            encoding: .utf8
+        )
+        try """
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="utf-8">
+          <link rel="stylesheet" href="theme.css">
+        </head>
+        <body><h1 id="title">Warren HTML Preview</h1></body>
+        </html>
+        """.write(to: htmlFile, atomically: true, encoding: .utf8)
+
+        let model = WarrenEmbeddedEditorModel(supportDirectory: tempSupport)
+        defer { model.stop() }
+
+        // 1. Prewarm the workspace just like selecting a workspace in Desktop.
+        model.prewarm(workspacePath: workspaceDir.path)
+
+        let readyDeadline = ContinuousClock.now + .seconds(25)
+        while ContinuousClock.now < readyDeadline {
+            if case .ready = model.phase, model.webView(workspacePath: workspaceDir.path) != nil {
+                break
+            }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        guard case .ready = model.phase,
+              let webView = model.webView(workspacePath: workspaceDir.path) else {
+            return XCTFail("Embedded editor did not reach ready phase: \(model.phase)")
+        }
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 960, height: 700),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = webView
+        webView.frame = window.contentLayoutRect
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+
+        func waitForRevealAndSettle() async throws {
+            let revealDeadline = ContinuousClock.now + .seconds(20)
+            while webView.isHidden, ContinuousClock.now < revealDeadline {
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            XCTAssertFalse(webView.isHidden, "WebView should reveal after navigation")
+            try await Task.sleep(for: .seconds(3))
+        }
+
+        func activeTabLabel() async throws -> String? {
+            let result = try await webView.evaluateJavaScript(#"""
+            document.querySelector(".part.editor .tab.active")?.getAttribute("aria-label")
+                ?? document.querySelector(".part.editor .tab.active")?.textContent?.trim()
+                ?? null
+            """#)
+            return result as? String
+        }
+
+        try await waitForRevealAndSettle()
+
+        // 2. Open a plain text file after prewarm (reusing existing webView).
+        model.openFile(workspacePath: workspaceDir.path, filePath: firstFile.path, line: 2, column: 1)
+        try await waitForRevealAndSettle()
+        let firstTab = try await activeTabLabel() ?? ""
+        XCTAssertTrue(firstTab.contains("alpha.txt"), "Expected alpha.txt tab, got: \(firstTab)")
+
+        // 3. Open a Markdown file and verify it auto-opens as Markdown Preview.
+        model.openFile(workspacePath: workspaceDir.path, filePath: markdownFile.path)
+        try await waitForRevealAndSettle()
+        var mdInfo: [String: Any] = [:]
+        var mdInfoRaw = "{}"
+        let mdDeadline = ContinuousClock.now + .seconds(12)
+        while ContinuousClock.now < mdDeadline {
+            mdInfoRaw = try await webView.evaluateJavaScript(#"""
+            JSON.stringify({
+                activeTab: document.querySelector(".part.editor .tab.active")?.getAttribute("aria-label") ?? "",
+                hasMonacoEditor: document.querySelector(".part.editor .monaco-editor") !== null,
+                hasWebviewFrame: document.querySelector(".part.editor iframe.webview, iframe.webview") !== null
+            })
+            """#) as? String ?? "{}"
+            if let parsed = try? JSONSerialization.jsonObject(with: Data(mdInfoRaw.utf8)) as? [String: Any] {
+                mdInfo = parsed
+                if parsed["hasWebviewFrame"] as? Bool == true {
+                    break
+                }
+            }
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        XCTAssertTrue(
+            (mdInfo["activeTab"] as? String ?? "").contains("guide.md"),
+            "Expected guide.md active tab: \(mdInfoRaw)"
+        )
+        XCTAssertEqual(mdInfo["hasMonacoEditor"] as? Bool, false, "Markdown should open in preview, not text editor: \(mdInfoRaw)")
+        XCTAssertEqual(mdInfo["hasWebviewFrame"] as? Bool, true, "Markdown preview should mount a webview frame: \(mdInfoRaw)")
+
+        // 4. Open an HTML file and verify warren.htmlPreview mounts its loopback preview iframe
+        // and serves both the HTML document and linked relative CSS.
+        model.openFile(workspacePath: workspaceDir.path, filePath: htmlFile.path)
+        try await waitForRevealAndSettle()
+        var htmlResult: [String: Any] = [:]
+        var previewURLString: String?
+        let htmlDeadline = ContinuousClock.now + .seconds(12)
+        while ContinuousClock.now < htmlDeadline {
+            let raw = try await webView.evaluateJavaScript(#"""
+            (() => {
+                const activeTab = document.querySelector(".part.editor .tab.active")?.getAttribute("aria-label") ?? "";
+                const hasMonacoEditor = document.querySelector(".part.editor .monaco-editor") !== null;
+                const outerFrames = [...document.querySelectorAll("iframe.webview")];
+                let previewSrc = null;
+                for (const outer of outerFrames) {
+                    try {
+                        const activeFrame = outer.contentDocument?.getElementById("active-frame");
+                        const previewFrame = activeFrame?.contentDocument?.getElementById("preview");
+                        if (previewFrame && previewFrame.src) {
+                            previewSrc = previewFrame.src;
+                            break;
+                        }
+                    } catch (_) {}
+                }
+                return JSON.stringify({
+                    activeTab,
+                    hasMonacoEditor,
+                    outerFrameCount: outerFrames.length,
+                    previewSrc
+                });
+            })()
+            """#) as? String ?? "{}"
+            if let parsed = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] {
+                htmlResult = parsed
+                if let src = parsed["previewSrc"] as? String, !src.isEmpty {
+                    previewURLString = src
+                    break
+                }
+            }
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        XCTAssertTrue(
+            (htmlResult["activeTab"] as? String ?? "").contains("demo.html"),
+            "Expected demo.html active tab: \(htmlResult)"
+        )
+        XCTAssertEqual(
+            htmlResult["hasMonacoEditor"] as? Bool,
+            false,
+            "HTML should open in preview, not text editor: \(htmlResult)"
+        )
+        let resolvedPreviewURL = try XCTUnwrap(
+            previewURLString.flatMap(URL.init(string:)),
+            "HTML preview should mount a loopback preview iframe: \(htmlResult)"
+        )
+        XCTAssertEqual(resolvedPreviewURL.host, "127.0.0.1")
+        let (htmlData, htmlResponse) = try await URLSession.shared.data(from: resolvedPreviewURL)
+        XCTAssertEqual((htmlResponse as? HTTPURLResponse)?.statusCode, 200)
+        XCTAssertTrue(
+            String(decoding: htmlData, as: UTF8.self).contains("Warren HTML Preview")
+        )
+        let cssURL = resolvedPreviewURL.deletingLastPathComponent().appendingPathComponent("theme.css")
+        let (cssData, cssResponse) = try await URLSession.shared.data(from: cssURL)
+        XCTAssertEqual((cssResponse as? HTTPURLResponse)?.statusCode, 200)
+        XCTAssertTrue(
+            String(decoding: cssData, as: UTF8.self).contains("rgb(12, 34, 56)")
+        )
     }
 
     @MainActor
@@ -1735,6 +2032,66 @@ final class WarrenEmbeddedEditorTests: XCTestCase {
         })();
         """#)
         XCTAssertEqual(swiftVisible as? Bool, false)
+    }
+
+    @MainActor
+    func testEditorChromeShowsPreviewControlForHTMLAndActivePreviewTabs() async throws {
+        let configuration = WKWebViewConfiguration()
+        WarrenEmbeddedEditorChrome.install(in: configuration, appearance: .dark)
+        let webView = WKWebView(
+            frame: CGRect(x: 0, y: 0, width: 320, height: 200),
+            configuration: configuration
+        )
+        let navigation = WarrenEmbeddedEditorTestNavigation()
+        await navigation.load(#"""
+        <div class="monaco-workbench">
+            <div class="part sidebar">
+                <div class="header-or-footer header">
+                    <div class="monaco-action-bar">
+                        <ul class="actions-container"></ul>
+                    </div>
+                </div>
+            </div>
+            <div class="part editor">
+                <div class="tab active" aria-label="index.html, HTML Preview">index.html</div>
+            </div>
+        </div>
+        """#, in: webView)
+        try await Task.sleep(for: .milliseconds(300))
+
+        let htmlTabVisible = try await webView.evaluateJavaScript(#"""
+        (() => {
+            const preview = document.querySelector(".warren-sidebar-control-markdown-preview");
+            return preview !== null && getComputedStyle(preview).display !== "none";
+        })();
+        """#)
+        XCTAssertEqual(htmlTabVisible as? Bool, true)
+
+        _ = try await webView.evaluateJavaScript(#"""
+        document.querySelector(".tab.active").setAttribute("aria-label", "Preview README.md");
+        """#)
+        try await Task.sleep(for: .milliseconds(100))
+
+        let mdTabVisible = try await webView.evaluateJavaScript(#"""
+        (() => {
+            const preview = document.querySelector(".warren-sidebar-control-markdown-preview");
+            return preview !== null && getComputedStyle(preview).display !== "none";
+        })();
+        """#)
+        XCTAssertEqual(mdTabVisible as? Bool, true)
+
+        _ = try await webView.evaluateJavaScript(#"""
+        document.querySelector(".tab.active").setAttribute("aria-label", "App.swift");
+        """#)
+        try await Task.sleep(for: .milliseconds(100))
+
+        let swiftTabVisible = try await webView.evaluateJavaScript(#"""
+        (() => {
+            const preview = document.querySelector(".warren-sidebar-control-markdown-preview");
+            return preview !== null && getComputedStyle(preview).display !== "none";
+        })();
+        """#)
+        XCTAssertEqual(swiftTabVisible as? Bool, false)
     }
 
     @MainActor

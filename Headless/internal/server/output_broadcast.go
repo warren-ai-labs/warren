@@ -64,7 +64,7 @@ func (s *Service) recordCursorOutput(sessionID string, data []byte, cursor ghost
 }
 
 func (s *Service) recordOutputWithCursor(sessionID string, data []byte, cursor *ghostline.Cursor) {
-	s.recordOutputWithCursorMode(sessionID, data, cursor, true)
+	s.recordOutputWithCursorMode(sessionID, data, cursor, true, nil)
 }
 
 // recordOutputWithCursorMode appends one complete reader batch before making
@@ -72,15 +72,26 @@ func (s *Service) recordOutputWithCursor(sessionID string, data []byte, cursor *
 // catches the Warren ring up to the Ghostline checkpoint cursor: those bytes
 // are already represented by the atomic state and must not be sent as a
 // second live stream to existing peers.
+//
+// subscribingPeer identifies the peer currently performing an atomic catch-up
+// (non-nil only when broadcast=false). Only a peer that already holds the
+// focused control lease and receives these raw bytes can write terminal query
+// replies back to the PTY; passive/unfocused subscribers cannot send input, and
+// a newly subscribing peer receives only the post-checkpoint snapshot instead
+// of the catch-up bytes. In every other case the Host's QueryResponder answers
+// so TUIs do not time out waiting for DECRQM/OSC replies and disable features
+// such as synchronized output (mode 2026).
 func (s *Service) recordOutputWithCursorMode(
 	sessionID string,
 	data []byte,
 	cursor *ghostline.Cursor,
 	broadcast bool,
+	subscribingPeer *wsPeer,
 ) {
 	s.outputMu.Lock()
 	outputSession := s.outputs[sessionID]
-	attached := len(s.peers[sessionID]) > 0
+	focused := s.focusedPeers[sessionID]
+	clientAnswersQueries := focused != nil && (broadcast || focused != subscribingPeer)
 	s.outputMu.Unlock()
 	if outputSession == nil || len(data) == 0 {
 		return
@@ -113,7 +124,7 @@ func (s *Service) recordOutputWithCursorMode(
 				s.bumpProgramRosterRevision()
 			}
 		}
-		if !attached {
+		if !clientAnswersQueries && outputSession.responder != nil {
 			replies = append(replies, outputSession.responder.Feed(chunk)...)
 		}
 		outputSession.mu.Unlock()
@@ -445,7 +456,7 @@ func (s *Service) reanchorAtomicOutput(
 	}
 	catchUpContext, cancelCatchUp := context.WithTimeout(ctx, s.commandTimeout())
 	catchUpStarted := time.Now()
-	catchUpSkipped, err := s.catchUpOutputCursor(catchUpContext, session, outputSession, cursor)
+	catchUpSkipped, err := s.catchUpOutputCursor(catchUpContext, session, outputSession, cursor, peer)
 	catchUpMS := time.Since(catchUpStarted).Milliseconds()
 	cancelCatchUp()
 	if err != nil {
@@ -543,6 +554,7 @@ func (s *Service) catchUpOutputCursor(
 	session api.Session,
 	outputSession *outputSession,
 	target ghostline.Cursor,
+	subscribingPeer *wsPeer,
 ) (bool, error) {
 	catchUpStarted := time.Now()
 	caughtUpBytes := 0
@@ -613,7 +625,7 @@ func (s *Service) catchUpOutputCursor(
 			caughtUpBytes += count
 			caughtUpRounds++
 			cursor := reader.Cursor()
-			s.recordOutputWithCursorMode(session.ID, readBuffer[:count], &cursor, false)
+			s.recordOutputWithCursorMode(session.ID, readBuffer[:count], &cursor, false, subscribingPeer)
 			if cursor == target {
 				return false, nil
 			}

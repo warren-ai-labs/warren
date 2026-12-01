@@ -90,16 +90,23 @@ struct WarrenEmbeddedEditorConfiguration: Equatable, Sendable {
         var queryItems = [URLQueryItem(name: "folder", value: path)]
         if let filePath {
             let host = serverURL.host.flatMap { $0.isEmpty ? nil : $0 } ?? "127.0.0.1"
-            let port = serverURL.port.map { ":\($0)" } ?? ""
-            var fileURIString = "vscode-remote://\(host)\(port)\(filePath)"
+            var fileURIComponents = URLComponents()
+            fileURIComponents.scheme = "vscode-remote"
+            fileURIComponents.host = host
+            fileURIComponents.port = serverURL.port
+            var remotePath = filePath
             var payloadItems: [[String]] = []
             if let line {
                 payloadItems.append(["gotoLineMode", "true"])
-                fileURIString += ":\(line)"
+                remotePath += ":\(line)"
                 if let column {
-                    fileURIString += ":\(column)"
+                    remotePath += ":\(column)"
                 }
             }
+            fileURIComponents.path = remotePath
+            let port = serverURL.port.map { ":\($0)" } ?? ""
+            let fileURIString = fileURIComponents.string
+                ?? "vscode-remote://\(host)\(port)\(remotePath)"
             payloadItems.append(["openFile", fileURIString])
             if let data = try? JSONSerialization.data(withJSONObject: payloadItems),
                let payloadString = String(data: data, encoding: .utf8) {
@@ -693,6 +700,11 @@ enum WarrenEmbeddedEditorProfile {
             "workbench.editor.pinnedTabSizing": "compact",
             "workbench.editor.showTabs": "multiple",
             "workbench.editor.tabSizing": "shrink",
+            "workbench.editorAssociations": [
+                "*.md": "vscode.markdown.preview.editor",
+                "*.html": WarrenEmbeddedEditorHTMLPreviewExtension.viewType,
+                "*.htm": WarrenEmbeddedEditorHTMLPreviewExtension.viewType,
+            ],
             "workbench.iconTheme": "vs-seti",
             "workbench.layoutControl.enabled": false,
             "workbench.navigationControl.enabled": false,
@@ -714,7 +726,454 @@ enum WarrenEmbeddedEditorProfile {
         into existing: [String: Any],
         appearance: WarrenEmbeddedEditorAppearance
     ) -> [String: Any] {
-        existing.merging(managedSettings(appearance: appearance)) { _, managed in managed }
+        var merged = existing.merging(managedSettings(appearance: appearance)) { _, managed in managed }
+        if let existingAssociations = existing["workbench.editorAssociations"] as? [String: String],
+           let managedAssociations = merged["workbench.editorAssociations"] as? [String: String] {
+            merged["workbench.editorAssociations"] = existingAssociations.merging(
+                managedAssociations
+            ) { _, managed in managed }
+        }
+        return merged
+    }
+}
+
+/// First-party custom editor extension that renders `.html` and `.htm` files
+/// automatically in the embedded editor.
+///
+/// VS Code ships a built-in custom editor for Markdown
+/// (`vscode.markdown.preview.editor`) but none for local HTML files, and Open
+/// VSX's `ms-vscode.live-server` contributes only commands rather than a
+/// `customEditors` viewType for `workbench.editorAssociations`. Installing this
+/// small extension directly into the managed extensions directory during
+/// `prepare` makes HTML preview work immediately and offline.
+enum WarrenEmbeddedEditorHTMLPreviewExtension {
+    static let publisher = "warren"
+    static let name = "html-preview"
+    static let version = "1.0.0"
+    static let identifier = "\(publisher).\(name)"
+    static let directoryName = "\(identifier)-\(version)"
+    static let viewType = "warren.htmlPreview"
+
+    static let manifestSource = #"""
+    {
+      "name": "html-preview",
+      "publisher": "warren",
+      "displayName": "Warren HTML Preview",
+      "description": "Automatic HTML preview for Warren's embedded editor.",
+      "version": "1.0.0",
+      "engines": {
+        "vscode": "^1.80.0"
+      },
+      "activationEvents": [
+        "onCustomEditor:warren.htmlPreview",
+        "onLanguage:html",
+        "onLanguage:markdown",
+        "onCustomEditor:vscode.markdown.preview.editor"
+      ],
+      "main": "./extension.js",
+      "contributes": {
+        "customEditors": [
+          {
+            "viewType": "warren.htmlPreview",
+            "displayName": "HTML Preview",
+            "selector": [
+              { "filenamePattern": "*.html" },
+              { "filenamePattern": "*.htm" }
+            ],
+            "priority": "option"
+          }
+        ],
+        "commands": [
+          {
+            "command": "warren.htmlPreview.openSource",
+            "title": "Open Source",
+            "category": "HTML Preview",
+            "icon": "$(go-to-file)"
+          },
+          {
+            "command": "warren.htmlPreview.openPreview",
+            "title": "Open Preview",
+            "category": "HTML Preview",
+            "icon": "$(open-preview)"
+          }
+        ],
+        "keybindings": [
+          {
+            "command": "warren.htmlPreview.openPreview",
+            "key": "shift+ctrl+v",
+            "mac": "shift+cmd+v",
+            "when": "editorLangId == html && !notebookEditorFocused"
+          },
+          {
+            "command": "warren.htmlPreview.openSource",
+            "key": "shift+ctrl+v",
+            "mac": "shift+cmd+v",
+            "when": "activeCustomEditorId == warren.htmlPreview"
+          },
+          {
+            "command": "markdown.showSource",
+            "key": "shift+ctrl+v",
+            "mac": "shift+cmd+v",
+            "when": "activeCustomEditorId == vscode.markdown.preview.editor || activeWebviewPanelId == markdown.preview"
+          }
+        ],
+        "menus": {
+          "editor/title": [
+            {
+              "command": "warren.htmlPreview.openSource",
+              "when": "activeCustomEditorId == warren.htmlPreview",
+              "group": "navigation"
+            },
+            {
+              "command": "warren.htmlPreview.openPreview",
+              "when": "editorLangId == html && !notebookEditorFocused",
+              "group": "navigation"
+            }
+          ]
+        }
+      }
+    }
+    """#
+
+    static let scriptSource = #"""
+    const crypto = require("crypto");
+    const fs = require("fs");
+    const http = require("http");
+    const path = require("path");
+    const vscode = require("vscode");
+
+    const VIEW_TYPE = "warren.htmlPreview";
+
+    const MIME_TYPES = {
+      ".css": "text/css; charset=utf-8",
+      ".gif": "image/gif",
+      ".htm": "text/html; charset=utf-8",
+      ".html": "text/html; charset=utf-8",
+      ".ico": "image/x-icon",
+      ".jpeg": "image/jpeg",
+      ".jpg": "image/jpeg",
+      ".js": "application/javascript; charset=utf-8",
+      ".json": "application/json; charset=utf-8",
+      ".mjs": "application/javascript; charset=utf-8",
+      ".png": "image/png",
+      ".svg": "image/svg+xml",
+      ".txt": "text/plain; charset=utf-8",
+      ".wasm": "application/wasm",
+      ".webp": "image/webp",
+      ".woff": "font/woff",
+      ".woff2": "font/woff2",
+    };
+
+    function escapeAttribute(value) {
+      return String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+    }
+
+    function contentTypeFor(filePath) {
+      return MIME_TYPES[path.extname(filePath).toLowerCase()] || "application/octet-stream";
+    }
+
+    function rootDirectoryFor(documentURI) {
+      const folder = vscode.workspace.getWorkspaceFolder(documentURI);
+      if (folder) {
+        return folder.uri.fsPath;
+      }
+      return path.dirname(documentURI.fsPath);
+    }
+
+    function isWithinRoot(rootDir, targetPath) {
+      const relative = path.relative(rootDir, targetPath);
+      return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+    }
+
+    function realPathOrResolved(targetPath) {
+      try {
+        return fs.realpathSync(targetPath);
+      } catch (_) {
+        return path.resolve(targetPath);
+      }
+    }
+
+    function startPreviewServer(document) {
+      const rootDir = realPathOrResolved(rootDirectoryFor(document.uri));
+      const docPath = realPathOrResolved(document.uri.fsPath);
+      const token = crypto.randomBytes(16).toString("hex");
+      const prefix = `/${token}/`;
+
+      const server = http.createServer((req, res) => {
+        if (req.method !== "GET" && req.method !== "HEAD") {
+          res.writeHead(405);
+          res.end();
+          return;
+        }
+        let pathname;
+        try {
+          pathname = decodeURIComponent(new URL(req.url, "http://127.0.0.1").pathname);
+        } catch (_) {
+          res.writeHead(400);
+          res.end();
+          return;
+        }
+        if (!pathname.startsWith(prefix)) {
+          res.writeHead(404);
+          res.end();
+          return;
+        }
+        const rel = pathname.slice(prefix.length);
+        let resolved = path.resolve(rootDir, rel);
+        if (!isWithinRoot(rootDir, resolved)) {
+          res.writeHead(403);
+          res.end();
+          return;
+        }
+        if (resolved === docPath) {
+          const body = Buffer.from(document.getText(), "utf8");
+          res.writeHead(200, {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+            "Content-Length": body.length,
+          });
+          res.end(req.method === "HEAD" ? undefined : body);
+          return;
+        }
+        fs.realpath(resolved, (realErr, realTarget) => {
+          if (realErr || !isWithinRoot(rootDir, realTarget)) {
+            res.writeHead(realErr ? 404 : 403);
+            res.end();
+            return;
+          }
+          fs.stat(realTarget, (statErr, stats) => {
+            if (statErr) {
+              res.writeHead(404);
+              res.end();
+              return;
+            }
+            const fileToServe = stats.isDirectory()
+              ? path.join(realTarget, "index.html")
+              : realTarget;
+            fs.readFile(fileToServe, (err, data) => {
+              if (err) {
+                res.writeHead(404);
+                res.end();
+                return;
+              }
+              res.writeHead(200, {
+                "Content-Type": contentTypeFor(fileToServe),
+                "Cache-Control": "no-store",
+                "Content-Length": data.length,
+              });
+              res.end(req.method === "HEAD" ? undefined : data);
+            });
+          });
+        });
+      });
+
+      return new Promise((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(0, "127.0.0.1", () => {
+          const { port } = server.address();
+          const relDoc = path
+            .relative(rootDir, docPath)
+            .split(path.sep)
+            .map(encodeURIComponent)
+            .join("/");
+          resolve({
+            server,
+            url: `http://127.0.0.1:${port}${prefix}${relDoc}`,
+          });
+        });
+      });
+    }
+
+    function buildShellHTML(previewURL) {
+      return `<!DOCTYPE html>
+    <html data-warren-html-preview="1">
+    <head>
+      <meta charset="utf-8">
+      <style>
+        html, body {
+          margin: 0 !important;
+          padding: 0 !important;
+          width: 100%;
+          height: 100%;
+          overflow: hidden;
+          background: #ffffff !important;
+        }
+        #preview {
+          border: 0;
+          width: 100%;
+          height: 100%;
+          display: block;
+          background: #ffffff;
+        }
+      </style>
+    </head>
+    <body>
+      <iframe id="preview" src="${escapeAttribute(previewURL)}"></iframe>
+      <script>
+        window.addEventListener("message", (event) => {
+          if (event.data && event.data.type === "reload") {
+            const frame = document.getElementById("preview");
+            if (frame) {
+              const url = new URL(event.data.url);
+              url.searchParams.set("_warren_rev", String(Date.now()));
+              frame.src = url.toString();
+            }
+          }
+        });
+      </script>
+    </body>
+    </html>`;
+    }
+
+    function activeDocumentURI(explicitURI) {
+      if (explicitURI && explicitURI.scheme) {
+        return explicitURI;
+      }
+      const activeTab = vscode.window.tabGroups.activeTabGroup?.activeTab;
+      const input = activeTab?.input;
+      if (input && input.uri) {
+        return input.uri;
+      }
+      return vscode.window.activeTextEditor?.document.uri;
+    }
+
+    function activate(context) {
+      const provider = {
+        async resolveCustomTextEditor(document, webviewPanel) {
+          webviewPanel.webview.options = {
+            enableScripts: true,
+          };
+          const { server, url } = await startPreviewServer(document);
+          webviewPanel.webview.html = buildShellHTML(url);
+
+          let updateTimer = null;
+          const scheduleReload = () => {
+            if (updateTimer) {
+              clearTimeout(updateTimer);
+            }
+            updateTimer = setTimeout(() => {
+              updateTimer = null;
+              webviewPanel.webview.postMessage({
+                type: "reload",
+                url,
+              });
+            }, 150);
+          };
+
+          const subscription = vscode.workspace.onDidChangeTextDocument((event) => {
+            if (event.document.uri.toString() === document.uri.toString()) {
+              scheduleReload();
+            }
+          });
+
+          webviewPanel.onDidDispose(() => {
+            if (updateTimer) {
+              clearTimeout(updateTimer);
+              updateTimer = null;
+            }
+            subscription.dispose();
+            server.close();
+          });
+        },
+      };
+
+      context.subscriptions.push(
+        vscode.window.registerCustomEditorProvider(VIEW_TYPE, provider, {
+          webviewOptions: { retainContextWhenHidden: true },
+          supportsMultipleEditorsPerDocument: false,
+        }),
+        vscode.commands.registerCommand("warren.htmlPreview.openSource", (uri) => {
+          const target = activeDocumentURI(uri);
+          if (target) {
+            return vscode.commands.executeCommand("vscode.openWith", target, "default");
+          }
+        }),
+        vscode.commands.registerCommand("warren.htmlPreview.openPreview", (uri) => {
+          const target = activeDocumentURI(uri);
+          if (target) {
+            return vscode.commands.executeCommand("vscode.openWith", target, VIEW_TYPE);
+          }
+        })
+      );
+    }
+
+    module.exports = { activate };
+    """#
+
+    nonisolated static func install(
+        in extensionsDirectory: URL,
+        fileManager: FileManager = .default
+    ) throws {
+        let extensionDirectory = extensionsDirectory.appendingPathComponent(
+            directoryName,
+            isDirectory: true
+        )
+        try fileManager.createDirectory(
+            at: extensionDirectory,
+            withIntermediateDirectories: true
+        )
+        try writeIfChanged(
+            Data(manifestSource.utf8),
+            to: extensionDirectory.appendingPathComponent("package.json")
+        )
+        try writeIfChanged(
+            Data(scriptSource.utf8),
+            to: extensionDirectory.appendingPathComponent("extension.js")
+        )
+        try registerInExtensionsManifestIfPresent(
+            extensionDirectory: extensionDirectory,
+            extensionsDirectory: extensionsDirectory,
+            fileManager: fileManager
+        )
+    }
+
+    private nonisolated static func writeIfChanged(_ data: Data, to url: URL) throws {
+        if (try? Data(contentsOf: url)) == data { return }
+        try data.write(to: url, options: .atomic)
+    }
+
+    /// Updates `extensions.json` when it already exists so `code-server` sees
+    /// the bundled extension immediately instead of relying on a first-time
+    /// directory scan. When `extensions.json` does not exist yet, `code-server`
+    /// scans the directory and generates the manifest itself.
+    private nonisolated static func registerInExtensionsManifestIfPresent(
+        extensionDirectory: URL,
+        extensionsDirectory: URL,
+        fileManager: FileManager
+    ) throws {
+        let manifestURL = extensionsDirectory.appendingPathComponent("extensions.json")
+        guard fileManager.fileExists(atPath: manifestURL.path),
+              let existingData = try? Data(contentsOf: manifestURL),
+              var entries = try? JSONSerialization.jsonObject(with: existingData)
+                as? [[String: Any]] else {
+            return
+        }
+
+        let path = extensionDirectory.standardizedFileURL.path
+        let entry: [String: Any] = [
+            "identifier": ["id": identifier],
+            "version": version,
+            "location": [
+                "$mid": 1,
+                "fsPath": path,
+                "external": extensionDirectory.standardizedFileURL.absoluteString,
+                "path": path,
+                "scheme": "file",
+            ],
+            "relativeLocation": directoryName,
+        ]
+
+        entries.removeAll { item in
+            let id = (item["identifier"] as? [String: Any])?["id"] as? String
+            return id?.lowercased() == identifier
+        }
+        entries.append(entry)
+
+        let updatedData = try JSONSerialization.data(
+            withJSONObject: entries,
+            options: [.sortedKeys]
+        )
+        try writeIfChanged(updatedData, to: manifestURL)
     }
 }
 
@@ -1645,20 +2104,26 @@ enum WarrenEmbeddedEditorChrome {
             {
                 id: "markdown-preview",
                 icon: "open-preview",
-                label: "Markdown Preview",
+                label: "Toggle Preview",
                 activate: (event) => {
+                    const startedInSource = !!markdownPreviewTarget();
                     dispatchShortcut(
                         event,
                         "v",
                         "KeyV",
                         markdownPreviewTarget()
                     );
-                    // The first invocation may race the markdown extension's
-                    // activation; a second press lands once it is ready.
-                    setTimeout(
-                        () => sendShortcut("v", "KeyV", markdownPreviewTarget()),
-                        350
-                    );
+                    // The first invocation from a source editor may race the
+                    // preview extension's activation; retry once only if the
+                    // source editor is still mounted so we never bounce back.
+                    if (startedInSource) {
+                        setTimeout(() => {
+                            const target = markdownPreviewTarget();
+                            if (target) {
+                                sendShortcut("v", "KeyV", target);
+                            }
+                        }, 350);
+                    }
                 }
             },
             {
@@ -1725,18 +2190,22 @@ enum WarrenEmbeddedEditorChrome {
                 if (actions.querySelector(`.${controlClass}-files`)) {
                     return;
                 }
+                const isPreviewableMode = (mode) =>
+                    /^\s*(markdown|html)\s*$/i.test(mode);
+                const isPreviewablePath = (value) =>
+                    /\.(md|markdown|mdown|mkd|mkdn|mdx|html?)(?:$|[?#,\s])/i.test(value);
                 const isMarkdown = () => {
                     const editor = workbench.querySelector(
                         ".monaco-editor.focused, .monaco-editor"
                     );
                     if (editor?.getAttribute("data-mode-id")) {
-                        return editor.getAttribute("data-mode-id") === "markdown";
+                        return isPreviewableMode(editor.getAttribute("data-mode-id"));
                     }
                     // VS Code 1.112 replaced Monaco's data-mode-id with the
                     // status bar language item and data-uri on .monaco-editor.
                     // Prefer the status bar mode when present (handles untitled
-                    // and extensionless Markdown), and fall back to data-uri
-                    // when the status bar has not mounted status.editor.mode.
+                    // and extensionless Markdown/HTML), and fall back to
+                    // data-uri or the active editor tab (for preview webviews).
                     const mode = workbench.querySelector(
                         '[id="status.editor.mode"]'
                     );
@@ -1744,10 +2213,20 @@ enum WarrenEmbeddedEditorChrome {
                         ?? mode?.textContent
                         ?? "";
                     if (modeName.trim()) {
-                        return /^\s*markdown\s*$/i.test(modeName);
+                        return isPreviewableMode(modeName);
                     }
                     const uri = editor?.getAttribute("data-uri") ?? "";
-                    return /\.(md|markdown|mdown|mkd|mkdn|mdx)(?:$|[?#])/i.test(uri);
+                    if (uri) {
+                        return isPreviewablePath(uri);
+                    }
+                    const activeTab = workbench.querySelector(
+                        ".part.editor .tab.active"
+                    );
+                    const tabName = activeTab?.getAttribute("data-resource-name")
+                        ?? activeTab?.getAttribute("aria-label")
+                        ?? activeTab?.textContent
+                        ?? "";
+                    return isPreviewablePath(tabName);
                 };
                 previewControl = undefined;
                 const mountedControls = controls.map((control) => {
@@ -1900,13 +2379,13 @@ enum WarrenEmbeddedEditorPreviewTheme {
                 const style = document.createElement("style");
                 style.id = styleID;
                 style.textContent = `
-                    :root,
-                    html,
-                    body {
+                    :root:not([data-warren-html-preview]),
+                    html:not([data-warren-html-preview]),
+                    html:not([data-warren-html-preview]) body {
                         color-scheme: \#(scheme) !important;
                     }
-                    html,
-                    body {
+                    html:not([data-warren-html-preview]),
+                    html:not([data-warren-html-preview]) body {
                         background-color: var(--vscode-editor-background, \#(palette.background)) !important;
                         color: var(--vscode-editor-foreground, \#(palette.foreground)) !important;
                     }
@@ -1931,6 +2410,10 @@ enum WarrenEmbeddedEditorNavigationDecision: Equatable {
 
 enum WarrenEmbeddedEditorNavigationPolicy {
     static func decision(for destination: URL) -> WarrenEmbeddedEditorNavigationDecision {
+        if destination.absoluteString == "about:srcdoc"
+            || destination.absoluteString == "about:blank" {
+            return .allow
+        }
         guard let scheme = destination.scheme?.lowercased(),
               scheme == "http" || scheme == "https" else {
             // vscode-webview:// and vscode-resource:// are handled by the
@@ -2259,14 +2742,10 @@ final class WarrenEmbeddedEditorModel: ObservableObject {
         line: Int? = nil,
         column: Int? = nil
     ) {
-        pendingOpenFile = PendingOpenFile(
-            workspacePath: workspacePath,
-            filePath: filePath,
-            line: line,
-            column: column
-        )
-        activate(workspacePath: workspacePath)
         if case .ready(let serverURL) = phase {
+            activeWorkspacePath = workspacePath
+            requestedWorkspacePaths = [workspacePath]
+            pendingOpenFile = nil
             ensureWebView(
                 workspacePath: workspacePath,
                 serverURL: serverURL,
@@ -2274,8 +2753,15 @@ final class WarrenEmbeddedEditorModel: ObservableObject {
                 line: line,
                 column: column
             )
-            pendingOpenFile = nil
+            return
         }
+        pendingOpenFile = PendingOpenFile(
+            workspacePath: workspacePath,
+            filePath: filePath,
+            line: line,
+            column: column
+        )
+        activate(workspacePath: workspacePath)
     }
 
     func activate(workspacePath: String, force: Bool = false) {
@@ -2363,6 +2849,7 @@ final class WarrenEmbeddedEditorModel: ObservableObject {
         activeWorkspacePath = nil
         requestedWorkspacePaths = []
         if resetPhase {
+            pendingOpenFile = nil
             phase = .idle
         }
     }
@@ -2549,24 +3036,17 @@ final class WarrenEmbeddedEditorModel: ObservableObject {
         if let existingWebView = webViews[workspacePath] {
             touchWebView(workspacePath)
             if let filePath {
-                Task { @MainActor [weak self, weak existingWebView] in
-                    guard let self, let existingWebView else { return }
-                    let cliLaunched = await self.openFileWithCLI(
-                        filePath: filePath,
-                        line: line,
-                        column: column
-                    )
-                    if !cliLaunched {
-                        let targetURL = WarrenEmbeddedEditorConfiguration.workspaceURL(
-                            serverURL: serverURL,
-                            path: workspacePath,
-                            filePath: filePath,
-                            line: line,
-                            column: column
-                        )
-                        existingWebView.load(URLRequest(url: targetURL))
-                    }
-                }
+                let targetURL = WarrenEmbeddedEditorConfiguration.workspaceURL(
+                    serverURL: serverURL,
+                    path: workspacePath,
+                    filePath: filePath,
+                    line: line,
+                    column: column
+                )
+                WarrenEmbeddedEditorPointerBridge.cancel(in: existingWebView)
+                WarrenEmbeddedEditorPageVisibility.conceal(existingWebView)
+                existingWebView.stopLoading()
+                existingWebView.load(URLRequest(url: targetURL))
             }
             return
         }
@@ -2583,73 +3063,6 @@ final class WarrenEmbeddedEditorModel: ObservableObject {
         )
         touchWebView(workspacePath)
         evictExcessWebViews()
-    }
-
-    @discardableResult
-    private func openFileWithCLI(
-        filePath: String,
-        line: Int? = nil,
-        column: Int? = nil
-    ) async -> Bool {
-        guard let executableURL = executableResolver(environment) else { return false }
-        let process = Process()
-        process.executableURL = executableURL
-        var arguments = [
-            "--user-data-dir", supportDirectory.appendingPathComponent("user-data", isDirectory: true).path,
-        ]
-        if let sessionSocketURL {
-            arguments += ["--session-socket", sessionSocketURL.path]
-        }
-        arguments += ["-r"]
-        var target = filePath
-        if let line {
-            target += ":\(line)"
-            if let column {
-                target += ":\(column)"
-            }
-        }
-        arguments += [target]
-        process.arguments = arguments
-        process.environment = environment
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        return await withCheckedContinuation { continuation in
-            final class ResumeGate: @unchecked Sendable {
-                private let lock = NSLock()
-                private var resumed = false
-
-                func claim() -> Bool {
-                    lock.withLock {
-                        guard !resumed else { return false }
-                        resumed = true
-                        return true
-                    }
-                }
-            }
-            let gate = ResumeGate()
-            let finish: @Sendable (Bool) -> Void = { success in
-                if gate.claim() {
-                    continuation.resume(returning: success)
-                }
-            }
-            process.terminationHandler = { terminated in
-                finish(terminated.terminationStatus == 0)
-            }
-            do {
-                try process.run()
-            } catch {
-                finish(false)
-                return
-            }
-            DispatchQueue.global(qos: .userInitiated).asyncAfter(
-                deadline: .now() + .milliseconds(1500)
-            ) {
-                if gate.claim() {
-                    process.terminate()
-                    continuation.resume(returning: false)
-                }
-            }
-        }
     }
 
     private func touchWebView(_ workspacePath: String) {
@@ -2905,6 +3318,10 @@ final class WarrenEmbeddedEditorModel: ObservableObject {
                     withIntermediateDirectories: true
                 )
             }
+            try WarrenEmbeddedEditorHTMLPreviewExtension.install(
+                in: configuration.extensionsDirectory,
+                fileManager: fileManager
+            )
             try writeManagedSettings(
                 configuration: configuration,
                 appearance: appearance

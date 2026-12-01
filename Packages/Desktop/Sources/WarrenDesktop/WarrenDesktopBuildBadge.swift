@@ -19,6 +19,11 @@ enum WarrenBuildVariant {
 public enum WarrenDesktopUpdateStatus: Equatable, Sendable {
     case none
     case available(version: String)
+    /// Downloading in the background. Warren keeps working, so the state
+    /// shows no progress and takes no clicks.
+    case downloading(version: String)
+    /// Downloaded and verified; a click restarts into it.
+    case downloaded(version: String)
     case updating
     case failed
 
@@ -28,6 +33,10 @@ public enum WarrenDesktopUpdateStatus: Equatable, Sendable {
             nil
         case .available:
             "Update"
+        case .downloading:
+            "Downloading"
+        case .downloaded:
+            "Restart to update"
         case .updating:
             "Updating…"
         case .failed:
@@ -37,9 +46,9 @@ public enum WarrenDesktopUpdateStatus: Equatable, Sendable {
 
     var isActionable: Bool {
         switch self {
-        case .available, .failed:
+        case .available, .downloaded, .failed:
             true
-        case .none, .updating:
+        case .none, .downloading, .updating:
             false
         }
     }
@@ -50,6 +59,10 @@ public enum WarrenDesktopUpdateStatus: Equatable, Sendable {
             nil
         case .available(let version):
             "New Warren version available: \(version)"
+        case .downloading(let version):
+            "Downloading Warren \(version)"
+        case .downloaded(let version):
+            "Warren \(version) is ready. Restart to update"
         case .updating:
             "Updating Warren"
         case .failed:
@@ -62,7 +75,11 @@ public enum WarrenDesktopUpdateStatus: Equatable, Sendable {
         case .none:
             nil
         case .available(let version):
-            "Warren \(version) is ready to install. Click to install it."
+            "Warren \(version) is available. Click to download it."
+        case .downloading(let version):
+            "Downloading Warren \(version). Warren will offer a restart when it is ready."
+        case .downloaded(let version):
+            "Warren \(version) is downloaded. Click to restart and update."
         case .updating:
             "Warren is installing an update."
         case .failed:
@@ -160,7 +177,7 @@ struct WarrenDesktopBuildBadge: View {
                 .onHover { isStatusHovered = $0 }
                 .animation(.easeOut(duration: WarrenMotion.feedbackDuration), value: isStatusHovered)
                 .accessibilityLabel(updateStatus.accessibilityLabel ?? label)
-                .accessibilityHint("Install or retry the Warren update")
+                .accessibilityHint("Download, install, or retry the Warren update")
             } else {
                 statusLabel(label: label, tokens: tokens)
             }
@@ -177,6 +194,15 @@ struct WarrenDesktopBuildBadge: View {
                     isActive: true,
                     size: 4,
                     accessibilityLabel: "Update ready"
+                )
+            case .downloading:
+                WarrenLoadingIndicator(size: 10, accessibilityLabel: "Downloading update")
+            case .downloaded:
+                WarrenStatusIndicator(
+                    color: color(for: updateStatus, tokens: tokens),
+                    isActive: true,
+                    size: 4,
+                    accessibilityLabel: "Update downloaded"
                 )
             case .updating:
                 WarrenLoadingIndicator(size: 10, accessibilityLabel: "Updating Warren")
@@ -207,7 +233,7 @@ struct WarrenDesktopBuildBadge: View {
         switch status {
         case .none:
             tokens.mutedForeground
-        case .available:
+        case .available, .downloading, .downloaded:
             tokens.info
         case .updating:
             tokens.amber
@@ -227,8 +253,11 @@ struct WarrenDesktopBuildBadge: View {
 /// bell. It is absent while there is nothing to say; otherwise its colour
 /// and motion carry the state without a word:
 ///
-/// - ready to install: an accent arrow with a slow halo, and a click
-///   installs;
+/// - available: an accent arrow with a slow halo, and a click downloads;
+/// - downloading: an accent arrow inside a ring that turns, taking no
+///   clicks;
+/// - downloaded: an accent restart arrow with the halo, and a click
+///   restarts into the update;
 /// - installing: an amber arrow inside a ring that turns;
 /// - failed: a red retry arrow, and a click retries.
 struct WarrenDesktopUpdateIcon: View {
@@ -257,7 +286,7 @@ struct WarrenDesktopUpdateIcon: View {
         .frame(width: Self.size, height: WarrenLayoutMetrics.tabPillHeight)
         .warrenTooltip(status.helpText ?? "")
         .accessibilityLabel(status.accessibilityLabel ?? "")
-        .accessibilityHint(status.isActionable ? "Install or retry the Warren update" : "")
+        .accessibilityHint(status.isActionable ? "Restart to update Warren, or retry a failed update" : "")
         .warrenSemanticElement(
             id: "sidebar.update",
             role: .button,
@@ -282,37 +311,22 @@ struct WarrenDesktopUpdateIcon: View {
         case .none:
             EmptyView()
         case .available:
-            // An update can wait for days, so the arrow itself holds still:
-            // a SwiftUI `repeatForever` redraws the whole hosting view every
-            // frame, which starves the terminal renderer. The motion is the
-            // Core Animation pulse every activity dot uses, which also stops
-            // the moment Reduce Motion is turned on.
-            Image(systemName: "arrow.down.circle.fill")
-                .font(.system(size: 14, weight: .regular))
-                .foregroundStyle(tint)
-                .background {
-                    // A halo that swells out from behind the arrow.
-                    WarrenStatusIndicator(
-                        color: tint,
-                        isActive: true,
-                        size: 12,
-                        intensity: .quiet,
-                        accessibilityLabel: "Update ready"
-                    )
-                    .accessibilityHidden(true)
-                }
-        case .updating:
+            haloedDisc("arrow.down.circle.fill", tint: tint)
+        case .downloading, .updating:
+            // The download mark most apps use: an arrow inside a ring whose arc
+            // turns. Turned by Core Animation, like the halo: a SwiftUI
+            // `repeatForever` would redraw the hosting view every frame.
             ZStack {
                 Circle()
                     .stroke(tint.opacity(0.22), lineWidth: 1.5)
-                // Turned by Core Animation, like the halo above: a SwiftUI
-                // `repeatForever` would redraw the hosting view every frame.
                 WarrenDesktopUpdateRing(color: tint, isAnimating: isAnimating)
                 Image(systemName: "arrow.down")
                     .font(.system(size: 7.5, weight: .bold))
                     .foregroundStyle(tint)
             }
             .frame(width: 14, height: 14)
+        case .downloaded:
+            haloedDisc("arrow.clockwise.circle.fill", tint: tint)
         case .failed:
             // The same mark the header's chip wears: a red exclamation says
             // "something went wrong" at a glance, where a circular arrow said
@@ -323,10 +337,36 @@ struct WarrenDesktopUpdateIcon: View {
         }
     }
 
+    /// A filled disc with a slow halo swelling out from behind it.
+    ///
+    /// An update can wait for days, so the disc itself holds still: the motion
+    /// is the Core Animation pulse every activity dot uses, which also stops
+    /// the moment Reduce Motion is turned on. The halo draws a solid core in
+    /// the same tint, and the glyph in a `.circle.fill` symbol is a cut-out,
+    /// so the glyph is painted in its own colour; left as a cut-out, the core
+    /// filled it and the mark read as a plain dot.
+    private func haloedDisc(_ symbol: String, tint: Color) -> some View {
+        Image(systemName: symbol)
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(Color.white, tint)
+            .font(.system(size: 14, weight: .regular))
+            .background {
+                WarrenStatusIndicator(
+                    color: tint,
+                    isActive: true,
+                    size: 12,
+                    intensity: .quiet,
+                    accessibilityLabel: ""
+                )
+                .accessibilityHidden(true)
+            }
+    }
+
     private func color(tokens: WarrenColorTokens) -> Color {
         switch status {
         case .none: tokens.mutedForeground
-        case .available: tokens.info
+        case .available, .downloaded: tokens.info
+        case .downloading: tokens.info
         case .updating: tokens.amber
         case .failed: tokens.destructive
         }

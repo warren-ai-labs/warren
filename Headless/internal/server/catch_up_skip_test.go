@@ -224,7 +224,7 @@ func TestCatchUpOutputCursorReseedsInsteadOfCrawlingAnIncomparableGap(t *testing
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	started := time.Now()
-	skipped, err := service.catchUpOutputCursor(ctx, session, ringState, head)
+	skipped, err := service.catchUpOutputCursor(ctx, session, ringState, head, nil)
 	elapsed := time.Since(started)
 	if err != nil {
 		t.Fatalf("incomparable gap returned an error: %v", err)

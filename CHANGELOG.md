@@ -4,6 +4,67 @@ All notable changes to Warren are documented here.
 
 ## [Unreleased]
 
+## [0.45.1] - 2026-12-01
+
+A release that makes the update control do what its click promises, opens
+Markdown and HTML in the Embedded Editor as rendered pages, and stops a Host
+from mistaking a passive subscriber for someone who can answer the terminal.
+Clicking the update disc now downloads the release in the background and turns
+into a restart action once it is staged, and only that second click shows the
+installing overlay; the disc keeps its arrow, and a turning ring replaces it
+while the download runs. `.md`, `.html` and `.htm` files open in preview and
+toggle back to source with `⇧⌘V`. Terminal queries are answered by the Host
+unless a focused peer is receiving the bytes and can reply itself, so a TUI
+that asks about a mode no longer waits for an answer that never comes. The JSON
+control protocol remains at 4.0: no method was added or changed, and this
+release migrates no state.
+
+### Fixed
+
+- Download on click, then offer a restart. The update indicator appeared only
+  when the download was already staged, so the first click fell through to the
+  installing overlay and the app looked busy before it had fetched anything. The
+  indicator now appears as soon as a release is found; clicking it downloads in
+  the background with a quiet, non-clickable state; once the release is staged
+  the indicator becomes a restart action, and only that click shows the
+  installing overlay.
+- Show the arrow inside the update disc. The halo behind the glyph draws a solid
+  core in the same tint, so it filled the cut-out arrow and left a plain blue
+  dot. The glyph is painted in its own colour, and downloading uses the accent
+  arrow inside a turning ring instead of a static mark.
+- Answer terminal queries unless a focused peer receives them. The Host skipped
+  its own query responder whenever any peer was attached, but a passive or
+  unfocused subscriber cannot write input back to the PTY, and a newly
+  subscribing peer receives only the post-checkpoint snapshot instead of the
+  catch-up bytes. Such a session answered nothing, so a TUI waiting for a
+  DECRQM or OSC reply timed out and disabled the feature it asked about. The
+  Host now answers unless the peer receiving these bytes already holds the
+  focused control lease.
+- Open editor files through a payload URL. The file URI was assembled by string
+  concatenation, so a path with characters that need percent-encoding, or a
+  remote authority carrying a port, produced a URI the editor could not resolve.
+  The URI is now built with `URLComponents` and passed in the open payload.
+- Preview Markdown and HTML automatically. The Embedded Editor installed no
+  association for either format, so a `.md` or `.html` file opened as source.
+  The managed profile now associates `.md` with VS Code's built-in Markdown
+  preview and `.html`/`.htm` with a small bundled Warren preview extension, and
+  `⇧⌘V` or the sidebar control toggles back to source. The extension is written
+  into the managed extensions directory during `prepare`, so preview works
+  offline, and an association a user already made is kept.
+- Drop the mark from the empty worktree stage. The panel showed a terminal icon
+  above "No sessions here yet"; the icon is gone and the title reads "No
+  sessions here", so the empty state points at the tab bar instead of repeating
+  a glyph the window already carries.
+
+### Release notes
+
+- The JSON control protocol remains at 4.0, no method was added or changed, and
+  this release migrates no state.
+- Nothing persisted changes shape.
+- Local packaging uses the available Apple Development signing identity and is
+  not notarized; the archive is suitable for internal or temporary testing, not
+  general public distribution.
+
 ## [0.45.0] - 2026-11-26
 
 A release that fixes what a terminal draws while a program is halfway through a

@@ -96,8 +96,11 @@ private final class WarrenAppDelegate: NSObject, NSApplicationDelegate, NSWindow
     private var daemonMenuBarProcess: Process?
     private let updater = WarrenUpdater()
     private var availableRelease: WarrenRelease?
+    /// A downloaded and verified release waiting for a restart.
+    private var stagedUpdate: (release: WarrenRelease, applicationURL: URL)?
     private var updateMenuItem: NSMenuItem?
     private var updateCheckTask: Task<Void, Never>?
+    private var updateDownloadTask: Task<Void, Never>?
     private var updateInstallTask: Task<Void, Never>?
     private var cliInstallTask: Task<Void, Never>?
     private var updateNotificationObserver: NSObjectProtocol?
@@ -203,6 +206,7 @@ private final class WarrenAppDelegate: NSObject, NSApplicationDelegate, NSWindow
         // afterwards can tell it apart from another instance's.
         WarrenEmbeddedEditorServerReaper.endServersOwnedByCurrentProcess()
         updateCheckTask?.cancel()
+        updateDownloadTask?.cancel()
         updateInstallTask?.cancel()
         cliInstallTask?.cancel()
         if let updateNotificationObserver {
@@ -254,7 +258,7 @@ private final class WarrenAppDelegate: NSObject, NSApplicationDelegate, NSWindow
     }
 
     @objc private func checkForUpdates(_ sender: NSMenuItem) {
-        guard updateInstallTask == nil else { return }
+        guard updateInstallTask == nil, updateDownloadTask == nil else { return }
         if availableRelease != nil {
             installAvailableUpdate()
             return
@@ -264,12 +268,7 @@ private final class WarrenAppDelegate: NSObject, NSApplicationDelegate, NSWindow
         updateCheckTask?.cancel()
         updateCheckTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            defer {
-                self.updateMenuItem?.isEnabled = true
-                self.updateMenuItem?.title = self.availableRelease.map {
-                    "Install Update \($0.displayVersion)…"
-                } ?? "Check for Updates…"
-            }
+            defer { self.refreshUpdateMenuItem() }
             do {
                 if let release = try await self.updater.checkForUpdates(force: true) {
                     self.publishAvailableUpdate(release)
@@ -290,42 +289,97 @@ private final class WarrenAppDelegate: NSObject, NSApplicationDelegate, NSWindow
     }
 
     private func publishAvailableUpdate(_ release: WarrenRelease) {
+        if stagedUpdate?.release.tagName != release.tagName {
+            stagedUpdate = nil
+        }
         availableRelease = release
-        updateMenuItem?.title = "Install Update \(release.displayVersion)…"
+        publishUpdateState()
+    }
+
+    /// Tells the window and the menu where the update stands: available to
+    /// download, or downloaded and waiting for the restart.
+    private func publishUpdateState() {
+        refreshUpdateMenuItem()
+        if let release = stagedUpdate?.release {
+            NotificationCenter.default.post(
+                name: WarrenUpdateNotification.downloaded,
+                object: nil,
+                userInfo: [WarrenUpdateNotification.keyRelease: release]
+            )
+        } else if let release = availableRelease {
+            NotificationCenter.default.post(
+                name: WarrenUpdateNotification.available,
+                object: nil,
+                userInfo: [WarrenUpdateNotification.keyRelease: release]
+            )
+        }
+    }
+
+    private func refreshUpdateMenuItem() {
+        updateMenuItem?.isEnabled = true
+        if let release = stagedUpdate?.release {
+            updateMenuItem?.title = "Restart to Update \(release.displayVersion)…"
+        } else if let release = availableRelease {
+            updateMenuItem?.title = "Download Update \(release.displayVersion)…"
+        } else {
+            updateMenuItem?.title = "Check for Updates…"
+        }
+    }
+
+    /// The first click downloads the release while Warren keeps working; the
+    /// window shows no progress until the update is ready. The click after
+    /// that restarts into it.
+    private func installAvailableUpdate() {
+        guard updateInstallTask == nil, updateDownloadTask == nil else { return }
+        if let stagedUpdate {
+            restartIntoStagedUpdate(stagedUpdate.applicationURL)
+            return
+        }
+        guard let release = availableRelease else { return }
+        updateMenuItem?.isEnabled = false
+        updateMenuItem?.title = "Downloading Update…"
         NotificationCenter.default.post(
-            name: WarrenUpdateNotification.available,
+            name: WarrenUpdateNotification.downloading,
             object: nil,
             userInfo: [WarrenUpdateNotification.keyRelease: release]
         )
-    }
-
-    private func installAvailableUpdate() {
-        guard let release = availableRelease, updateInstallTask == nil else { return }
-        updateMenuItem?.isEnabled = false
-        updateMenuItem?.title = "Downloading Update…"
-        NotificationCenter.default.post(name: WarrenUpdateNotification.installing, object: nil)
-        updateInstallTask = Task { @MainActor [weak self] in
+        updateDownloadTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            defer { self.updateInstallTask = nil }
+            defer { self.updateDownloadTask = nil }
+            // Drop a release staged by an earlier session that never restarted.
+            await self.updater.discardStagedDownloads()
             do {
-                let stagedApplication = try await self.updater.downloadAndPrepare(release)
-                try self.applyStagedUpdate(stagedApplication)
+                let applicationURL = try await self.updater.downloadAndPrepare(release)
+                guard !Task.isCancelled else { return }
+                self.stagedUpdate = (release, applicationURL)
+                self.publishUpdateState()
             } catch {
-                self.updateMenuItem?.isEnabled = true
-                self.updateMenuItem?.title = "Install Update \(release.displayVersion)…"
-                NotificationCenter.default.post(
-                    name: WarrenUpdateNotification.available,
-                    object: nil,
-                    userInfo: [WarrenUpdateNotification.keyRelease: release]
-                )
-                NSLog("Unable to install Warren update: %@", error.localizedDescription)
-                NotificationCenter.default.post(
-                    name: WarrenUpdateNotification.failed,
-                    object: nil,
-                    userInfo: [WarrenUpdateNotification.keyError: error.localizedDescription]
-                )
+                NSLog("Unable to download Warren update: %@", error.localizedDescription)
+                self.reportUpdateFailure(error)
             }
         }
+    }
+
+    private func restartIntoStagedUpdate(_ applicationURL: URL) {
+        updateMenuItem?.isEnabled = false
+        NotificationCenter.default.post(name: WarrenUpdateNotification.installing, object: nil)
+        do {
+            try applyStagedUpdate(applicationURL)
+        } catch {
+            NSLog("Unable to install Warren update: %@", error.localizedDescription)
+            // The staged app may be the problem; a retry downloads it again.
+            stagedUpdate = nil
+            reportUpdateFailure(error)
+        }
+    }
+
+    private func reportUpdateFailure(_ error: Error) {
+        refreshUpdateMenuItem()
+        NotificationCenter.default.post(
+            name: WarrenUpdateNotification.failed,
+            object: nil,
+            userInfo: [WarrenUpdateNotification.keyError: error.localizedDescription]
+        )
     }
 
     /// Mounting a Warren disk image while Warren runs asks whether to install
@@ -367,17 +421,7 @@ private final class WarrenAppDelegate: NSObject, NSApplicationDelegate, NSWindow
                 try? NSWorkspace.shared.unmountAndEjectDevice(at: update.volumeURL)
                 try self.applyStagedUpdate(stagedApplication)
             } catch {
-                self.updateMenuItem?.isEnabled = true
-                if let release = self.availableRelease {
-                    self.updateMenuItem?.title = "Install Update \(release.displayVersion)…"
-                    NotificationCenter.default.post(
-                        name: WarrenUpdateNotification.available,
-                        object: nil,
-                        userInfo: [WarrenUpdateNotification.keyRelease: release]
-                    )
-                } else {
-                    self.updateMenuItem?.title = "Check for Updates…"
-                }
+                self.publishUpdateState()
                 NSLog("Unable to install Warren from disk image: %@", error.localizedDescription)
                 NotificationCenter.default.post(
                     name: WarrenUpdateNotification.failed,

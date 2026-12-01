@@ -74,7 +74,9 @@ public struct WarrenDesktopShotGallery: View {
             // preview builds use, so the two can be compared in one shot.
             HStack(spacing: 24) {
                 ForEach(Array([
-                    ("ready", WarrenDesktopUpdateStatus.available(version: "0.35.0")),
+                    ("available", WarrenDesktopUpdateStatus.available(version: "0.35.0")),
+                    ("downloading", .downloading(version: "0.35.0")),
+                    ("downloaded", .downloaded(version: "0.35.0")),
                     ("installing", .updating),
                     ("failed", .failed),
                 ].enumerated()), id: \.offset) { _, item in
@@ -90,7 +92,9 @@ public struct WarrenDesktopShotGallery: View {
 
             ForEach(Array([
                 ("Local build, no update", WarrenDesktopUpdateStatus.none),
-                ("Update ready", .available(version: "0.35.0")),
+                ("Update available", .available(version: "0.35.0")),
+                ("Downloading", .downloading(version: "0.35.0")),
+                ("Downloaded", .downloaded(version: "0.35.0")),
                 ("Installing", .updating),
                 ("Update failed", .failed),
             ].enumerated()), id: \.offset) { _, item in
@@ -112,8 +116,7 @@ public struct WarrenDesktopShotGallery: View {
         ZStack {
             galleryBackdrop
             WarrenDesktopEmptyStage(
-                mark: .symbol("apple.terminal"),
-                title: "No sessions here yet",
+                title: "No sessions here",
                 message: "Start a shell or an Agent from + in the tab bar.",
                 hints: [.init(keys: "⌘T", label: "New shell")]
             )

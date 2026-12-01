@@ -130,6 +130,10 @@ final class WarrenDesktopSidebarFootRenderTests: XCTestCase {
                   name: "foot-4-add-host", to: directory)
         try write(card(height: 60) { foot(hosts: others, update: .available(version: "0.32.0")) },
                   size: footSize, name: "foot-5-update-available", to: directory)
+        try write(card(height: 60) { foot(hosts: others, update: .downloading(version: "0.32.0")) },
+                  size: footSize, name: "foot-5b-update-downloading", to: directory)
+        try write(card(height: 60) { foot(hosts: others, update: .downloaded(version: "0.32.0")) },
+                  size: footSize, name: "foot-5c-update-downloaded", to: directory)
         try write(card(height: 60) { foot(hosts: others, update: .updating) },
                   size: footSize, name: "foot-6-update-installing", to: directory)
         try write(card(height: 60) { foot(hosts: others, update: .failed) },

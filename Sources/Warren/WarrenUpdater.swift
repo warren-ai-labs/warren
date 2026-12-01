@@ -181,6 +181,8 @@ struct WarrenDiskImageUpdate: Equatable, Sendable {
 enum WarrenUpdateNotification {
     static let available = Notification.Name("Warren.updateAvailable")
     static let installRequested = Notification.Name("Warren.installUpdateRequested")
+    static let downloading = Notification.Name("Warren.downloadingUpdate")
+    static let downloaded = Notification.Name("Warren.updateDownloaded")
     static let dismiss = Notification.Name("Warren.dismissUpdate")
     static let installing = Notification.Name("Warren.installingUpdate")
     static let failed = Notification.Name("Warren.updateFailed")
@@ -328,6 +330,23 @@ final class WarrenUpdater {
             throw WarrenUpdaterError.destinationNotWritable
         }
         return applicationURL
+    }
+
+    /// Removes earlier downloads left in the update cache, such as a release
+    /// staged in a session that quit without restarting into it. Installer
+    /// scripts are kept because one may be running.
+    func discardStagedDownloads() async {
+        let cacheDirectory = cacheDirectory
+        await Task.detached(priority: .utility) {
+            let fileManager = FileManager.default
+            guard let entries = try? fileManager.contentsOfDirectory(
+                at: cacheDirectory,
+                includingPropertiesForKeys: nil
+            ) else { return }
+            for entry in entries where UUID(uuidString: entry.lastPathComponent) != nil {
+                try? fileManager.removeItem(at: entry)
+            }
+        }.value
     }
 
     /// Returns the Warren.app at the root of a mounted volume, whatever its
