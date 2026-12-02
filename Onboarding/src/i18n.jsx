@@ -114,6 +114,39 @@ const messages = {
     // Offline fallback; live entries come from the repository changelog API.
     "changelog.entries": [
       {
+        version: "0.45.2",
+        dateISO: "2026-12-03",
+        date: "December 3, 2026",
+        title: "Warren retires a continued or restarted stopped Session, and keeps the sidebar Host order steady.",
+        summary:
+          "A release that keeps a continued or restarted stopped Session retired instead of letting it come back, and stops the sidebar from reordering its Host sections when you pick something in another Host. Resuming an Agent conversation or restarting a stopped shell now marks the ended record superseded in the same write that creates its successor, so the old stopped Tab no longer reappears once that successor is closed or ends again; the Host backfills the lineage for state written before this release, and the Desktop hides a stopped Tab whose conversation a running Session already owns. Restarting a shell Session asks the Host to replace the record atomically through session.restart, and falls back to create-then-delete on a Host that predates it. Selecting a project in another Host keeps the sidebar's Host sections in the order you configured. The JSON control protocol remains at 4.0: session.restart is additive, and the Session record gains an optional supersededBy that older clients ignore.",
+        sections: [
+          {
+            title: "Fixed",
+            items: [
+              "Keep a superseded stopped Session retired. A resume left the ended record untouched, so the old stopped Tab came back as soon as its continuation ended or was closed, and a restart created a plain Session that left the replaced one beside it. Resume and restart now write supersededBy on the record they replace in the same store write that adds the successor, an ended Session that names a successor is no longer kept in the roster, and a successor that fails to start clears the marker it wrote. The Host also backfills the lineage for state written before this release, so an ancestor chain retired earlier cannot reappear.",
+              "Restart a stopped shell Session atomically. Restart went through the ordinary create path in the stopped Session's workspace, so the replaced record stayed in the roster until something else removed it. It now asks the Host for session.restart, which launches the same command in the same workspace and retires the old record in one write; a Host that does not know the method falls back to create followed by a best-effort delete. Restarting a Session that was already restarted or continued is refused with the successor named.",
+              "Keep the sidebar's Host sections in order. Selecting a project in another Host reordered the sections, because the newly active Host was always moved to the front. A Host that is already in the configured list now keeps its position, and only a window Host missing from that list is prepended.",
+            ],
+          },
+          {
+            title: "Changed",
+            items: [
+              "List a stopped Tab in the sidebar's workspace group. The group read only the active Sessions, so a stopped Tab that the roster keeps was visible in the tab bar but counted as nothing in the sidebar. It now reads the same listed set, so a workspace with only a stopped Tab still shows it, and a stopped Tab a running Session already continues stays hidden.",
+            ],
+          },
+          {
+            title: "Release notes",
+            items: [
+              "The JSON control protocol remains at 4.0. session.restart is the only new method, nothing existing changed shape, and an older Host answers it with an unknown-method error that the Desktop turns into create-then-delete.",
+              "The persisted Session record gains an optional supersededBy. The field is additive, older clients ignore it, and the state schema stays at 4 with no migration step: an existing state file is read as-is and backfilled in place.",
+              "A stopped record that this release retires stops appearing as a Tab. Its transcript and durable history are untouched, and no Session data is deleted.",
+              "Local packaging uses the available Apple Development signing identity and is not notarized; the archive is suitable for internal or temporary testing, not general public distribution.",
+            ],
+          },
+        ],
+      },
+      {
         version: "0.45.1",
         dateISO: "2026-12-01",
         date: "December 1, 2026",
@@ -2396,6 +2429,39 @@ const messages = {
     "changelog.error": "更新日志暂时不可用，可以先查看仓库。",
     // Offline fallback; live entries come from the repository changelog API.
     "changelog.entries": [
+      {
+        version: "0.45.2",
+        dateISO: "2026-12-03",
+        date: "2026 年 12 月 3 日",
+        title: "Warren 让被接续或重启的已停止 Session 彻底退场，并让侧边栏的 Host 顺序保持稳定。",
+        summary:
+          "这个版本让被接续或重启过的已停止 Session 彻底退场，而不是再冒回来；同时让你在另一个 Host 里选中东西时，侧边栏不再重排它的 Host 分节。接续一个 Agent 对话或者重启一个已停止的 shell 时，那条已结束的记录会在创建后继的那一次写入里被标为已被取代，于是后继被关闭或再次结束之后，旧的停止 Tab 不会再回来；Host 也会为本次升级之前写下的状态补上这条继承关系，而 Desktop 会隐藏对话已经被运行中 Session 占着的停止 Tab。重启 shell Session 现在向 Host 请求 session.restart，把旧记录原子地替换掉；对于不认识该方法的 Host，则退回为先创建再删除。在另一个 Host 里选中项目不再让侧边栏的 Host 分节换位置。JSON 控制协议仍为 4.0：session.restart 是新增的，Session 记录多了一个可选的 supersededBy，旧客户端会忽略它。",
+        sections: [
+          {
+            title: "修正",
+            items: [
+              "让被取代的停止 Session 彻底退场。接续原先不动那条已结束的记录，于是它的后继一结束或被关闭，旧的停止 Tab 就又回来了；重启则只创建一个普通 Session，把被替换的那条留在原处。现在接续与重启会在添加后继的同一次写入里，给被替换的记录写上 supersededBy；已结束且已经指名后继的 Session 不再留在花名册里；后继启动失败时，会把刚写下的标记清掉。Host 也会为本次升级之前写下的状态补上这条继承关系，所以更早退场的祖先链也不会重新冒出来。",
+              "原子地重启已停止的 shell Session。重启原先走的是一般创建路径，所以被替换的记录会一直留在花名册里，直到别的东西把它清掉。现在它会向 Host 请求 session.restart，在同一个 workspace 里启动同一条命令并在一次写入里退回旧记录；不认识该方法的 Host 则退回为先创建、再尽力删除。对已经重启或接续过的 Session 再重启会被拒绝，并告知后继是谁。",
+              "让侧边栏的 Host 分节保持顺序。在另一个 Host 里选中项目会让分节重排，因为新激活的 Host 总被提到最前。现在已经在配置列表里的 Host 会保持原位，只有不在列表里的窗口 Host 才会被放到最前。",
+            ],
+          },
+          {
+            title: "变更",
+            items: [
+              "侧边栏的 workspace 分组会列出停止的 Tab。这个分组原先只读运行中的 Session，于是花名册保留的停止 Tab 在 tab 栏里看得见，在侧边栏里却等于不存在。现在它读同一份已列出的集合，所以只有一个停止 Tab 的 workspace 也会显示它，而被运行中 Session 已经接续的停止 Tab 仍然隐藏。",
+            ],
+          },
+          {
+            title: "版本说明",
+            items: [
+              "JSON 控制协议仍为 4.0。session.restart 是唯一新增的方法，已有方法没有改形状；旧 Host 会以 unknown method 报错回应，Desktop 会把它转成先创建再删除。",
+              "持久化的 Session 记录多了一个可选的 supersededBy。该字段是新增的，旧客户端会忽略它，状态 schema 仍为 4，不需要迁移步骤：已有的状态文件原样读取，并在原地补齐。",
+              "被本版本退回的停止记录不再作为 Tab 出现。它的 transcript 与持久历史不变，也没有删除任何 Session 数据。",
+              "本地打包使用可用的 Apple Development 签名身份，未做公证；该归档适合内部或临时测试，不适合面向公众分发。",
+            ],
+          },
+        ],
+      },
       {
         version: "0.45.1",
         dateISO: "2026-12-01",

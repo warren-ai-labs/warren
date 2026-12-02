@@ -4,6 +4,68 @@ All notable changes to Warren are documented here.
 
 ## [Unreleased]
 
+## [0.45.2] - 2026-12-03
+
+A release that keeps a continued or restarted stopped Session retired instead
+of letting it come back, and stops the sidebar from reordering its Host
+sections when you pick something in another Host. Resuming an Agent
+conversation or restarting a stopped shell now marks the ended record
+superseded in the same write that creates its successor, so the old stopped Tab
+no longer reappears once that successor is closed or ends again; the Host
+backfills the lineage for state written before this release, and the Desktop
+hides a stopped Tab whose conversation a running Session already owns.
+Restarting a shell Session asks the Host to replace the record atomically
+through `session.restart`, and falls back to create-then-delete on a Host that
+predates it. Selecting a project in another Host keeps the sidebar's Host
+sections in the order you configured. The JSON control protocol remains at 4.0:
+`session.restart` is additive, and the Session record gains an optional
+`supersededBy` that older clients ignore.
+
+### Fixed
+
+- Keep a superseded stopped Session retired. A resume left the ended record
+  untouched, so the old stopped Tab came back as soon as its continuation
+  ended or was closed, and a restart created a plain Session that left the
+  replaced one beside it. Resume and restart now write `supersededBy` on the
+  record they replace in the same store write that adds the successor, an ended
+  Session that names a successor is no longer kept in the roster, and a
+  successor that fails to start clears the marker it wrote. The Host also
+  backfills the lineage for state written before this release, so an ancestor
+  chain retired earlier cannot reappear.
+- Restart a stopped shell Session atomically. Restart went through the ordinary
+  create path in the stopped Session's workspace, so the replaced record stayed
+  in the roster until something else removed it. It now asks the Host for
+  `session.restart`, which launches the same command in the same workspace and
+  retires the old record in one write; a Host that does not know the method
+  falls back to create followed by a best-effort delete. Restarting a Session
+  that was already restarted or continued is refused with the successor named.
+- Keep the sidebar's Host sections in order. Selecting a project in another
+  Host reordered the sections, because the newly active Host was always moved
+  to the front. A Host that is already in the configured list now keeps its
+  position, and only a window Host missing from that list is prepended.
+
+### Changed
+
+- List a stopped Tab in the sidebar's workspace group. The group read only the
+  active Sessions, so a stopped Tab that the roster keeps was visible in the tab
+  bar but counted as nothing in the sidebar. It now reads the same listed set,
+  so a workspace with only a stopped Tab still shows it, and a stopped Tab a
+  running Session already continues stays hidden.
+
+### Release notes
+
+- The JSON control protocol remains at 4.0. `session.restart` is the only new
+  method, nothing existing changed shape, and an older Host answers it with an
+  unknown-method error that the Desktop turns into create-then-delete.
+- The persisted Session record gains an optional `supersededBy`. The field is
+  additive, older clients ignore it, and the state schema stays at 4 with no
+  migration step: an existing state file is read as-is and backfilled in place.
+- A stopped record that this release retires stops appearing as a Tab. Its
+  transcript and durable history are untouched, and no Session data is deleted.
+- Local packaging uses the available Apple Development signing identity and is
+  not notarized; the archive is suitable for internal or temporary testing, not
+  general public distribution.
+
 ## [0.45.1] - 2026-12-01
 
 A release that makes the update control do what its click promises, opens
