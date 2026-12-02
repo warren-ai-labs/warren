@@ -671,9 +671,11 @@ final class WarrenMultiHostSidebarModel: ObservableObject {
         )
     }
 
-    /// The Hosts the sidebar shows, in order: the window's Host first, since
-    /// it is always in the sidebar, then the ones added to it. Switching Host
-    /// replaces the first section; the added ones stay where they are.
+    /// The Hosts the sidebar shows, in display order.
+    ///
+    /// A Host already in the display set keeps its position when activated so
+    /// selecting a resource in another Host does not reorder the sidebar. Only
+    /// a window Host outside the display set is prepended while active.
     nonisolated static func resolveAliases(
         display: WarrenDisplayConfiguration?,
         current: String
@@ -704,7 +706,10 @@ final class WarrenMultiHostSidebarModel: ObservableObject {
         guard !aliases.isEmpty else {
             return ([fallback], "The display endpoint set cannot be empty.")
         }
-        return ([fallback] + aliases.filter { $0 != fallback }, nil)
+        if seen.contains(fallback) {
+            return (aliases, nil)
+        }
+        return ([fallback] + aliases, nil)
     }
 
     nonisolated static func makeProjection(
@@ -781,12 +786,32 @@ final class WarrenMultiHostSidebarModel: ObservableObject {
             )
         }
         let workspaceIDs = Set(workspaces.map(\.id))
-        let sessions = roster.sessions.compactMap { value -> WarrenDesktopSession? in
+        let remoteSessions = roster.sessions.compactMap {
+            value -> (WarrenRemoteRoster.Session, TerminalSessionID, WorkspaceID)? in
             guard let sessionID = TerminalSessionID(uuidString: value.id),
                   let workspaceID = value.workspaceID.flatMap(WorkspaceID.init(uuidString:)),
                   workspaceIDs.contains(workspaceID) else {
                 return nil
             }
+            return (value, sessionID, workspaceID)
+        }
+        let stoppedSessionIDs = Set(
+            WarrenDesktopStoppedSessionRoster.stoppedSessionIDs(
+                remoteSessions.map { value, sessionID, _ in
+                    WarrenDesktopStoppedSessionInput(
+                        sessionID: sessionID.description,
+                        lifecycle: value.lifecycle,
+                        kind: value.kind,
+                        runtimeKind: value.runtimeKind,
+                        endReason: value.endReason,
+                        resumedFrom: value.resumedFrom,
+                        agentSessionID: value.agentSessionID
+                    )
+                }
+            ).compactMap(TerminalSessionID.init(uuidString:))
+        )
+        let sessions = remoteSessions.map { value, sessionID, workspaceID -> WarrenDesktopSession in
+            let stopped = !value.isRunning
             return WarrenDesktopSession(
                 id: sessionID,
                 workspaceID: workspaceID,
@@ -813,11 +838,19 @@ final class WarrenMultiHostSidebarModel: ObservableObject {
                 },
                 programStatusMark: value.programStatus?.mark,
                 programStatusMessage: value.programStatus?.message,
-                programStatusTitle: value.programStatus?.title
+                programStatusTitle: value.programStatus?.title,
+                endReason: stopped ? WarrenDesktopEndReason(wire: value.endReason) : nil,
+                stoppedAction: stopped
+                    ? WarrenDesktopStoppedSessionRoster.action(
+                        kind: value.kind,
+                        agentProvider: value.agentProvider,
+                        agentSessionID: value.agentSessionID
+                    )
+                    : nil
             )
         }
         let tabs = sessions.compactMap { session -> ClientTab? in
-            guard session.state.isActive else { return nil }
+            guard session.state.isActive || stoppedSessionIDs.contains(session.id) else { return nil }
             return ClientTab(
                 id: "sidebar-\(endpointID)-\(session.id.description)",
                 title: session.title,
@@ -848,7 +881,7 @@ final class WarrenMultiHostSidebarModel: ObservableObject {
             projectGroups: valueProjection.groups,
             tasks: tasks,
             workspaceActivitySummaries: valueProjection.workspaceActivitySummaries,
-            activeSessionsByWorkspaceID: valueProjection.activeSessionsByWorkspaceID,
+            activeSessionsByWorkspaceID: valueProjection.listedSessionsByWorkspaceID,
             activeWorkspaceIDs: valueProjection.activeWorkspaceIDs,
             lastError: boundedError(lastError)
         )

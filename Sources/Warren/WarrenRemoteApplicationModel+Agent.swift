@@ -4067,7 +4067,8 @@ extension WarrenRemoteApplicationModel {
                         kind: value.kind,
                         runtimeKind: value.runtimeKind,
                         endReason: value.endReason,
-                        resumedFrom: value.resumedFrom
+                        resumedFrom: value.resumedFrom,
+                        agentSessionID: value.agentSessionId
                     )
                 }
             ).compactMap(TerminalSessionID.init(uuidString:))

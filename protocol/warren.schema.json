@@ -588,6 +588,11 @@
           "resultRef": "api.Session"
         },
         {
+          "method": "session.restart",
+          "paramsRef": "api.SessionRestartRequest",
+          "resultRef": "api.Session"
+        },
+        {
           "method": "agent.attachment.prepare",
           "paramsRef": "api.AgentAttachmentPrepareCommand",
           "resultRef": "api.AgentCommandReceipt"

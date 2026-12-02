@@ -6,22 +6,22 @@ import WarrenDomain
 import WarrenTransport
 
 final class WarrenMultiHostSidebarModelTests: XCTestCase {
-    func testResolveAliasesLeadsWithCurrentHostThenAddedHosts() {
-        let resolved = WarrenMultiHostSidebarModel.resolveAliases(
+    func testResolveAliasesPreservesDisplayOrderAndPrependsUnlistedCurrentHost() {
+        let unlisted = WarrenMultiHostSidebarModel.resolveAliases(
             display: WarrenDisplayConfiguration(endpoints: ["dev", "dev", "prod"]),
             current: "local"
         )
 
-        XCTAssertEqual(resolved.aliases, ["local", "dev", "prod"])
-        XCTAssertNil(resolved.error)
+        XCTAssertEqual(unlisted.aliases, ["local", "dev", "prod"])
+        XCTAssertNil(unlisted.error)
 
-        // Switching to a Host already in the sidebar moves it to the top
-        // rather than listing it twice.
+        // Switching to a Host already in the sidebar keeps the configured
+        // order so clicking a project never reorders the Host sections.
         let switched = WarrenMultiHostSidebarModel.resolveAliases(
-            display: WarrenDisplayConfiguration(endpoints: ["local", "prod"]),
+            display: WarrenDisplayConfiguration(endpoints: ["local", "dev", "prod"]),
             current: "prod"
         )
-        XCTAssertEqual(switched.aliases, ["prod", "local"])
+        XCTAssertEqual(switched.aliases, ["local", "dev", "prod"])
         XCTAssertNil(switched.error)
 
         let legacy = WarrenMultiHostSidebarModel.resolveAliases(
@@ -168,6 +168,75 @@ final class WarrenMultiHostSidebarModelTests: XCTestCase {
         XCTAssertTrue(session.isAgentSession)
     }
 
+    func testBackgroundHostProjectionListsStoppedSessionsConsistently() throws {
+        let hostID = "00000000-0000-4000-8000-000000000021"
+        let projectID = "00000000-0000-4000-8000-000000000022"
+        let workspaceID = "00000000-0000-4000-8000-000000000023"
+        let stoppedID = "00000000-0000-4000-8000-000000000024"
+        let supersededID = "00000000-0000-4000-8000-000000000025"
+        let runningID = "00000000-0000-4000-8000-000000000026"
+        let closedID = "00000000-0000-4000-8000-000000000027"
+        let roster = WarrenRemoteRoster(
+            revision: 2,
+            host: .init(id: hostID, name: "Build VPS"),
+            projects: [.init(id: projectID, name: "repo", path: "/srv/repo")],
+            workspaces: [.init(id: workspaceID, projectID: projectID, name: "main", path: "/srv/repo")],
+            sessions: [
+                .init(
+                    id: stoppedID,
+                    workspaceID: workspaceID,
+                    title: "Codex",
+                    kind: "codex",
+                    lifecycle: "ended",
+                    agentSessionID: "thread-1",
+                    endReason: "runtimeMissing"
+                ),
+                .init(
+                    id: supersededID,
+                    workspaceID: workspaceID,
+                    title: "Claude Code",
+                    kind: "claude",
+                    lifecycle: "ended",
+                    agentSessionID: "thread-2",
+                    endReason: "runtimeMissing"
+                ),
+                .init(
+                    id: runningID,
+                    workspaceID: workspaceID,
+                    title: "Claude Code",
+                    kind: "claude",
+                    lifecycle: "running",
+                    agentSessionID: "thread-2",
+                    resumedFrom: supersededID
+                ),
+                .init(
+                    id: closedID,
+                    workspaceID: workspaceID,
+                    title: "Shell",
+                    kind: "shell",
+                    lifecycle: "ended",
+                    endReason: "userClosed"
+                ),
+            ]
+        )
+
+        let projection = WarrenMultiHostSidebarModel.makeProjection(
+            endpointID: "build",
+            endpointLabel: "Build",
+            roster: roster,
+            connectionState: .attached,
+            lastError: nil
+        )
+        let domainWorkspaceID = try XCTUnwrap(WorkspaceID(uuidString: workspaceID))
+        let listedIDs = projection.activeSessions(in: domainWorkspaceID).map(\.id.description)
+
+        XCTAssertEqual(listedIDs, [stoppedID, runningID])
+        let stopped = try XCTUnwrap(projection.activeSessions(in: domainWorkspaceID).first)
+        XCTAssertTrue(stopped.isStopped)
+        XCTAssertEqual(stopped.endReason, .runtimeMissing)
+        XCTAssertEqual(stopped.stoppedAction, .resume)
+    }
+
     @MainActor
     func testUnknownAndOverflowHostsDoNotReplaceTheActiveHostProjection() {
         let model = WarrenMultiHostSidebarModel()
@@ -273,6 +342,7 @@ final class WarrenMultiHostSidebarModelTests: XCTestCase {
             activeProjectionIsCurrent: false,
             activeConnectionError: nil
         )
+        XCTAssertEqual(model.projection.hosts.map(\.endpointID), ["local", "prod"])
         XCTAssertEqual(model.projection.host(for: "prod")?.projectGroups, [])
         XCTAssertEqual(model.projection.host(for: "prod")?.connectionState, .connecting)
         XCTAssertEqual(model.projection.host(for: "local")?.projectGroups, localProjection.groups)
@@ -288,6 +358,7 @@ final class WarrenMultiHostSidebarModelTests: XCTestCase {
                 .withConnectionState(.connecting),
             activeConnectionError: nil
         )
+        XCTAssertEqual(model.projection.hosts.map(\.endpointID), ["local", "prod"])
         XCTAssertEqual(model.projection.host(for: "local")?.projectGroups, localProjection.groups)
     }
 

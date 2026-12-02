@@ -184,6 +184,11 @@ type Session struct {
 	// continuation. Clients use it to keep the resumed conversation in one Tab
 	// instead of leaving the old stopped Tab beside its own continuation.
 	ResumedFromSessionID string `json:"resumedFrom,omitempty"`
+	// SupersededBySessionID names the Session that continued or restarted this
+	// ended Session. Once set, this record stays in durable history but is no
+	// longer kept in the roster as a stopped Tab, even after its successor is
+	// closed or ends again.
+	SupersededBySessionID string `json:"supersededBy,omitempty"`
 	// TranscriptPath is the JSONL transcript projected by the agent watcher.
 	TranscriptPath string `json:"transcriptPath,omitempty"`
 	// AgentStatus is the live activity and human-attention projection of an
@@ -261,6 +266,9 @@ func SessionEndReason(reason string) string {
 // stopped Tab could show.
 func SessionKeptAfterEnd(session Session) bool {
 	if session.Lifecycle != "ended" {
+		return false
+	}
+	if strings.TrimSpace(session.SupersededBySessionID) != "" {
 		return false
 	}
 	if session.Kind == "browser" || session.RuntimeKind == "acp" {

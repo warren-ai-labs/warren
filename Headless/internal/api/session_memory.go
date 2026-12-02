@@ -32,3 +32,9 @@ type SessionHistoryResult struct {
 type SessionResumeRequest struct {
 	Session string `json:"session"`
 }
+
+// SessionRestartRequest asks the Host to launch a stopped shell or custom
+// Session again in the same workspace and retire the stopped record.
+type SessionRestartRequest struct {
+	Session string `json:"session"`
+}

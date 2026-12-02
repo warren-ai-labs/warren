@@ -179,10 +179,17 @@ extension WarrenRemoteApplicationModel {
             guard self.wire === wire,
                   let createdID = TerminalSessionID(uuidString: created.id) else { return nil }
             try? await refreshRoster(using: wire)
-            guard selectsResult else { return nil }
+            let cleanedNavigation = WarrenDesktopNavigationReducer.forgettingTab(
+                Self.tabID(sessionID),
+                in: navigation
+            )
+            guard selectsResult else {
+                publishNavigationIfChanged(cleanedNavigation)
+                return nil
+            }
             publishNavigationIfChanged(
                 WarrenDesktopNavigationReducer.reduce(
-                    navigation,
+                    cleanedNavigation,
                     action: .selectTab(Self.tabID(createdID)),
                     in: projection
                 )
@@ -198,21 +205,90 @@ extension WarrenRemoteApplicationModel {
     }
 
     /// Starts the same shell or custom command again in the stopped Session's
-    /// own workspace directory. The Host launches it as a new Session; nothing
-    /// of the stopped one is replayed or re-run automatically.
+    /// own workspace directory and retires the stopped record so it cannot
+    /// linger beside or return after the replacement.
     func restartStoppedSession(_ sessionID: TerminalSessionID) {
-        // The in-flight guard belongs to `createSession`, which marks the
-        // workspace before it starts and clears it when the launch finishes; the
-        // stopped pane reads that mark for its busy state rather than keeping a
-        // second one of its own.
-        guard let session = projection.session(id: sessionID),
+        guard let wire,
+              let session = projection.session(id: sessionID),
               session.isStopped,
-              let workspaceID = session.workspaceID else { return }
+              let workspaceID = session.workspaceID,
+              beginStoppedResume(sessionID) else { return }
         let launch = TerminalSessionLaunchRequest(
             kind: session.kind,
             command: session.runtimeProcess
         )
-        createSession(workspaceID: workspaceID, request: launch)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if let error = await self.performStoppedRestart(
+                sessionID,
+                workspaceID: workspaceID,
+                fallbackLaunch: launch,
+                using: wire
+            ) {
+                self.present(error)
+            }
+        }
+    }
+
+    /// Asks the Host to restart one stopped shell or custom Session atomically,
+    /// falling back to create + delete on older Hosts that predate
+    /// `session.restart`.
+    func performStoppedRestart(
+        _ sessionID: TerminalSessionID,
+        workspaceID: WorkspaceID,
+        fallbackLaunch: TerminalSessionLaunchRequest,
+        using wire: WarrenRemoteClient
+    ) async -> Error? {
+        defer { stoppedSessionActionInFlight.remove(sessionID) }
+        do {
+            let created: CreatedSession
+            do {
+                let data = try await wire.request(
+                    "session.restart",
+                    params: ["session": sessionID.description]
+                )
+                created = try JSONDecoder().decode(CreatedSession.self, from: data)
+            } catch {
+                guard Self.isUnknownMethodError(error, method: "session.restart") else {
+                    throw error
+                }
+                let call = Self.createSessionCall(
+                    workspaceID: workspaceID.description,
+                    request: fallbackLaunch
+                )
+                let data = try await wire.request(call.method, params: call.params)
+                created = try JSONDecoder().decode(CreatedSession.self, from: data)
+                // Best-effort cleanup on older Hosts so the replaced stopped Tab
+                // does not linger beside the restarted Session.
+                _ = try? await wire.request("session.delete", params: ["id": sessionID.description])
+            }
+            guard self.wire === wire,
+                  let createdID = TerminalSessionID(uuidString: created.id) else { return nil }
+            try? await refreshRoster(using: wire)
+            let cleanedNavigation = WarrenDesktopNavigationReducer.forgettingTab(
+                Self.tabID(sessionID),
+                in: navigation
+            )
+            publishNavigationIfChanged(
+                WarrenDesktopNavigationReducer.reduce(
+                    cleanedNavigation,
+                    action: .selectTab(Self.tabID(createdID)),
+                    in: projection
+                )
+            )
+            await presentSelectedSession(activatingInput: true)
+            return nil
+        } catch {
+            if self.wire === wire {
+                stoppedSessionActionFailure[sessionID] = error.localizedDescription
+            }
+            return error
+        }
+    }
+
+    nonisolated static func isUnknownMethodError(_ error: Error, method: String) -> Bool {
+        let message = error.localizedDescription.lowercased()
+        return message.contains("unknown method") && message.contains(method.lowercased())
     }
 
     func attachSelectedSession(

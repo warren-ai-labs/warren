@@ -394,6 +394,191 @@ func TestResumeSessionStartsANewSessionOnTheSameConversation(t *testing.T) {
 	if !ok || ended.Lifecycle != "ended" || ended.EndReason != api.EndReasonRuntimeMissing {
 		t.Fatalf("resume rewrote the ended record: %#v", ended)
 	}
+	if ended.SupersededBySessionID != created.ID {
+		t.Fatalf("ended.SupersededBySessionID = %q, want %q", ended.SupersededBySessionID, created.ID)
+	}
+	if api.SessionKeptAfterEnd(ended) {
+		t.Fatal("superseded ended Session must not be kept in roster")
+	}
+	roster := service.Roster(context.Background())
+	if len(roster.Sessions) != 1 || roster.Sessions[0].ID != created.ID {
+		t.Fatalf("roster sessions = %#v, want only resumed session %s", roster.Sessions, created.ID)
+	}
+}
+
+func TestDeletingAResumedSessionDoesNotResurrectTheStoppedSession(t *testing.T) {
+	workspaceID := "workspace-1"
+	state, err := store.Open(filepath.Join(t.TempDir(), "state.json"), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := &probeRuntimeStub{memoryRuntime: memoryRuntime{sessions: map[string][]byte{}}}
+	if err := state.Update(func(value *api.State) error {
+		value.Workspaces = []api.Workspace{{ID: workspaceID, Name: "ws", Path: t.TempDir()}}
+		value.Sessions = []api.Session{{
+			ID: "ended", WorkspaceID: workspaceID, Runtime: "warren_ended", Kind: "codex",
+			Command: "codex", AgentSessionID: "thread-1",
+			Lifecycle: "ended", EndReason: api.EndReasonRuntimeMissing, Title: "Codex",
+			CreatedAt: time.Now().UTC(),
+		}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	service := &Service{Store: state, Runtime: runtime, DefaultRuntime: settings.RuntimeGhostline}
+
+	resumed, err := service.ResumeSession(context.Background(), "ended")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.DeleteSession(context.Background(), resumed.ID); err != nil {
+		t.Fatal(err)
+	}
+	if roster := service.Roster(context.Background()); len(roster.Sessions) != 0 {
+		t.Fatalf("closing resumed session resurrected stopped session: %#v", roster.Sessions)
+	}
+	if _, err := service.ResumeSession(context.Background(), "ended"); err == nil {
+		t.Fatal("resuming an already superseded session should be refused")
+	}
+}
+
+func TestMultiHopResumeChainKeepsOnlyNewestGeneration(t *testing.T) {
+	workspaceID := "workspace-1"
+	state, err := store.Open(filepath.Join(t.TempDir(), "state.json"), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := &probeRuntimeStub{memoryRuntime: memoryRuntime{sessions: map[string][]byte{}}}
+	if err := state.Update(func(value *api.State) error {
+		value.Workspaces = []api.Workspace{{ID: workspaceID, Name: "ws", Path: t.TempDir()}}
+		value.Sessions = []api.Session{{
+			ID: "gen-1", WorkspaceID: workspaceID, Runtime: "warren_gen1", Kind: "claude",
+			Command: "claude", AgentSessionID: "conv-1",
+			Lifecycle: "ended", EndReason: api.EndReasonRuntimeMissing, Title: "Claude Code",
+			CreatedAt: time.Now().UTC(),
+		}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	service := &Service{Store: state, Runtime: runtime, DefaultRuntime: settings.RuntimeGhostline}
+
+	gen2, err := service.ResumeSession(context.Background(), "gen-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Second reboot ends gen2. Only gen2 should be kept as a stopped Tab.
+	service.markEnded(gen2.ID, api.EndReasonRuntimeMissing)
+	roster := service.Roster(context.Background())
+	if len(roster.Sessions) != 1 || roster.Sessions[0].ID != gen2.ID {
+		t.Fatalf("roster after 2nd end = %#v, want only %s", roster.Sessions, gen2.ID)
+	}
+	gen3, err := service.ResumeSession(context.Background(), gen2.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roster = service.Roster(context.Background())
+	if len(roster.Sessions) != 1 || roster.Sessions[0].ID != gen3.ID {
+		t.Fatalf("roster after 2nd resume = %#v, want only %s", roster.Sessions, gen3.ID)
+	}
+	if err := service.DeleteSession(context.Background(), gen3.ID); err != nil {
+		t.Fatal(err)
+	}
+	if roster := service.Roster(context.Background()); len(roster.Sessions) != 0 {
+		t.Fatalf("roster after closing gen3 = %#v, want empty", roster.Sessions)
+	}
+}
+
+func TestRestartSessionReplacesAndRetiresStoppedShellSession(t *testing.T) {
+	workspaceID := "workspace-1"
+	state, err := store.Open(filepath.Join(t.TempDir(), "state.json"), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := &probeRuntimeStub{memoryRuntime: memoryRuntime{sessions: map[string][]byte{}}}
+	if err := state.Update(func(value *api.State) error {
+		value.Workspaces = []api.Workspace{{ID: workspaceID, Name: "ws", Path: t.TempDir()}}
+		value.Sessions = []api.Session{{
+			ID: "stopped-shell", WorkspaceID: workspaceID, Runtime: "warren_shell", Kind: "custom",
+			Command: "htop", CustomTitle: "Monitor", Pinned: true,
+			Lifecycle: "ended", EndReason: api.EndReasonRuntimeMissing, Title: "htop",
+			CreatedAt: time.Now().UTC(),
+		}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	service := &Service{Store: state, Runtime: runtime, DefaultRuntime: settings.RuntimeGhostline}
+
+	restarted, err := service.RestartSession(context.Background(), "stopped-shell")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restarted.Lifecycle != "running" || restarted.Command != "htop" || restarted.CustomTitle != "Monitor" || !restarted.Pinned {
+		t.Fatalf("restarted session = %#v", restarted)
+	}
+	if restarted.ResumedFromSessionID != "stopped-shell" {
+		t.Fatalf("restarted.ResumedFromSessionID = %q, want stopped-shell", restarted.ResumedFromSessionID)
+	}
+	roster := service.Roster(context.Background())
+	if len(roster.Sessions) != 1 || roster.Sessions[0].ID != restarted.ID {
+		t.Fatalf("roster after restart = %#v, want only %s", roster.Sessions, restarted.ID)
+	}
+	if err := service.DeleteSession(context.Background(), restarted.ID); err != nil {
+		t.Fatal(err)
+	}
+	if roster := service.Roster(context.Background()); len(roster.Sessions) != 0 {
+		t.Fatalf("closing restarted shell resurrected old stopped shell: %#v", roster.Sessions)
+	}
+}
+
+func TestLegacyUnmarkedResumedAncestorIsRetiredOnDeleteAndReconcile(t *testing.T) {
+	workspaceID := "workspace-1"
+	state, err := store.Open(filepath.Join(t.TempDir(), "state.json"), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := &probeRuntimeStub{memoryRuntime: memoryRuntime{sessions: map[string][]byte{}}}
+	if err := runtime.memoryRuntime.Create(context.Background(), "warren_resumed", t.TempDir(), "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.Update(func(value *api.State) error {
+		value.Workspaces = []api.Workspace{{ID: workspaceID, Name: "ws", Path: t.TempDir()}}
+		value.Sessions = []api.Session{
+			{
+				ID: "legacy-ended", WorkspaceID: workspaceID, Runtime: "warren_old", Kind: "codex",
+				AgentSessionID: "thread-legacy", Lifecycle: "ended", EndReason: api.EndReasonRuntimeMissing,
+				CreatedAt: time.Now().UTC(),
+			},
+			{
+				ID: "legacy-resumed", WorkspaceID: workspaceID, Runtime: "warren_resumed", Kind: "codex",
+				AgentSessionID: "thread-legacy", ResumedFromSessionID: "legacy-ended",
+				Lifecycle: "running", CreatedAt: time.Now().UTC(),
+			},
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	service := &Service{Store: state, Runtime: runtime, DefaultRuntime: settings.RuntimeGhostline}
+
+	// Verify idempotent migration helper on snapshot copy.
+	snapshot := state.Snapshot()
+	if !retireSupersededSessions(&snapshot) {
+		t.Fatal("retireSupersededSessions should mark legacy-ended")
+	}
+	if retireSupersededSessions(&snapshot) {
+		t.Fatal("retireSupersededSessions should be idempotent")
+	}
+
+	// Even if DeleteSession runs before reconcile, closing legacy-resumed must
+	// retire legacy-ended so it never resurrects.
+	if err := service.DeleteSession(context.Background(), "legacy-resumed"); err != nil {
+		t.Fatal(err)
+	}
+	if roster := service.Roster(context.Background()); len(roster.Sessions) != 0 {
+		t.Fatalf("closing legacy resumed session resurrected ancestor: %#v", roster.Sessions)
+	}
 }
 
 func TestResumeSessionRejectsASecondRunningOwner(t *testing.T) {

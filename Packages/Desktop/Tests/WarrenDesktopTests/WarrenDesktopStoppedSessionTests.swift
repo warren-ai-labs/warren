@@ -14,7 +14,8 @@ final class WarrenDesktopStoppedSessionTests: XCTestCase {
         kind: String = "shell",
         runtimeKind: String? = nil,
         endReason: String? = nil,
-        resumedFrom: String? = nil
+        resumedFrom: String? = nil,
+        agentSessionID: String? = nil
     ) -> WarrenDesktopStoppedSessionInput {
         WarrenDesktopStoppedSessionInput(
             sessionID: id,
@@ -22,7 +23,8 @@ final class WarrenDesktopStoppedSessionTests: XCTestCase {
             kind: kind,
             runtimeKind: runtimeKind,
             endReason: endReason,
-            resumedFrom: resumedFrom
+            resumedFrom: resumedFrom,
+            agentSessionID: agentSessionID
         )
     }
 
@@ -50,10 +52,11 @@ final class WarrenDesktopStoppedSessionTests: XCTestCase {
     }
 
     /// Resuming moves the conversation to a new Session. The stopped one stops
-    /// being a Tab instead of sitting beside the conversation it handed over.
+    /// being a Tab instead of sitting beside the conversation it handed over,
+    /// and a multi-hop chain only keeps the newest stopped generation.
     func testAResumedStoppedSessionLeavesTheTabList() {
         let sessions = [
-            input("stopped", lifecycle: "ended", kind: "codex", endReason: "runtimeMissing"),
+            input("STOPPED", lifecycle: "ended", kind: "codex", endReason: "runtimeMissing"),
             input("stopped-again", lifecycle: "ended", kind: "pi", endReason: "runtimeMissing"),
             input("resumed", kind: "codex", resumedFrom: "stopped"),
         ]
@@ -61,16 +64,45 @@ final class WarrenDesktopStoppedSessionTests: XCTestCase {
             WarrenDesktopStoppedSessionRoster.stoppedSessionIDs(sessions),
             ["stopped-again"]
         )
-        // Only a running continuation supersedes: an ended resume attempt leaves
-        // the original stopped Tab where it was.
+        // When a resumed Session also stops, only the newest stopped generation
+        // stays visible; the older superseded record does not reappear beside it.
         let failedResume = [
-            input("stopped", lifecycle: "ended", kind: "codex", endReason: "runtimeMissing"),
-            input("attempt", lifecycle: "ended", kind: "codex", endReason: "processExited", resumedFrom: "stopped"),
+            input("stopped", lifecycle: "ended", kind: "codex", endReason: "runtimeMissing", agentSessionID: "conv-1"),
+            input("attempt", lifecycle: "ended", kind: "codex", endReason: "processExited", resumedFrom: "stopped", agentSessionID: "conv-1"),
         ]
         XCTAssertEqual(
             WarrenDesktopStoppedSessionRoster.stoppedSessionIDs(failedResume),
-            ["stopped", "attempt"]
+            ["attempt"]
         )
+        // A multi-hop chain ending in a running Session hides every earlier generation.
+        let multiHop = [
+            input("gen-1", lifecycle: "ended", kind: "codex", endReason: "runtimeMissing", agentSessionID: "conv-1"),
+            input("gen-2", lifecycle: "ended", kind: "codex", endReason: "runtimeMissing", resumedFrom: "gen-1", agentSessionID: "conv-1"),
+            input("gen-3", lifecycle: "running", kind: "codex", resumedFrom: "gen-2", agentSessionID: "conv-1"),
+        ]
+        XCTAssertTrue(WarrenDesktopStoppedSessionRoster.stoppedSessionIDs(multiHop).isEmpty)
+        // Even without a resumedFrom link, an ended Session whose conversation is
+        // already owned by a running Session stays hidden.
+        let sameConversationRunning = [
+            input("old", lifecycle: "ended", kind: "claude", endReason: "runtimeMissing", agentSessionID: "conv-2"),
+            input("live", lifecycle: "running", kind: "claude", agentSessionID: "CONV-2"),
+        ]
+        XCTAssertTrue(WarrenDesktopStoppedSessionRoster.stoppedSessionIDs(sameConversationRunning).isEmpty)
+    }
+
+    func testForgettingTabRemovesRetiredStoppedTabFromNavigationMemory() {
+        let workspaceID = WorkspaceID(rawValue: UUID())
+        let state = WarrenDesktopNavigationState(
+            selection: .workspace(workspaceID),
+            selectedTabID: "remote-old",
+            memory: WarrenDesktopNavigationMemory(
+                tabByWorkspaceID: [workspaceID.description: "remote-old"],
+                tabHistoryByWorkspaceID: [workspaceID.description: ["remote-other", "remote-old"]]
+            )
+        )
+        let cleaned = WarrenDesktopNavigationReducer.forgettingTab("remote-old", in: state)
+        XCTAssertNil(cleaned.memory.tabByWorkspaceID[workspaceID.description])
+        XCTAssertEqual(cleaned.memory.tabHistoryByWorkspaceID[workspaceID.description], ["remote-other"])
     }
 
     func testAnAgentWithAConversationOffersResume() {

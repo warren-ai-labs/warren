@@ -425,6 +425,17 @@ public enum WarrenDesktopNavigationReducer {
         return next
     }
 
+    /// Removes a retired Tab from navigation memory so a resumed or restarted
+    /// stopped Tab cannot linger in workspace Tab history.
+    public static func forgettingTab(
+        _ tabID: String,
+        in state: WarrenDesktopNavigationState
+    ) -> WarrenDesktopNavigationState {
+        var next = state
+        forget(tabID: tabID, from: &next.memory)
+        return next
+    }
+
     private static func forget(tabID: String, from memory: inout WarrenDesktopNavigationMemory) {
         memory.tabByWorkspaceID = memory.tabByWorkspaceID.filter { $0.value != tabID }
         for (key, stack) in memory.tabHistoryByWorkspaceID {

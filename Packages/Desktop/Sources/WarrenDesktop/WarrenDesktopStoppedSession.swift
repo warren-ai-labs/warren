@@ -80,8 +80,11 @@ public struct WarrenDesktopStoppedSessionInput: Hashable, Sendable {
     public let kind: String
     public let runtimeKind: String?
     public let endReason: String?
-    /// The ended Session this Session continued, when it is a resume.
+    /// The ended Session this Session continued or restarted, when it is a
+    /// successor.
     public let resumedFrom: String?
+    /// The provider conversation bound to this Session, when it is an Agent.
+    public let agentSessionID: String?
 
     public init(
         sessionID: String,
@@ -89,7 +92,8 @@ public struct WarrenDesktopStoppedSessionInput: Hashable, Sendable {
         kind: String,
         runtimeKind: String? = nil,
         endReason: String? = nil,
-        resumedFrom: String? = nil
+        resumedFrom: String? = nil,
+        agentSessionID: String? = nil
     ) {
         self.sessionID = sessionID
         self.lifecycle = lifecycle
@@ -97,6 +101,7 @@ public struct WarrenDesktopStoppedSessionInput: Hashable, Sendable {
         self.runtimeKind = runtimeKind
         self.endReason = endReason
         self.resumedFrom = resumedFrom
+        self.agentSessionID = agentSessionID
     }
 }
 
@@ -124,14 +129,19 @@ public enum WarrenDesktopStoppedSessionRoster {
 
     /// The Session IDs an ended roster keeps as stopped Tabs.
     ///
-    /// A stopped Tab is dropped as soon as a running Session continues it: the
-    /// conversation moved, and showing the old Tab beside its own continuation
-    /// would offer Resume for a conversation already open.
+    /// A stopped Tab is retired the moment any successor continues or restarts
+    /// it — even if that successor later ends too, only the newest generation
+    /// represents the conversation. On older Hosts that do not strip retired
+    /// records server-side, any ended Session whose provider conversation is
+    /// already owned by a running Session is also hidden.
     public static func stoppedSessionIDs(_ sessions: [WarrenDesktopStoppedSessionInput]) -> Set<String> {
-        let resumedAway = Set(
+        let superseded = Set(
+            sessions.compactMap { normalized($0.resumedFrom) }
+        )
+        let runningConversations = Set(
             sessions
                 .filter { $0.lifecycle == "running" }
-                .compactMap { normalized($0.resumedFrom) }
+                .compactMap { normalized($0.agentSessionID) }
         )
         var stopped: Set<String> = []
         for session in sessions where session.lifecycle == "ended" {
@@ -142,7 +152,12 @@ public enum WarrenDesktopStoppedSessionRoster {
             let kind = normalized(session.kind) ?? ""
             let runtimeKind = normalized(session.runtimeKind) ?? ""
             guard kind != "browser", runtimeKind != "acp" else { continue }
-            guard !resumedAway.contains(session.sessionID) else { continue }
+            guard let normalizedID = normalized(session.sessionID),
+                  !superseded.contains(normalizedID) else { continue }
+            if let conversation = normalized(session.agentSessionID),
+               runningConversations.contains(conversation) {
+                continue
+            }
             stopped.insert(session.sessionID)
         }
         return stopped

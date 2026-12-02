@@ -169,10 +169,11 @@ func readOutputSegment(path string, limit int64) ([]byte, bool, error) {
 // ResumeSession continues an ended Agent Session's provider conversation in a
 // new running Session.
 //
-// The ended record is history and stays untouched: a resume never revives a
-// runtime generation, and it never sends the old screen its input. The new
-// Session keeps the conversation binding, the workspace, the title, and the pin,
-// and records what it continued.
+// The ended record is kept as history and marked superseded: a resume never
+// revives a runtime generation, never sends the old screen its input, and never
+// lets the superseded stopped Tab return after its continuation ends or closes.
+// The new Session keeps the conversation binding, the workspace, the title, and
+// the pin, and records what it continued.
 func (s *Service) ResumeSession(ctx context.Context, sessionID string) (api.Session, error) {
 	session, ok := s.durableSession(sessionID)
 	if !ok {
@@ -180,6 +181,9 @@ func (s *Service) ResumeSession(ctx context.Context, sessionID string) (api.Sess
 	}
 	if session.Lifecycle == "running" {
 		return api.Session{}, fmt.Errorf("session %s is still running", sessionID)
+	}
+	if successor := strings.TrimSpace(session.SupersededBySessionID); successor != "" {
+		return api.Session{}, fmt.Errorf("session %s was already continued by %s", sessionID, successor)
 	}
 	if session.Kind == sessionKindBrowser || isACPSession(session) {
 		return api.Session{}, fmt.Errorf("session %s has no terminal Agent conversation to resume", sessionID)
@@ -215,6 +219,7 @@ func (s *Service) ResumeSession(ctx context.Context, sessionID string) (api.Sess
 		title:                session.CustomTitle,
 		resumeAgentSessionID: conversationID,
 		resumedFromSessionID: session.ID,
+		pinned:               session.Pinned,
 	}
 	var created api.Session
 	if lock := s.lockWorkspaceForSession(session.WorkspaceID); lock != nil {
@@ -226,20 +231,149 @@ func (s *Service) ResumeSession(ctx context.Context, sessionID string) (api.Sess
 	if err != nil {
 		return api.Session{}, err
 	}
-	if session.Pinned {
-		if err := s.Store.Update(func(value *api.State) error {
-			for index := range value.Sessions {
-				if value.Sessions[index].ID == created.ID {
-					value.Sessions[index].Pinned = true
-				}
-			}
-			return nil
-		}); err == nil {
-			created.Pinned = true
-		}
-	}
 	s.logInfo("session resumed", "session", created.ID, "continued", session.ID, "provider", kind)
 	return created, nil
+}
+
+// RestartSession starts a stopped shell or custom Session again in the same
+// workspace and atomically retires the stopped record so it cannot linger
+// beside or return after its replacement.
+func (s *Service) RestartSession(ctx context.Context, sessionID string) (api.Session, error) {
+	session, ok := s.durableSession(sessionID)
+	if !ok {
+		return api.Session{}, fmt.Errorf("session not found: %s", sessionID)
+	}
+	if session.Lifecycle == "running" {
+		return api.Session{}, fmt.Errorf("session %s is still running", sessionID)
+	}
+	if successor := strings.TrimSpace(session.SupersededBySessionID); successor != "" {
+		return api.Session{}, fmt.Errorf("session %s was already restarted by %s", sessionID, successor)
+	}
+	if session.Kind == sessionKindBrowser || isACPSession(session) {
+		return api.Session{}, fmt.Errorf("session %s cannot be restarted", sessionID)
+	}
+	kind := normalizeProviderKind(session.Kind)
+	if kind == "" {
+		kind = "shell"
+	}
+	if kind != "shell" && kind != "custom" {
+		return api.Session{}, fmt.Errorf("restarting a %s session is not supported", kind)
+	}
+	if session.WorkspaceID == "" {
+		return api.Session{}, fmt.Errorf("session %s has no workspace to restart in", sessionID)
+	}
+	request := sessionCreateRequest{
+		workspaceID:          session.WorkspaceID,
+		command:              session.Command,
+		kind:                 kind,
+		title:                session.CustomTitle,
+		resumedFromSessionID: session.ID,
+		pinned:               session.Pinned,
+	}
+	var created api.Session
+	var err error
+	if lock := s.lockWorkspaceForSession(session.WorkspaceID); lock != nil {
+		created, err = s.createSessionWith(ctx, request)
+		lock.RUnlock()
+	} else {
+		created, err = s.createSessionWith(ctx, request)
+	}
+	if err != nil {
+		return api.Session{}, err
+	}
+	s.logInfo("session restarted", "session", created.ID, "replaced", session.ID, "kind", kind)
+	return created, nil
+}
+
+// retireSupersededSessions backfills SupersededBySessionID for any ended
+// Session already continued or restarted by a newer Session in state. This
+// migrates states written before supersededBy existed so closing or ending a
+// successor can never resurrect an older stopped Tab.
+func retireSupersededSessions(state *api.State) bool {
+	if state == nil || len(state.Sessions) == 0 {
+		return false
+	}
+	indexByID := make(map[string]int, len(state.Sessions))
+	for index := range state.Sessions {
+		indexByID[state.Sessions[index].ID] = index
+	}
+	changed := false
+	for index := range state.Sessions {
+		successor := state.Sessions[index]
+		if targetID := strings.TrimSpace(successor.ResumedFromSessionID); targetID != "" && targetID != successor.ID {
+			if targetIndex, ok := indexByID[targetID]; ok {
+				target := &state.Sessions[targetIndex]
+				if target.Lifecycle == "ended" && strings.TrimSpace(target.SupersededBySessionID) == "" {
+					target.SupersededBySessionID = successor.ID
+					changed = true
+				}
+			}
+		}
+		if successor.Lifecycle == "running" {
+			conversationID := strings.TrimSpace(successor.AgentSessionID)
+			if conversationID == "" {
+				continue
+			}
+			for candidateIndex := range state.Sessions {
+				candidate := &state.Sessions[candidateIndex]
+				if candidate.ID == successor.ID || candidate.Lifecycle != "ended" || strings.TrimSpace(candidate.SupersededBySessionID) != "" {
+					continue
+				}
+				if strings.EqualFold(strings.TrimSpace(candidate.AgentSessionID), conversationID) {
+					candidate.SupersededBySessionID = successor.ID
+					changed = true
+				}
+			}
+		}
+	}
+	return changed
+}
+
+// retireSupersededAncestors marks any unretired ended ancestor chain (and ended
+// records of the same conversation) superseded by session before session ends
+// or is deleted.
+func retireSupersededAncestors(state *api.State, session api.Session) bool {
+	if state == nil || len(state.Sessions) == 0 {
+		return false
+	}
+	indexByID := make(map[string]int, len(state.Sessions))
+	for index := range state.Sessions {
+		indexByID[state.Sessions[index].ID] = index
+	}
+	changed := false
+	seen := map[string]struct{}{session.ID: {}}
+	currentID := strings.TrimSpace(session.ResumedFromSessionID)
+	successorID := session.ID
+	for currentID != "" {
+		if _, visited := seen[currentID]; visited {
+			break
+		}
+		seen[currentID] = struct{}{}
+		targetIndex, ok := indexByID[currentID]
+		if !ok {
+			break
+		}
+		target := &state.Sessions[targetIndex]
+		if target.Lifecycle == "ended" && strings.TrimSpace(target.SupersededBySessionID) == "" {
+			target.SupersededBySessionID = successorID
+			changed = true
+		}
+		successorID = target.ID
+		currentID = strings.TrimSpace(target.ResumedFromSessionID)
+	}
+	if conversationID := strings.TrimSpace(session.AgentSessionID); conversationID != "" && strings.TrimSpace(session.ResumedFromSessionID) != "" {
+		for index := range state.Sessions {
+			candidate := &state.Sessions[index]
+			if candidate.ID == session.ID || candidate.Lifecycle != "ended" || strings.TrimSpace(candidate.SupersededBySessionID) != "" {
+				continue
+			}
+			if strings.EqualFold(strings.TrimSpace(candidate.AgentSessionID), conversationID) {
+				candidate.SupersededBySessionID = session.ID
+				changed = true
+			}
+		}
+	}
+	return changed
 }
 
 // resumeTarget is how one provider's TUI continues a named conversation.

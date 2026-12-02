@@ -415,6 +415,7 @@ func (s *Service) markEnded(sessionID, reason string) {
 				value.Sessions[index].Lifecycle = "ended"
 				value.Sessions[index].EndedAt = &now
 				value.Sessions[index].EndReason = api.SessionEndReason(reason)
+				retireSupersededAncestors(value, value.Sessions[index])
 				changed = true
 			}
 		}

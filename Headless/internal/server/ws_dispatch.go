@@ -757,6 +757,16 @@ func (p *wsPeer) handle(ctx context.Context, command api.Envelope) error {
 			return p.writeCanonicalError(command.ID, err)
 		}
 		return p.writeResult(command.ID, publicSession(value))
+	case "session.restart":
+		id := stringParam(params, "session")
+		if id == "" {
+			return p.writeCanonicalError(command.ID, errors.New("session is required"))
+		}
+		value, err := p.server.Service.RestartSession(ctx, id)
+		if err != nil {
+			return p.writeCanonicalError(command.ID, err)
+		}
+		return p.writeResult(command.ID, publicSession(value))
 	case "session.delete.preflight":
 		id := stringParam(params, "id")
 		if id == "" {

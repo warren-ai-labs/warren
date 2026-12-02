@@ -222,7 +222,7 @@ struct WarrenDesktopSidebar: View {
                                         hostId: activeEndpointID
                                     ),
                                     editorMarkedWorkspaceIDs: editorMarkedWorkspaceIDs,
-                                    activeSessionsByWorkspaceID: projection.activeSessionsByWorkspaceID,
+                                    activeSessionsByWorkspaceID: projection.listedSessionsByWorkspaceID,
                                     workspaceDisplayMode: workspaceDisplayMode,
                                     showsTasks: showsTasks,
                                     showsProjects: false,
@@ -299,7 +299,7 @@ struct WarrenDesktopSidebar: View {
                                 hostId: activeEndpointID
                             ),
                             editorMarkedWorkspaceIDs: editorMarkedWorkspaceIDs,
-                            activeSessionsByWorkspaceID: projection.activeSessionsByWorkspaceID,
+                            activeSessionsByWorkspaceID: projection.listedSessionsByWorkspaceID,
                             workspaceDisplayMode: workspaceDisplayMode,
                             showsTasks: showsTasks,
                             tree: $sidebarTree,
@@ -467,7 +467,7 @@ struct WarrenDesktopSidebar: View {
         } else {
             append(
                 groups: projection.groups,
-                sessions: projection.activeSessionsByWorkspaceID,
+                sessions: projection.listedSessionsByWorkspaceID,
                 active: editorActivity.activeWorkspaceIDs(
                     projection.activeWorkspaceIDs,
                     hostId: activeEndpointID

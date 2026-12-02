@@ -138,9 +138,12 @@ func (s *Service) reconcile(ctx context.Context) {
 	// happens when an arrangement actually changed, so a steady Host does not
 	// rewrite state.json once per tick.
 	outdated := s.Store.Snapshot()
-	if reconcilePaneGroups(&outdated) {
+	needsPaneGroupReconcile := reconcilePaneGroups(&outdated)
+	needsSupersededRetire := retireSupersededSessions(&outdated)
+	if needsPaneGroupReconcile || needsSupersededRetire {
 		_ = s.Store.Update(func(value *api.State) error {
 			reconcilePaneGroups(value)
+			retireSupersededSessions(value)
 			return nil
 		})
 	}

@@ -97,10 +97,12 @@ type sessionCreateRequest struct {
 	// conversation Warren already owns. The command then names that
 	// conversation itself, which the provider validators otherwise refuse.
 	resumeAgentSessionID string
-	// resumedFromSessionID is the ended Session whose conversation this one
-	// continues. It is durable lineage, so clients can keep one Tab for a
-	// conversation instead of leaving the stopped Tab beside its continuation.
+	// resumedFromSessionID is the ended Session this Session continues or
+	// restarts. It is durable lineage, so clients can place the replacement in
+	// the stopped Tab's slot and the Host can atomically retire the old record.
 	resumedFromSessionID string
+	// pinned preserves the superseded Session's pin in the same state write.
+	pinned bool
 	// processArgv runs one command as the PTY's process instead of an
 	// interactive shell; command is then only the displayed command line.
 	// It backs a terminal an ACP agent creates (RFC 0023 §6.6).
@@ -288,7 +290,12 @@ func (s *Service) createSessionWith(ctx context.Context, request sessionCreateRe
 	}
 	if resuming {
 		session.AgentSessionID = request.resumeAgentSessionID
+	}
+	if request.resumedFromSessionID != "" {
 		session.ResumedFromSessionID = request.resumedFromSessionID
+	}
+	if request.pinned {
+		session.Pinned = true
 	}
 	storeStartedAt := time.Now()
 	if err := s.Store.Update(func(value *api.State) error {
@@ -312,6 +319,24 @@ func (s *Service) createSessionWith(ctx context.Context, request sessionCreateRe
 				}
 			}
 		}
+		if request.resumedFromSessionID != "" {
+			// Retire the replaced stopped Session (and any older ended records
+			// of the same conversation) in the same write so the old Tab never
+			// comes back after this successor is closed or stops again.
+			for index := range value.Sessions {
+				candidate := &value.Sessions[index]
+				if candidate.Lifecycle != "ended" || strings.TrimSpace(candidate.SupersededBySessionID) != "" {
+					continue
+				}
+				if candidate.ID == request.resumedFromSessionID {
+					candidate.SupersededBySessionID = id
+					continue
+				}
+				if resuming && strings.EqualFold(strings.TrimSpace(candidate.AgentSessionID), session.AgentSessionID) {
+					candidate.SupersededBySessionID = id
+				}
+			}
+		}
 		value.Sessions = append(value.Sessions, session)
 		return nil
 	}); err != nil {
@@ -325,6 +350,11 @@ func (s *Service) createSessionWith(ctx context.Context, request sessionCreateRe
 		_ = adapter.Kill(ctx, runtimeName)
 		_ = s.Store.Update(func(value *api.State) error {
 			value.Sessions = filter(value.Sessions, func(item api.Session) bool { return item.ID != id })
+			for index := range value.Sessions {
+				if value.Sessions[index].SupersededBySessionID == id {
+					value.Sessions[index].SupersededBySessionID = ""
+				}
+			}
 			return nil
 		})
 		return api.Session{}, err
@@ -414,6 +444,10 @@ func (s *Service) DeleteSession(ctx context.Context, id string) error {
 	}
 	agent.RemoveBinding(id)
 	err := s.Store.Update(func(value *api.State) error {
+		// Retire any ended ancestor records left behind by a pre-upgrade state
+		// before removing this Session, so closing a resumed Session can never
+		// resurrect the stopped Session it continued.
+		retireSupersededAncestors(value, *session)
 		value.Sessions = filter(value.Sessions, func(item api.Session) bool { return item.ID != id })
 		// The deleted Session's pane goes with it; an arrangement that loses its
 		// last pane is deleted, and every other group keeps its revision.
