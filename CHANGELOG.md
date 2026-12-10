@@ -4,6 +4,100 @@ All notable changes to Warren are documented here.
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-10
+
+A release that rebuilds the Desktop around one quiet session feed and gives the
+Host's own controls a single visual language. The left sidebar is now a feed of
+Sessions grouped by status, with running work, waiting work and finished work in
+their own drawers, and a Session no longer jumps to a drawer the moment you look
+at something else. Settings is rebuilt as seven pages — Appearance, Terminal,
+Launch Commands, AI Titles, Usage, Workspaces and Access — with the navigation
+split into what lives on this Mac and what lives on the selected Host. Every
+popover in the window (Host picker, web address, notifications, workspace
+opening and the window chrome) now comes from one menu implementation, the pane
+group shelf is counted in centimetres rather than guessed, and the whole app
+draws with the Kubai line icons and a selectable interface font. The right
+sidebar returns to being an Inspector: the in-app editor mode and its rendered
+Markdown and HTML preview are gone, and a file you pick there opens in the
+external editor you configured. Automatic Session titles now ask the model for a
+Chinese or English title depending on the conversation, weight the latest
+exchange over earlier context, and run at a lower temperature.
+
+### Added
+
+- Read the sidebar as a session feed. Sessions live in status drawers — running,
+  waiting for you, and ended — instead of a tree that re-sorts itself, and a
+  Session that is still working holds its place while you move around the
+  window.
+- Navigate Settings in two scopes. The seven pages are grouped into what this
+  Mac stores and what the selected Host stores, so "which machine am I editing"
+  is answerable at a glance, and the older section identifiers still resolve for
+  links that point at Splits, Terminal Runtime, Editors, Notifications, Relay,
+  LAN Pairing, Public Access or Remote Access.
+- Bring every way another device reaches the Host onto one Access page: the
+  serverless relay, an enrolled Relay, the LAN PIN window and the public Web
+  route.
+- Launch Commands are dragged by a handle and previewed live in a terminal,
+  rather than edited blind.
+- Pick the interface font (Geist, the system font, or your own) and read the
+  whole app in the Kubai line icon set, with 136 applications in the running-app
+  icon catalog.
+- Rebuild the Usage page around the numbers that matter, and the Settings theme
+  cards around what they actually change.
+
+### Changed
+
+- The right sidebar is an Inspector again. The embedded editor mode, the
+  in-app editor and the rendered Markdown and HTML preview are removed; the
+  Inspector's Changes, History and Files tabs remain, and opening a file hands
+  it to the external editor you configured.
+- One menu for every popover. The Host picker, the web address, notifications,
+  opening a workspace in another app and the window's own controls now share a
+  single menu and anchoring implementation, so they open where they point and
+  look the same.
+- Count the pane group shelf in real units instead of guessed pixels, and give
+  the pane-group pill and the Host footer a resting state that stays quiet until
+  you reach for them.
+- Ask for a title in the conversation's own language. The automatic title
+  prompt now separates Chinese from English instructions, marks the latest
+  exchange as the primary subject and treats earlier context as reference only,
+  and samples at a low temperature so a title stops wandering.
+
+### Fixed
+
+- Keep a cold terminal surface across a pre-mount reconcile. Recovering a Host
+  no longer drops the surface it was about to show, so the first frame after a
+  reconnect is the terminal you left rather than an empty rectangle.
+- Stop a live Session from bouncing into the Working drawer as you navigate.
+- Open the same Settings section twice. A deep link to a section that is already
+  open now activates it, and a stale change handler no longer overwrites the
+  page a newer link asked for.
+- Restore the shell overlay on a CLI exit, and keep a freshly created Agent
+  Session idle until its first turn actually completes, instead of showing it as
+  busy.
+- Resolve a CLI icon from inside an `Xcode.app/Contents/Developer` bundle
+  prefix, and normalise the optical size of the Pi, OpenCode and Qoder glyphs so
+  no icon sits a size off its neighbours.
+- Align the light canvas and terminal to `#FCFCFC`, unify the blue tokens and
+  button weights, and snap badges, toasts, tab bars, the host picker and the
+  empty stage onto the same grid.
+
+### Release notes
+
+- The JSON control protocol remains at 4.0. No method was added or changed
+  shape, and this release migrates no state: the state schema stays at 4, an
+  existing state file is read as-is, and there is nothing to back up before
+  upgrading.
+- The visible changes are Desktop interactions. A Session, its transcript and
+  its durable history are stored the way they were, and an older Desktop
+  continues to talk to a 0.46.0 Host.
+- Losing the in-app editor is deliberate: Markdown and HTML files open in the
+  external editor configured in Settings › Workspaces › Editors. Their rendered
+  preview inside the window is no longer available in this release.
+- Local packaging uses the available Apple Development signing identity and is
+  not notarized; the archive is suitable for internal or temporary testing, not
+  general public distribution.
+
 ## [0.45.2] - 2026-12-03
 
 A release that keeps a continued or restarted stopped Session retired instead

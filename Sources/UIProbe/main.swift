@@ -81,29 +81,52 @@ private enum UIProbe {
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         hostingView.layoutSubtreeIfNeeded()
 
-        let initialWorkspace = WarrenDesktopFixture.preview.projection.groups[0].workspaces[0]
-        let initialProject = WarrenDesktopFixture.preview.projection.groups[0].project
         let initialSnapshot = recorder.snapshot()
         guard !initialSnapshot.nodes.isEmpty else { throw UIProbeError.noSemanticNodes }
-        // Every row starts open; only the user folds one away.
-        guard initialSnapshot.nodes.first(where: {
-            $0.id == "project.\(initialProject.id.description)"
-        })?.value == "Expanded" else {
+        // The sidebar renders a flat session feed with a collapsed Settled drawer.
+        let initialFeedRows = initialSnapshot.nodes.filter {
+            $0.id.hasPrefix("sidebar.feed.session.")
+        }
+        guard !initialFeedRows.isEmpty,
+              initialFeedRows.allSatisfy({ !($0.value?.isEmpty ?? true) }) else {
             throw NSError(
                 domain: "Warren.UIProbe",
                 code: 2,
-                userInfo: [NSLocalizedDescriptionKey: "Project rows must be expanded initially."]
+                userInfo: [NSLocalizedDescriptionKey: "Sidebar session feed rows must be present with non-empty values initially."]
             )
         }
-        try recorder.perform(
-            .press,
-            on: "workspace.project-list.\(initialWorkspace.id.description)"
-        )
-        try recorder.perform(
-            .press,
-            on: "project.\(initialProject.id.description).new-workspace"
-        )
+        guard initialSnapshot.nodes.first(where: {
+            $0.id == "sidebar.drawer.settled"
+        })?.value?.hasSuffix(", Collapsed") == true else {
+            throw NSError(
+                domain: "Warren.UIProbe",
+                code: 3,
+                userInfo: [NSLocalizedDescriptionKey: "Settled drawer must start collapsed initially."]
+            )
+        }
+        let targetSessionRow = initialFeedRows.first(where: { !$0.isSelected }) ?? initialFeedRows[0]
+        try recorder.perform(.press, on: targetSessionRow.id)
+        try recorder.perform(.press, on: "sidebar.drawer.settled")
+        hostingView.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        hostingView.layoutSubtreeIfNeeded()
         let snapshot = recorder.snapshot()
+        guard snapshot.nodes.first(where: {
+            $0.id == "sidebar.drawer.settled"
+        })?.value?.hasSuffix(", Expanded") == true else {
+            throw NSError(
+                domain: "Warren.UIProbe",
+                code: 4,
+                userInfo: [NSLocalizedDescriptionKey: "Settled drawer must expand after press."]
+            )
+        }
+        guard !actions.isEmpty else {
+            throw NSError(
+                domain: "Warren.UIProbe",
+                code: 5,
+                userInfo: [NSLocalizedDescriptionKey: "Pressing a sidebar session row must emit a desktop action."]
+            )
+        }
 
         let after = WarrenInteractionGuard.capture()
         var violations: [String] = []
@@ -136,6 +159,8 @@ private enum UIProbe {
         // sliver however wide it is.
         let minimumRowTargetHeight: CGFloat = 22
         let sidebarRowPrefixes = [
+            "sidebar.feed.session.",
+            "sidebar.drawer.",
             "project.",
             "workspace.project-list.",
             "workspace-session.project-list.",
