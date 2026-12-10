@@ -20,12 +20,15 @@ struct WarrenDesktopSidebar: View {
     let onAction: (WarrenDesktopAction) -> Void
     let onCommandPalette: () -> Void
     let onSettings: () -> Void
+    var onOpenUsage: (() -> Void)? = nil
     /// Which failed shell commands have been looked at; see
     /// `WarrenDesktopShellAttention`.
     @StateObject private var shellAttention = WarrenDesktopShellAttention()
     /// Whether the pointer is over the rail, so an idle row does not collapse
     /// under it.
     @State private var pointerInsideSidebar = false
+    /// Inline search filter in the sidebar search bar.
+    @State private var searchQuery = ""
     /// What the tab bar's fold action does: the tree on screen reports
     /// whether all its projects are open, and a bump asks it to toggle them.
     @State private var allProjectsExpanded: Bool?
@@ -55,11 +58,6 @@ struct WarrenDesktopSidebar: View {
     let onOpenSidebarWorkspace: (WarrenDesktopHostResourceRef<WorkspaceID>) -> Void
     let onOpenSidebarSession: (WarrenDesktopHostResourceRef<TerminalSessionID>) -> Void
     let onRetrySidebarHost: (String) -> Void
-    /// The Desktop-local editor markers, folded into each Host's active set so
-    /// an editor-only Workspace survives the `Active only` filter (RFC 0021 §7).
-    let editorActivity: WarrenDesktopEditorActivityOverlay
-    /// Reveals a marked Workspace's editor from its sidebar row.
-    var onOpenEditor: (WorkspaceID) -> Void = { _ in }
     /// Drops a Session from the tree onto a pane.
     var onSplitDropSession: ((String, String, SplitDropTarget) -> Void)? = nil
     /// The Host this window works on, for the row at the top of the card.
@@ -72,6 +70,10 @@ struct WarrenDesktopSidebar: View {
     /// The window root owns the picker, like every other chrome surface.
     var isHostPickerPresented: Bool = false
     var onToggleHostPicker: (() -> Void)? = nil
+    /// Anchored Host panel for the top Warren button.
+    var hostPanel: (() -> AnyView)? = nil
+    /// Anchored Hosts panel for the bottom Hosts icon.
+    var hostsFooterPanel: (() -> AnyView)? = nil
     /// The Hosts listed at the foot of the card, and what picking one does.
     var otherHosts: [WarrenDesktopSidebarOtherHost] = []
     var onSelectHost: (String) -> Void = { _ in }
@@ -86,11 +88,6 @@ struct WarrenDesktopSidebar: View {
     var isCheckingHosts: Bool = false
     /// The notice center's bell, at the card's bottom-left corner.
     var noticeBell: AnyView? = nil
-
-    /// The current Host's marked Workspaces, for the current-Host tree.
-    private var editorMarkedWorkspaceIDs: Set<WorkspaceID> {
-        editorActivity.activeWorkspaceIDs([], hostId: activeEndpointID)
-    }
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.warrenWindowMaterial) private var windowMaterial
@@ -190,227 +187,35 @@ struct WarrenDesktopSidebar: View {
                 host: hostSummary,
                 isHostPickerPresented: isHostPickerPresented,
                 isPublicAccessOn: isPublicAccessOn,
-                onToggleHostPicker: onToggleHostPicker
+                onToggleHostPicker: onToggleHostPicker,
+                hostPanel: hostPanel
             )
             if let displayConfigurationError {
                 displayConfigurationNotice(displayConfigurationError, tokens: tokens)
             }
-            tabBar
-            ScrollViewReader { proxy in
-                WarrenOverflowFadeScrollView(
-                    .vertical,
-                    fadeLength: WarrenLayoutMetrics.sidebarScrollFadeLength,
-                    surface: tokens.workbenchCardFill,
-                    // Every row carries hover, help, and menu responders; a
-                    // still pointer over moving rows walked them all twice a
-                    // frame. Hover pauses for the scroll and resumes after it.
-                    suspendsHitTestingWhileScrolling: true
-                ) {
-                    Group {
-                        if let sidebarHostProjections, usesSidebarHostSections {
-                            if tab == .tasks {
-                                // Tasks remain a current-host feature in the
-                                // first multi-host release. Reuse the existing
-                                // rows for that list while the scoped Host
-                                // view owns only Projects/Workspaces.
-                                WarrenDesktopSidebarRows(
-                                    taskGroups: projection.taskGroups,
-                                    groups: projection.groups,
-                                    workspaceActivitySummaries: projection.workspaceActivitySummaries,
-                                    activeWorkspaceIDs: editorActivity.activeWorkspaceIDs(
-                                        projection.activeWorkspaceIDs,
-                                        hostId: activeEndpointID
-                                    ),
-                                    editorMarkedWorkspaceIDs: editorMarkedWorkspaceIDs,
-                                    activeSessionsByWorkspaceID: projection.listedSessionsByWorkspaceID,
-                                    workspaceDisplayMode: workspaceDisplayMode,
-                                    showsTasks: showsTasks,
-                                    showsProjects: false,
-                                    tree: $sidebarTree,
-                                    selection: selection,
-                                    selectedTabID: selectedTabID,
-                                    deletingProjectIDs: deletingProjectIDs,
-                                    deletingWorkspaceIDs: deletingWorkspaceIDs,
-                                    endpointCapabilities: endpointCapabilities,
-                                    isInteractionDisabled: !projection.isConnected,
-                                    onAddProject: { onAction(.addProject) },
-                                    onRequestTaskCreate: onRequestTaskCreate,
-                                    onFocusTask: { taskID in
-                                        Self.revealTask(taskID, in: &sidebarTree)
-                                        DispatchQueue.main.async {
-                                            withAnimation(WarrenMotion.animation(
-                                                .stateChange,
-                                                reduceMotion: reduceMotion
-                                            )) {
-                                                proxy.scrollTo("task.\(taskID.description)")
-                                            }
-                                        }
-                                    },
-                                    onAction: onAction,
-                                    onRequestRename: onRequestRename,
-                                    onRequestDeletion: onRequestDeletion,
-                                    onOpenEditor: onOpenEditor,
-                                    onSplitDropSession: onSplitDropSession
-                                )
-                            } else {
-                                WarrenDesktopSidebarHostRows(
-                                    hosts: sidebarHostProjections.map {
-                                        $0.widenedActivity(with: editorActivity)
-                                    },
-                                    showsActiveOnly: sidebarTree.showsActiveOnly,
-                                    workspaceDisplayMode: workspaceDisplayMode,
-                                    selection: sidebarResourceSelection,
-                                    activeEndpointID: activeEndpointID,
-                                    selectedTabID: selectedTabID,
-                                    deletingProjectIDs: deletingProjectIDs,
-                                    deletingWorkspaceIDs: deletingWorkspaceIDs,
-                                    editorActivity: editorActivity,
-                                    onAction: onAction,
-                                    onRequestRename: onRequestRename,
-                                    onRequestDeletion: onRequestDeletion,
-                                    onSelect: onSelectSidebarResource,
-                                    onOpenWorkspace: onOpenSidebarWorkspace,
-                                    onOpenSession: onOpenSidebarSession,
-                                    onFocusTask: { taskID in
-                                        Self.revealTask(taskID, in: &sidebarTree)
-                                        DispatchQueue.main.async {
-                                            withAnimation(WarrenMotion.animation(
-                                                .stateChange,
-                                                reduceMotion: reduceMotion
-                                            )) {
-                                                proxy.scrollTo("task.\(taskID.description)")
-                                            }
-                                        }
-                                    },
-                                    onToggleActiveOnly: toggleActiveOnly,
-                                    onRetry: onRetrySidebarHost,
-                                    onSplitDropSession: onSplitDropSession,
-                                    onOpenEditor: onOpenEditor,
-                                    toggleAllProjectsRequest: toggleAllProjectsRequest
-                                )
-                            }
-                        } else {
-                            WarrenDesktopSidebarRows(
-                            taskGroups: projection.taskGroups,
-                            groups: projection.groups,
-                            workspaceActivitySummaries: projection.workspaceActivitySummaries,
-                            activeWorkspaceIDs: editorActivity.activeWorkspaceIDs(
-                                projection.activeWorkspaceIDs,
-                                hostId: activeEndpointID
-                            ),
-                            editorMarkedWorkspaceIDs: editorMarkedWorkspaceIDs,
-                            activeSessionsByWorkspaceID: projection.listedSessionsByWorkspaceID,
-                            workspaceDisplayMode: workspaceDisplayMode,
-                            showsTasks: showsTasks,
-                            tree: $sidebarTree,
-                            selection: selection,
-                            selectedTabID: selectedTabID,
-                            deletingProjectIDs: deletingProjectIDs,
-                            deletingWorkspaceIDs: deletingWorkspaceIDs,
-                            endpointCapabilities: endpointCapabilities,
-                            isInteractionDisabled: !projection.isConnected,
-                            connectionState: projection.connectionState,
-                            onAddProject: { onAction(.addProject) },
-                            onRequestTaskCreate: onRequestTaskCreate,
-                            onFocusTask: { taskID in
-                                Self.revealTask(taskID, in: &sidebarTree)
-                                DispatchQueue.main.async {
-                                    withAnimation(WarrenMotion.animation(
-                                        .stateChange,
-                                        reduceMotion: reduceMotion
-                                    )) {
-                                        proxy.scrollTo(
-                                            "task.\(taskID.description)"
-                                        )
-                                    }
-                                }
-                            },
-                            onAction: onAction,
-                            onRequestRename: onRequestRename,
-                            onRequestDeletion: onRequestDeletion,
-                            onOpenEditor: onOpenEditor,
-                            onSplitDropSession: onSplitDropSession,
-                            toggleAllProjectsRequest: toggleAllProjectsRequest
-                            )
-                        }
-                    }
-                    .onPreferenceChange(WarrenDesktopAllProjectsExpandedKey.self) { allProjectsExpanded = $0 }
-                    .padding(.vertical, WarrenDesktopSidebarMetrics.contentVerticalInset)
-                    .padding(.horizontal, WarrenDesktopSidebarMetrics.contentHorizontalInset)
-                    .animation(
-                        WarrenMotion.animation(.stateChange, reduceMotion: reduceMotion),
-                        value: rowStructure
-                    )
-                }
-                .onChange(of: sidebarResourceSelection) { newSelection in
-                    guard usesSidebarHostSections,
-                          case let .workspace(reference)? = newSelection else {
-                        return
-                    }
-                    // On the Tasks tab a task-linked workspace is found under
-                    // its Task; anything else is found on the Projects tab.
-                    let owningTaskID = tab == .tasks ? currentHostTaskID(for: reference) : nil
-                    if tab == .tasks, owningTaskID == nil {
-                        sidebarTree.selectedTab = .projects
-                    }
-                    if let owningTaskID {
-                        // Task rows exist only while the Task is expanded, so
-                        // reveal it before asking for the scroll.
-                        Self.revealTask(owningTaskID, in: &sidebarTree)
-                    }
-                    let targetID = Self.hostWorkspaceScrollTarget(
-                        endpointID: reference.endpointID,
-                        workspaceID: reference.id,
-                        owningTaskID: owningTaskID
-                    )
-                    // A nil anchor asks ScrollViewReader to make an off-screen
-                    // row visible with the smallest required movement. It
-                    // leaves an already visible row where it is instead of
-                    // recentering the sidebar for every selection change.
-                    DispatchQueue.main.async {
-                        withAnimation(WarrenMotion.animation(
-                            .stateChange,
-                            reduceMotion: reduceMotion
-                        )) {
-                            proxy.scrollTo(targetID)
-                        }
-                    }
-                }
-                .onChange(of: selection) { newSelection in
-                    guard !usesSidebarHostSections,
-                          case let .workspace(workspaceID)? = newSelection else {
-                        return
-                    }
-                    let workspace = projection.groups
-                        .flatMap(\.workspaces)
-                        .first(where: { $0.id == workspaceID })
-                    // On the Tasks tab a task-linked workspace is found under
-                    // its Task, which is only mounted while the Task is open;
-                    // a workspace no Task lists is found on the Projects tab.
-                    if tab == .tasks {
-                        if let owningTaskID = workspace?.taskID,
-                           taskWorkspaceIDs.contains(workspaceID) {
-                            Self.revealTask(owningTaskID, in: &sidebarTree)
-                        } else {
-                            sidebarTree.selectedTab = .projects
-                        }
-                    }
-                    let targetID = workspace.map { Self.workspaceScrollTarget(for: $0, tab: tab) }
-                        ?? "workspace.project-list.\(workspaceID.description)"
-                    // A nil anchor asks ScrollViewReader to make an off-screen
-                    // row visible with the smallest required movement. It
-                    // leaves an already visible row where it is instead of
-                    // recentering the sidebar for every selection change.
-                    DispatchQueue.main.async {
-                        withAnimation(WarrenMotion.animation(
-                            .stateChange,
-                            reduceMotion: reduceMotion
-                        )) {
-                            proxy.scrollTo(targetID)
-                        }
-                    }
-                }
-            }
+            WarrenDesktopSidebarSearchBar(
+                searchQuery: $searchQuery,
+                canAddProject: projection.isConnected && endpointCapabilities.canAddProject,
+                canCreateSession: projection.isConnected && newSessionTargetWorkspaceID != nil,
+                onAddProject: { onAction(.addProject) },
+                onNewSession: createNewSessionFromToolbar
+            )
+            WarrenDesktopSidebarFeedView(
+                items: feedItems,
+                idleWorkspaces: idleWorkspaceItems,
+                searchQuery: searchQuery,
+                showsActiveOnly: sidebarTree.showsActiveOnly,
+                isConnected: projection.isConnected,
+                connectionState: projection.connectionState,
+                isInteractionDisabled: !projection.isConnected,
+                onSelectSession: handleSelectFeedSession,
+                onSelectIdleWorkspace: handleSelectIdleWorkspace,
+                onOpenIdleWorkspace: handleOpenIdleWorkspace,
+                onAddProject: { onAction(.addProject) },
+                onAction: onAction,
+                onRequestRename: onRequestRename,
+                onSplitDropSession: onSplitDropSession
+            )
             sidebarFooter(tokens: tokens)
             if presentation == .peek {
                 peekPinRow(tokens: tokens)
@@ -468,10 +273,7 @@ struct WarrenDesktopSidebar: View {
             append(
                 groups: projection.groups,
                 sessions: projection.listedSessionsByWorkspaceID,
-                active: editorActivity.activeWorkspaceIDs(
-                    projection.activeWorkspaceIDs,
-                    hostId: activeEndpointID
-                )
+                active: projection.activeWorkspaceIDs
             )
         }
         return ids
@@ -486,31 +288,24 @@ struct WarrenDesktopSidebar: View {
     /// The peek's foot: the hint that it will move away, and clicking it pins
     /// the sidebar open (matching ⌘B).
     private func peekPinRow(tokens: WarrenColorTokens) -> some View {
-        Button(action: toggleSidebar) {
-            HStack(spacing: WarrenSpacing.compact) {
-                Text("Click a session to jump. Moves away to hide.")
-                    .font(WarrenTypography.navigationMeta)
-                    .foregroundStyle(tokens.treeQuietText)
+        let t3 = WarrenDesktopT3Theme(colorScheme: colorScheme)
+        return Button(action: toggleSidebar) {
+            HStack(spacing: 6) {
+                Text("Pin sidebar")
+                    .font(WarrenTypography.ui(size: 11.5, weight: .regular))
+                    .foregroundStyle(t3.secondaryLabel)
                     .lineLimit(1)
-                    .truncationMode(.tail)
                 Spacer(minLength: 0)
-                HStack(spacing: WarrenSpacing.xxs) {
-                    // The menus' own shortcut text, rather than a hand-drawn cap
-                    // that matched nothing else in the app.
-                    WarrenDesktopMenuKeycaps(keys: "\u{2318}B")
-                    Text("pin")
-                        .font(WarrenTypography.navigationMeta)
-                        .foregroundStyle(tokens.treeQuietText)
-                }
+                WarrenDesktopMenuKeycaps(keys: "\u{2318}B")
             }
-            .padding(.horizontal, 14)
-            .frame(height: WarrenDesktopSidebarMetrics.footerHeight)
+            .padding(.horizontal, 16)
+            .frame(height: 32)
             .contentShape(.rect)
         }
-        .buttonStyle(WarrenInteractiveRowStyle())
+        .buttonStyle(.plain)
         .overlay(alignment: .top) {
             Rectangle()
-                .fill(tokens.cardBorder)
+                .fill(t3.hairline)
                 .frame(height: 1)
                 .accessibilityHidden(true)
         }
@@ -524,7 +319,7 @@ struct WarrenDesktopSidebar: View {
         tokens: WarrenColorTokens
     ) -> some View {
         HStack(alignment: .top, spacing: WarrenSpacing.xs) {
-            Image(systemName: "exclamationmark.triangle")
+            WarrenKubaiIcon(systemName: "exclamationmark.triangle")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(tokens.warning)
                 .accessibilityHidden(true)
@@ -608,37 +403,160 @@ struct WarrenDesktopSidebar: View {
     /// tree is no longer offered.
     private var workspaceDisplayMode: WarrenDesktopWorkspaceDisplayMode { .rich }
 
-    /// The foot of the card, one row: the Hosts (see
-    /// `WarrenDesktopSidebarHostStack`), then the update glyph and the notice
-    /// bell at the row's end. The update glyph is there only while an update
-    /// is ready, installing or failed.
+    /// The foot of the card: Settings / Hosts / Usage on the left, notice bell
+    /// and Update on the right.
     private func sidebarFooter(tokens: WarrenColorTokens) -> some View {
-        WarrenDesktopSidebarHostStack(
-            hosts: otherHosts,
-            currentHost: currentHost,
-            onSelectHost: onSelectHost,
-            onAddHost: onAddHost,
-            onSetSidebarVisibility: onSetHostSidebarVisibility,
-            onRenameHost: onRenameHost,
-            onDeleteHost: onDeleteHost,
-            isCheckingHosts: isCheckingHosts,
-            trailingAccessory: footerAccessory
+        WarrenDesktopSidebarFooterBar(
+            onSettings: onSettings,
+            onHosts: onToggleHostPicker ?? onAddHost,
+            hostsPanel: hostsFooterPanel,
+            hostsNeedAttention: otherHosts.contains(where: \.needsAttention),
+            onOpenUsage: onOpenUsage ?? onSettings,
+            updateStatus: updateStatus,
+            onUpdateAction: onUpdateAction,
+            noticeBell: noticeBell
         )
         .frame(maxWidth: .infinity)
     }
 
-    private var footerAccessory: AnyView? {
-        let showsUpdate = updateStatus != .none
-        guard showsUpdate || noticeBell != nil else { return nil }
-        return AnyView(HStack(spacing: 2) {
-            if showsUpdate {
-                WarrenDesktopUpdateIcon(status: updateStatus, onAction: onUpdateAction)
-                    .transition(.opacity)
+    private var newSessionTargetWorkspaceID: WorkspaceID? {
+        switch selection {
+        case .workspace(let workspaceID):
+            return workspaceID
+        case .project(let projectID):
+            return projection.firstWorkspace(in: projectID)?.id
+        case nil:
+            return projection.groups.first?.workspaces.first?.id
+        }
+    }
+
+    private func createNewSessionFromToolbar() {
+        guard let workspaceID = newSessionTargetWorkspaceID else { return }
+        onAction(.requestNewSession(workspaceID, token: UUID()))
+    }
+
+    private var feedItems: [WarrenDesktopSidebarFeedItem] {
+        var result: [WarrenDesktopSidebarFeedItem] = []
+        if let sidebarHostProjections, usesSidebarHostSections {
+            for host in sidebarHostProjections {
+                let isCurrentHost = host.endpointID == activeEndpointID
+                for group in host.projectGroups {
+                    for workspace in group.workspaces {
+                        let sessions = host.activeSessionsByWorkspaceID[workspace.id] ?? []
+                        for session in sessions {
+                            let isSelected = isCurrentHost
+                                && session.tabID != nil
+                                && session.tabID == selectedTabID
+                            result.append(WarrenDesktopSidebarFeedItem(
+                                id: "\(host.endpointID).\(session.id.description)",
+                                endpointID: host.endpointID,
+                                project: group.project,
+                                workspace: workspace,
+                                session: session,
+                                isSelected: isSelected,
+                                isMultiHost: true
+                            ))
+                        }
+                    }
+                }
             }
-            if let noticeBell {
-                noticeBell
+        } else {
+            for group in projection.groups {
+                for workspace in group.workspaces {
+                    let sessions = projection.listedSessionsByWorkspaceID[workspace.id] ?? []
+                    for session in sessions {
+                        let isSelected = session.tabID != nil && session.tabID == selectedTabID
+                        result.append(WarrenDesktopSidebarFeedItem(
+                            id: "\(activeEndpointID).\(session.id.description)",
+                            endpointID: activeEndpointID,
+                            project: group.project,
+                            workspace: workspace,
+                            session: session,
+                            isSelected: isSelected,
+                            isMultiHost: false
+                        ))
+                    }
+                }
             }
-        })
+        }
+        return result
+    }
+
+    private var idleWorkspaceItems: [WarrenDesktopSidebarIdleItem] {
+        var result: [WarrenDesktopSidebarIdleItem] = []
+        if let sidebarHostProjections, usesSidebarHostSections {
+            for host in sidebarHostProjections {
+                for group in host.projectGroups {
+                    for workspace in group.workspaces {
+                        let sessions = host.activeSessionsByWorkspaceID[workspace.id] ?? []
+                        guard sessions.isEmpty else { continue }
+                        let isSelected = sidebarResourceSelection
+                            == .workspace(WarrenDesktopHostResourceRef(
+                                endpointID: host.endpointID,
+                                id: workspace.id
+                            ))
+                        result.append(WarrenDesktopSidebarIdleItem(
+                            id: "\(host.endpointID).idle.\(workspace.id.description)",
+                            endpointID: host.endpointID,
+                            project: group.project,
+                            workspace: workspace,
+                            isSelected: isSelected,
+                            isMultiHost: true
+                        ))
+                    }
+                }
+            }
+        } else {
+            for group in projection.groups {
+                for workspace in group.workspaces {
+                    let sessions = projection.listedSessionsByWorkspaceID[workspace.id] ?? []
+                    guard sessions.isEmpty else { continue }
+                    let isSelected = selection == .workspace(workspace.id)
+                    result.append(WarrenDesktopSidebarIdleItem(
+                        id: "\(activeEndpointID).idle.\(workspace.id.description)",
+                        endpointID: activeEndpointID,
+                        project: group.project,
+                        workspace: workspace,
+                        isSelected: isSelected,
+                        isMultiHost: false
+                    ))
+                }
+            }
+        }
+        return result
+    }
+
+    private func handleSelectFeedSession(_ item: WarrenDesktopSidebarFeedItem) {
+        if item.isMultiHost {
+            onOpenSidebarSession(WarrenDesktopHostResourceRef(
+                endpointID: item.endpointID,
+                id: item.session.id
+            ))
+        } else {
+            onAction(.openSession(item.session.id))
+        }
+    }
+
+    private func handleSelectIdleWorkspace(_ item: WarrenDesktopSidebarIdleItem) {
+        if item.isMultiHost {
+            onSelectSidebarResource(.workspace(WarrenDesktopHostResourceRef(
+                endpointID: item.endpointID,
+                id: item.workspace.id
+            )))
+        } else {
+            onAction(.selectWorkspace(item.workspace.id))
+        }
+    }
+
+    private func handleOpenIdleWorkspace(_ item: WarrenDesktopSidebarIdleItem) {
+        if item.isMultiHost {
+            onOpenSidebarWorkspace(WarrenDesktopHostResourceRef(
+                endpointID: item.endpointID,
+                id: item.workspace.id
+            ))
+        } else {
+            onAction(.openWorkspace(item.workspace.id))
+        }
     }
 }
 
@@ -656,36 +574,23 @@ private struct WarrenDesktopSidebarPresentationStyle: ViewModifier {
     @Environment(\.warrenWindowMaterial) private var windowMaterial
 
     func body(content: Content) -> some View {
+        let t3 = WarrenDesktopT3Theme(colorScheme: colorScheme)
         switch presentation {
         case .docked:
-            content.background(tokens.workbenchCardFill)
+            content.background(t3.sidebarBackground)
         case .peek:
             content
-                .background {
-                    if windowMaterial == .glass {
-                        ZStack {
-                            Rectangle().fill(.regularMaterial)
-                            tokens.peekSurface
-                        }
-                    } else {
-                        tokens.peekSurface
-                    }
+                .background(t3.sidebarBackground)
+                .overlay(alignment: .trailing) {
+                    Rectangle()
+                        .fill(t3.hairline)
+                        .frame(width: 1)
+                        .allowsHitTesting(false)
                 }
-                .clipShape(RoundedRectangle(
-                    cornerRadius: WarrenLayoutMetrics.cardRadius,
-                    style: .continuous
-                ))
-                .overlay(
-                    RoundedRectangle(
-                        cornerRadius: WarrenLayoutMetrics.cardRadius,
-                        style: .continuous
-                    )
-                    .strokeBorder(tokens.cardBorder, lineWidth: 1)
-                )
                 .shadow(
-                    color: .black.opacity(colorScheme == .light ? 0.16 : 0.6),
-                    radius: 40,
-                    x: 12,
+                    color: .black.opacity(colorScheme == .light ? 0.12 : 0.55),
+                    radius: 28,
+                    x: 10,
                     y: 0
                 )
         }

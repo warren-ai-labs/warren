@@ -140,15 +140,13 @@ extension WarrenDesktopTests {
             "Two folded neighbours sit 2pt apart"
         )
     }
-    /// The other Hosts' tiles overlap 7pt at rest and fan out 24pt apart,
-    /// raised 3pt, once lifted; the one under the pointer rises 3pt more and
-    /// grows by 15%.
+    /// The other Hosts' tiles stay flat without vertical jump or scale bounce.
     func testOtherHostStackFansOutWhenLifted() {
         typealias Metrics = WarrenDesktopSidebarHostStackMetrics
         XCTAssertEqual(Metrics.tileOffset(index: 2, isLifted: false, hotIndex: nil), CGSize(width: 14, height: 0))
-        XCTAssertEqual(Metrics.tileOffset(index: 2, isLifted: true, hotIndex: 1), CGSize(width: 48, height: -3))
-        XCTAssertEqual(Metrics.tileOffset(index: 1, isLifted: true, hotIndex: 1), CGSize(width: 24, height: -6))
-        XCTAssertEqual(Metrics.tileScale(index: 1, isLifted: true, hotIndex: 1), 1.15)
+        XCTAssertEqual(Metrics.tileOffset(index: 2, isLifted: true, hotIndex: 1), CGSize(width: 48, height: 0))
+        XCTAssertEqual(Metrics.tileOffset(index: 1, isLifted: true, hotIndex: 1), CGSize(width: 24, height: 0))
+        XCTAssertEqual(Metrics.tileScale(index: 1, isLifted: true, hotIndex: 1), 1)
         XCTAssertEqual(Metrics.tileScale(index: 1, isLifted: false, hotIndex: 1), 1)
         XCTAssertEqual(Metrics.tileIndex(atX: 30, tileCount: 3), 1)
         XCTAssertNil(Metrics.tileIndex(atX: 22, tileCount: 3), "The gap between tiles names no Host")
@@ -240,33 +238,6 @@ extension WarrenDesktopTests {
         XCTAssertEqual(first, WarrenDesktopProjectAvatar.stableIndex(for: "project-a", count: 5))
         XCTAssertTrue((0..<5).contains(first))
         XCTAssertEqual(WarrenDesktopProjectAvatar.stableIndex(for: "project-a", count: 0), 0)
-    }
-    /// The right sidebar falls back to an available page when the one a
-    /// Workspace remembered is gone (the editor on a remote Host, say).
-    func testRightSidebarTabResolutionFallsBackToAnAvailablePage() {
-        XCTAssertEqual(
-            WarrenDesktopRightSidebarTab.resolve(
-                .editor,
-                inspectorAvailable: true,
-                editorAvailable: false
-            ),
-            .inspector(.changes)
-        )
-        XCTAssertEqual(
-            WarrenDesktopRightSidebarTab.resolve(
-                .inspector(.history),
-                inspectorAvailable: true,
-                editorAvailable: true
-            ),
-            .inspector(.history)
-        )
-        XCTAssertEqual(
-            WarrenDesktopRightSidebarTab.resolve(nil, inspectorAvailable: false, editorAvailable: true),
-            .editor
-        )
-        XCTAssertNil(
-            WarrenDesktopRightSidebarTab.resolve(nil, inspectorAvailable: false, editorAvailable: false)
-        )
     }
     func testEndpointAppearanceAssignsDifferentPaletteEntries() {
         let endpoints = [
@@ -386,55 +357,16 @@ extension WarrenDesktopTests {
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         hostingView.layoutSubtreeIfNeeded()
 
-        let localID = "project.host.local.\(sharedProjectID.description)"
-        let remoteID = "project.host.remote.\(sharedProjectID.description)"
-        let localWorkspaceID = "workspace.host.local.\(sharedWorkspaceID.description)"
-        let remoteWorkspaceID = "workspace.host.remote.\(sharedWorkspaceID.description)"
         let initialSnapshot = recorder.snapshot()
-        // The tab bar names the list; the Host rows no longer carry a
-        // Projects heading of their own.
+        // Session-only sidebar: no tree mode toggle or host tree headers;
+        // both hosts' idle workspaces are listed under Settled.
+        XCTAssertNil(initialSnapshot.node(id: "sidebar.display-mode.toggle"))
         XCTAssertNil(initialSnapshot.node(id: "sidebar.projects.hosts"))
-        guard let localHostHeader = initialSnapshot.node(id: "host.local.toggle") else {
-            XCTFail("Multi-host sidebar must expose its Host headers")
+        guard let settledDrawer = initialSnapshot.node(id: "sidebar.drawer.settled") else {
+            XCTFail("Multi-host idle workspaces must appear in the Settled drawer")
             return
         }
-        XCTAssertEqual(
-            localHostHeader.frame.height,
-            Double(WarrenLayoutMetrics.sidebarHostHeaderHeight),
-            accuracy: 0.01
-        )
-        // Every project starts open; folding one Host's copy leaves the other
-        // Host's copy of the same ID open.
-        XCTAssertTrue(initialSnapshot.node(id: localID)?.value?.contains("Expanded") == true)
-        XCTAssertTrue(initialSnapshot.node(id: remoteID)?.value?.contains("Expanded") == true)
-        XCTAssertNotNil(initialSnapshot.node(id: localWorkspaceID))
-        XCTAssertNotNil(initialSnapshot.node(id: remoteWorkspaceID))
-
-        try recorder.perform(.press, on: "\(remoteID).toggle")
-        hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        hostingView.layoutSubtreeIfNeeded()
-        let remoteFoldedSnapshot = recorder.snapshot()
-        XCTAssertNotNil(remoteFoldedSnapshot.node(id: localWorkspaceID))
-        XCTAssertNil(remoteFoldedSnapshot.node(id: remoteWorkspaceID))
-
-        try recorder.perform(.press, on: "\(remoteID).toggle")
-        try recorder.perform(.press, on: "\(localID).toggle")
-        hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        hostingView.layoutSubtreeIfNeeded()
-        let collapsedSnapshot = recorder.snapshot()
-        XCTAssertNil(collapsedSnapshot.node(id: localWorkspaceID))
-        XCTAssertNotNil(collapsedSnapshot.node(id: remoteWorkspaceID))
-
-        try recorder.perform(.press, on: "host.local.toggle")
-        hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        hostingView.layoutSubtreeIfNeeded()
-        XCTAssertEqual(
-            recorder.snapshot().node(id: "host.local.toggle")?.value,
-            "Collapsed, 1 project"
-        )
+        XCTAssertTrue(settledDrawer.value?.contains("2") == true)
     }
     @MainActor
     func testMultiHostProjectPrimaryActionOnlyTogglesDisclosure() throws {
@@ -729,19 +661,15 @@ extension WarrenDesktopTests {
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         hostingView.layoutSubtreeIfNeeded()
 
-        let projectID = "project.host.local.\(project.id.description)"
-        let workspaceID = "workspace.host.local.\(workspace.id.description)"
         let initialSnapshot = recorder.snapshot()
+        XCTAssertNil(initialSnapshot.node(id: "sidebar.display-mode.toggle"))
         XCTAssertNil(initialSnapshot.node(id: "sidebar.projects.hosts"))
         XCTAssertNil(initialSnapshot.node(id: "host.local.toggle"))
-        XCTAssertTrue(initialSnapshot.node(id: projectID)?.value?.contains("Expanded") == true)
-        XCTAssertNotNil(initialSnapshot.node(id: workspaceID))
-
-        try recorder.perform(.press, on: "\(projectID).toggle")
-        hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        hostingView.layoutSubtreeIfNeeded()
-        XCTAssertNil(recorder.snapshot().node(id: workspaceID))
+        guard let settledDrawer = initialSnapshot.node(id: "sidebar.drawer.settled") else {
+            XCTFail("Single-host idle workspace must appear in the Settled drawer")
+            return
+        }
+        XCTAssertTrue(settledDrawer.value?.contains("1") == true)
     }
 
     /// The foot's first row is the window's Host, not a summary of the
@@ -838,7 +766,6 @@ extension WarrenDesktopTests {
         let hostEditor = WarrenDesktopEndpointCapabilities(
             canAddProject: false,
             canImportSuperset: false,
-            canUseEmbeddedEditor: true,
             canUseEmbeddedBrowser: true,
             canOpenExternalIDE: true,
             canCopyLocalWebURL: false
@@ -850,7 +777,6 @@ extension WarrenDesktopTests {
         )
 
         XCTAssertEqual(endpoint.capabilities, hostEditor)
-        XCTAssertTrue(endpoint.capabilities.canUseEmbeddedEditor)
         XCTAssertTrue(endpoint.capabilities.canUseEmbeddedBrowser)
         XCTAssertTrue(endpoint.capabilities.canOpenExternalIDE)
         XCTAssertFalse(endpoint.capabilities.canAddProject)
@@ -860,7 +786,6 @@ extension WarrenDesktopTests {
     func testRemoteEndpointsNeverAdvertiseTheEmbeddedBrowser() {
         XCTAssertFalse(WarrenDesktopEndpointCapabilities.remote.canUseEmbeddedBrowser)
         XCTAssertTrue(WarrenDesktopEndpointCapabilities.local.canUseEmbeddedBrowser)
-        XCTAssertFalse(WarrenDesktopEndpointCapabilities.remote.canUseEmbeddedEditor)
     }
     func testRootWorkspaceIsNotClassifiedAsWorktreeForDeletion() {
         let host = Host(name: "Local")
@@ -889,7 +814,6 @@ extension WarrenDesktopTests {
                 WarrenDesktopEndpointOption(id: "remote", label: "Remote"),
             ],
             selectedEndpointID: "remote",
-            embeddedEditorAvailable: true,
             persistenceEnabled: false
         ) { context in
             TestTerminalSurface(context: context)
@@ -1537,83 +1461,6 @@ extension WarrenDesktopTests {
         XCTAssertEqual(
             projection.groups.first?.workspaces.first?.mergeState,
             .merged
-        )
-    }
-    func testWorkspaceEditorStateIsKeyedByHostAndSurvivesRoundTrip() {
-        let suiteName = "warren-workspace-editor-\(UUID())"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let workspaceID = WorkspaceID()
-
-        // Two Hosts can issue equal Workspace UUIDs, so the same ID under a
-        // different Endpoint must be a different record rather than the same one.
-        let local = WarrenDesktopWorkspaceEditorState(
-            hostId: "local",
-            workspaceId: workspaceID,
-            enabled: true,
-            lastRelativeFile: "Sources/App.swift",
-            lastLine: 42,
-            lastColumn: 1
-        )
-        let remote = WarrenDesktopWorkspaceEditorState(
-            hostId: "remote",
-            workspaceId: workspaceID,
-            enabled: true,
-            lastRelativeFile: "other.swift"
-        )
-        WarrenDesktopWorkspaceEditorStateStore.save(
-            [
-                WarrenDesktopWorkspaceEditorStateStore.key(for: local): local,
-                WarrenDesktopWorkspaceEditorStateStore.key(for: remote): remote,
-            ],
-            defaults: defaults
-        )
-
-        let restored = WarrenDesktopWorkspaceEditorStateStore.restore(defaults: defaults)
-        XCTAssertEqual(restored.count, 2)
-        let localKey = WarrenDesktopWorkspaceEditorKey(
-            hostId: "local",
-            workspaceId: workspaceID
-        )
-        XCTAssertEqual(restored[localKey]?.lastRelativeFile, "Sources/App.swift")
-        XCTAssertEqual(restored[localKey]?.lastLine, 42)
-        XCTAssertEqual(
-            restored[
-                WarrenDesktopWorkspaceEditorKey(hostId: "remote", workspaceId: workspaceID)
-            ]?.lastRelativeFile,
-            "other.swift"
-        )
-    }
-    func testEditorActivityOverlayWidensOnlyItsOwnHost() {
-        let sessionActive = WorkspaceID()
-        let editorOnly = WorkspaceID()
-        let otherHostEditor = WorkspaceID()
-        var states: [WarrenDesktopWorkspaceEditorKey: WarrenDesktopWorkspaceEditorState] = [:]
-        for (host, workspace) in [("local", editorOnly), ("remote", otherHostEditor)] {
-            let state = WarrenDesktopWorkspaceEditorState(
-                hostId: host,
-                workspaceId: workspace,
-                enabled: true
-            )
-            states[WarrenDesktopWorkspaceEditorStateStore.key(for: state)] = state
-        }
-        let overlay = WarrenDesktopEditorActivityOverlay(states: states)
-
-        XCTAssertEqual(
-            overlay.activeWorkspaceIDs([sessionActive], hostId: "local"),
-            [sessionActive, editorOnly]
-        )
-        // A Workspace marked on another Endpoint must not read as active here.
-        XCTAssertFalse(
-            overlay.activeWorkspaceIDs([sessionActive], hostId: "local")
-                .contains(otherHostEditor)
-        )
-        XCTAssertTrue(overlay.isEditorMarked(otherHostEditor, hostId: "remote"))
-        XCTAssertFalse(overlay.isEditorMarked(otherHostEditor, hostId: "local"))
-        // An unmarked Workspace with no Session stays filtered.
-        XCTAssertEqual(
-            WarrenDesktopEditorActivityOverlay().activeWorkspaceIDs([], hostId: "local"),
-            []
         )
     }
     func testActionsExposeProjectWorkspaceAndTabIntentWithoutSideEffects() {
@@ -2621,5 +2468,83 @@ extension WarrenDesktopTests {
                 )
             }
         }
+    }
+
+    func testSidebarFeedBucketsSessionsAndGeneratesMonograms() {
+        XCTAssertEqual(WarrenDesktopProjectAvatar.monogram(for: "Warren", length: 2), "WA")
+        XCTAssertEqual(WarrenDesktopProjectAvatar.monogram(for: "t3code", length: 2), "T3")
+        XCTAssertEqual(WarrenDesktopProjectAvatar.monogram(for: "post-plan", length: 2), "PP")
+        XCTAssertEqual(WarrenDesktopProjectAvatar.monogram(for: "postPlan", length: 2), "PP")
+
+        let hostID = HostID()
+        let project = Project(hostID: hostID, name: "postplan", rootPath: "/tmp/postplan")
+        let workspace = Workspace(
+            projectID: project.id,
+            name: "feat/share-links",
+            path: "/tmp/postplan-wt",
+            branch: "t3/share-links"
+        )
+        let workingSession = WarrenDesktopSession(
+            id: TerminalSessionID(),
+            workspaceID: workspace.id,
+            title: "Add Expiring Draft Share Links",
+            kind: .claude,
+            state: .attached,
+            agentStatus: AgentStatus(activity: .working)
+        )
+        let doneSession = WarrenDesktopSession(
+            id: TerminalSessionID(),
+            workspaceID: workspace.id,
+            title: "Disk and RAM check",
+            kind: .claude,
+            state: .attached,
+            agentStatus: AgentStatus(activity: .ready),
+            hasCompletedAgentTurn: true
+        )
+        let stoppedSession = WarrenDesktopSession(
+            id: TerminalSessionID(),
+            workspaceID: workspace.id,
+            title: "Archived refactor",
+            kind: .codex,
+            state: .exited
+        )
+
+        let workingItem = WarrenDesktopSidebarFeedItem(
+            id: "w",
+            endpointID: "local",
+            project: project,
+            workspace: workspace,
+            session: workingSession,
+            isSelected: false,
+            isMultiHost: false
+        )
+        let doneItem = WarrenDesktopSidebarFeedItem(
+            id: "d",
+            endpointID: "local",
+            project: project,
+            workspace: workspace,
+            session: doneSession,
+            isSelected: false,
+            isMultiHost: false
+        )
+        let settledItem = WarrenDesktopSidebarFeedItem(
+            id: "s",
+            endpointID: "local",
+            project: project,
+            workspace: workspace,
+            session: stoppedSession,
+            isSelected: false,
+            isMultiHost: false
+        )
+
+        XCTAssertEqual(workingItem.bucket, .feed)
+        XCTAssertEqual(doneItem.bucket, .feed)
+        XCTAssertEqual(doneItem.statusKind, .done)
+        XCTAssertEqual(settledItem.bucket, .settled)
+        XCTAssertEqual(workingItem.branchDisplayName, "t3/share-links")
+        XCTAssertTrue(workingItem.matches(query: "expiring"))
+        XCTAssertTrue(workingItem.matches(query: "postplan"))
+        XCTAssertTrue(workingItem.matches(query: "share-links"))
+        XCTAssertFalse(workingItem.matches(query: "nonexistent"))
     }
 }

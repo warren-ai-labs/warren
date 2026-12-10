@@ -153,7 +153,7 @@ struct WarrenDesktopProjectRow: View {
 
                     // The pin is a detail of the row, not a fact to scan for.
                     if isPinned, isHovered || isFocused || forceHover {
-                        Image(systemName: "pin.fill")
+                        WarrenKubaiIcon(systemName: "pin.fill")
                             .font(.system(size: 9, weight: .medium))
                             .foregroundStyle(tokens.treeQuietText)
                             .accessibilityHidden(true)
@@ -193,7 +193,7 @@ struct WarrenDesktopProjectRow: View {
             // left rather than in a gap between them.
             WarrenDesktopRowRail {
                 Button(action: onAddWorkspace) {
-                    Image(systemName: "plus")
+                    WarrenKubaiIcon(systemName: "plus")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(tokens.treeQuietText)
                         .frame(

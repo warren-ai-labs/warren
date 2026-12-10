@@ -822,6 +822,7 @@ final class WarrenMultiHostSidebarModel: ObservableObject {
                 agentProvider: value.agentProvider.flatMap(TerminalSessionKind.init(rawValue:)),
                 state: value.isRunning ? .attached : .exited,
                 agentStatus: agentStatus(from: value.agentStatus),
+                hasCompletedAgentTurn: (value.agentTurn?.id ?? 0) > 0 && value.agentTurn?.status == .completed,
                 createdAt: WarrenRemoteApplicationModel.parseISO8601Date(value.createdAt),
                 runtimeProcess: value.process ?? value.command ?? "",
                 runtimeCommandLine: value.commandLine ?? "",

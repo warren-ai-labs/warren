@@ -25,12 +25,12 @@ public enum WarrenDesktopSettingsSection: String, CaseIterable, Identifiable, Se
 
     public var id: String { rawValue }
 
-    /// The pages the navigation lists. Relay, LAN pairing, Public Access and
-    /// Remote Access are blocks of the Access page: they keep their own case so
-    /// each block stays its own function, but none of them is a nav row.
+    /// The pages the navigation lists. Splits and Terminal Runtime live inside
+    /// Terminal, Editors lives inside Workspaces, Notifications lives inside
+    /// Appearance, and Relay/LAN/Public/Remote live inside Access. Every older
+    /// case stays for deep-link compatibility.
     public static var allCases: [WarrenDesktopSettingsSection] {
-        [.appearance, .terminal, .splits, .presets, .externalIDEs, .notifications,
-         .workspaces, .terminalRuntime, .aiTitles, .usage, .access]
+        [.appearance, .terminal, .presets, .aiTitles, .usage, .workspaces, .access]
     }
 
     /// Whether the page edits a preference on this Mac or a value stored on the
@@ -71,14 +71,11 @@ public enum WarrenDesktopSettingsSection: String, CaseIterable, Identifiable, Se
     /// links copied before the redesign keep working.
     public init?(deepLinkValue: String) {
         switch deepLinkValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "appearance", "theme", "light", "dark": self = .appearance
-        case "terminal", "terminal-font", "terminal-title", "font", "title": self = .terminal
-        case "splits", "split", "panes": self = .splits
+        case "appearance", "theme", "light", "dark", "notifications", "notification": self = .appearance
+        case "terminal", "terminal-font", "terminal-title", "font", "title",
+             "splits", "split", "panes", "terminal-runtime", "runtime": self = .terminal
         case "presets", "launch-commands", "launch": self = .presets
-        case "external-ides", "external-ide", "ides", "editors": self = .externalIDEs
-        case "notifications", "notification": self = .notifications
-        case "workspaces", "workspace": self = .workspaces
-        case "terminal-runtime", "runtime": self = .terminalRuntime
+        case "workspaces", "workspace", "external-ides", "external-ide", "ides", "editors": self = .workspaces
         case "ai-titles", "ai-title", "openai", "openai-titles": self = .aiTitles
         case "usage", "usage-overview", "overview", "usage-summary", "stats", "usage-stats", "cost":
             self = .usage
@@ -90,6 +87,52 @@ public enum WarrenDesktopSettingsSection: String, CaseIterable, Identifiable, Se
         default: return nil
         }
     }
+}
+
+/// Semantic navigation group in the Settings sidebar, modeled after T3 Code's
+/// `ALL_SETTINGS_NAV_GROUPS`. Groups with `headingHidden == true` are set apart
+/// by vertical spacing alone.
+public struct WarrenDesktopSettingsNavGroup: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let heading: String
+    public let headingHidden: Bool
+    public let sections: [WarrenDesktopSettingsSection]
+
+    public init(
+        id: String,
+        heading: String,
+        headingHidden: Bool = false,
+        sections: [WarrenDesktopSettingsSection]
+    ) {
+        self.id = id
+        self.heading = heading
+        self.headingHidden = headingHidden
+        self.sections = sections
+    }
+
+    public static let allGroups: [WarrenDesktopSettingsNavGroup] = [
+        WarrenDesktopSettingsNavGroup(
+            id: "preferences",
+            heading: "Preferences",
+            headingHidden: true,
+            sections: [.appearance, .terminal]
+        ),
+        WarrenDesktopSettingsNavGroup(
+            id: "agents",
+            heading: "Agents",
+            sections: [.presets, .aiTitles, .usage]
+        ),
+        WarrenDesktopSettingsNavGroup(
+            id: "workspace",
+            heading: "Workspace",
+            sections: [.workspaces]
+        ),
+        WarrenDesktopSettingsNavGroup(
+            id: "connections",
+            heading: "Connections",
+            sections: [.access]
+        ),
+    ]
 }
 
 /// Which store a Settings page writes to.

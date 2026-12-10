@@ -38,7 +38,7 @@ extension WarrenDesktopSettingsView {
 
                 WarrenSettingsRowDivider()
 
-                TerminalFontPreview(preference: normalizedFont, palette: palette, title: preview)
+                TerminalFontPreview(preference: normalizedFont, palette: palette, title: renderedTitle)
             }
 
             WarrenSettingsGroup("Pane title", accessory: "The line under each pane's header") {
@@ -62,8 +62,8 @@ extension WarrenDesktopSettingsView {
                     }
                     .accessibilityLabel("Preview \(renderedTitle)")
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
 
                 WarrenSettingsRowDivider()
 
@@ -72,9 +72,13 @@ extension WarrenDesktopSettingsView {
                     palette: palette,
                     onInsert: insertPlaceholder
                 )
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
             }
+
+            splitsSection(palette: palette)
+
+            terminalRuntimeEngine(palette: palette)
 
             Button("Restore Terminal Defaults") {
                 titleTemplate = TerminalDisplayTitleTemplate.defaultValue.rawValue
@@ -82,15 +86,7 @@ extension WarrenDesktopSettingsView {
                 fontSize = TerminalFontPreference.defaultSize
             }
             .buttonStyle(WarrenSettingsButtonStyle(kind: .secondary))
-            .padding(.leading, 14)
             .accessibilityIdentifier("settings.restore-defaults")
-
-            crossLink(
-                "The engine that runs new Sessions is a Host setting, in",
-                to: .terminalRuntime,
-                palette: palette,
-                identifier: "settings.terminal.goto-runtime"
-            )
         }
     }
 
@@ -102,7 +98,7 @@ extension WarrenDesktopSettingsView {
     // MARK: - Launch commands
 
     func presetsSection(palette: WarrenSettingsPalette) -> some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 32) {
             WarrenSettingsGroup("Agent interface") {
                 WarrenSettingsRow(
                     "Launch As",
@@ -142,26 +138,45 @@ extension WarrenDesktopSettingsView {
         let isEditable = preset.request.kind != .browser && preset.request.kind != .custom
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
+                // Six-dot drag handle (replaces bulky ↑/↓ buttons; ⌥↑ / ⌥↓ also reorder).
+                VStack(spacing: 2) {
+                    ForEach(0..<3, id: \.self) { _ in
+                        HStack(spacing: 2) {
+                            Circle().frame(width: 2, height: 2)
+                            Circle().frame(width: 2, height: 2)
+                        }
+                    }
+                }
+                .foregroundStyle(palette.inkFaint.opacity(draggedPresetID == preset.id ? 0.9 : 0.45))
+                .frame(width: 12, height: 18)
+                .accessibilityHidden(true)
+
                 Button {
                     guard isEditable else { return }
                     editingPresetID = isEditing ? nil : preset.id
                 } label: {
                     HStack(spacing: 10) {
-                        // The same app icon the + menu, the Tab and the tree
-                        // draw for this preset's Sessions.
                         WarrenDesktopSessionKindBadge(kind: preset.request.kind, size: 18)
                             .opacity(isVisible ? 1 : 0.45)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(preset.presetBarTitle)
-                                .font(WarrenTypography.settingsBodyEmphasis)
+                                .font(WarrenTypography.ui(size: 13, weight: .medium))
                                 .foregroundStyle(isVisible ? palette.inkBody : palette.inkFaint)
+                                .frame(minHeight: 18, alignment: .leading)
                             Text(presetCommandSummary(preset))
-                                .font(WarrenTypography.codeSmall)
+                                .font(.system(size: 11.5, weight: .regular, design: .monospaced))
                                 .foregroundStyle(palette.meta)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
+                                .frame(minHeight: 16, alignment: .leading)
                         }
                         Spacer(minLength: 8)
+                        if isEditable {
+                            WarrenKubaiIcon(systemName: isEditing ? "chevron.up" : "chevron.down")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(palette.inkFaint)
+                                .accessibilityHidden(true)
+                        }
                     }
                     .contentShape(Rectangle())
                 }
@@ -170,16 +185,12 @@ extension WarrenDesktopSettingsView {
                 .focusable()
                 .focused($focusedPresetID, equals: preset.id)
 
-                HStack(spacing: 4) {
-                    presetMoveButton(preset: preset, direction: -1, symbolName: "arrow.up", disabled: index == 0)
-                    presetMoveButton(preset: preset, direction: 1, symbolName: "arrow.down", disabled: index == orderedPresets.count - 1)
-                }
                 WarrenSettingsSwitch(isOn: presetVisibilityBinding(for: preset))
                     .accessibilityLabel("Show \(preset.presetBarTitle)")
                     .accessibilityIdentifier("settings.preset-visibility.\(preset.id)")
             }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 48)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
             .background(
                 draggedPresetID == preset.id ? palette.selected : Color.clear,
                 in: RoundedRectangle(cornerRadius: WarrenRadius.row, style: .continuous)
@@ -305,16 +316,21 @@ extension WarrenDesktopSettingsView {
         disabled: Bool
     ) -> some View {
         let directionLabel = direction < 0 ? "up" : "down"
+        let palette = WarrenSettingsPalette.resolved(for: colorScheme)
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         return Button {
             presetOrder = WarrenDesktopSessionPreset.moving(preset.id, by: direction, in: presetOrder)
         } label: {
-            Image(systemName: symbolName)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(WarrenSettingsPalette.resolved(for: colorScheme).inkQuiet)
-                .frame(width: 22, height: 22)
-                .contentShape(Rectangle())
+            WarrenKubaiIcon(systemName: symbolName)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(palette.inkQuiet)
+                .frame(width: 28, height: 28)
+                .background(shape.fill(palette.controlFill))
+                .overlay { shape.strokeBorder(palette.controlBorder, lineWidth: 1) }
+                .contentShape(shape)
         }
-        .buttonStyle(WarrenChromeButtonStyle())
+        .buttonStyle(.plain)
+        .opacity(disabled ? 0.35 : 1)
         .disabled(disabled)
         .accessibilityLabel("Move \(preset.presetBarTitle) \(directionLabel)")
         .accessibilityIdentifier("settings.preset-order.\(preset.id).\(directionLabel)")
@@ -325,7 +341,7 @@ extension WarrenDesktopSettingsView {
     /// The single-choice column: which editor Open in Editor uses. Empty for
     /// the rows that are not it, so every name keeps the same column.
     func editorCheck(_ isSelected: Bool) -> some View {
-        Image(systemName: "checkmark")
+        WarrenKubaiIcon(systemName: "checkmark")
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(WarrenSettingsPalette.resolved(for: colorScheme).ink)
             .frame(width: 14)
@@ -334,23 +350,7 @@ extension WarrenDesktopSettingsView {
     }
 
     func externalIDEsSection(palette: WarrenSettingsPalette) -> some View {
-        VStack(alignment: .leading, spacing: 24) {
-            WarrenSettingsGroup("Embedded editor") {
-                WarrenSettingsToggleRow(
-                    title: "Open Embedded Editor by Default",
-                    description: "The IDE button opens it directly instead of showing the picker.",
-                    isOn: $embeddedEditorDefaultIDE,
-                    accessibilityID: "settings.external-ides.embedded-editor-default"
-                )
-                WarrenSettingsRowDivider()
-                WarrenSettingsToggleRow(
-                    title: "Open Terminal Links in Embedded Editor",
-                    description: "⌘-click a file path or file URL in the terminal to open it there.",
-                    isOn: $embeddedEditorOpenLinks,
-                    accessibilityID: "settings.external-ides.embedded-editor-open-links"
-                )
-            }
-
+        VStack(alignment: .leading, spacing: 32) {
             WarrenSettingsGroup("Found on this Mac", footnote: "The list is whatever Warren detects.") {
                 if installedIDEs.isEmpty {
                     WarrenSettingsEmptyRow(text: "No supported editors found on this Mac.")
@@ -432,7 +432,7 @@ extension WarrenDesktopSettingsView {
                     addCustomIDE()
                 } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "plus").font(.system(size: 12, weight: .medium))
+                        WarrenKubaiIcon(systemName: "plus").font(.system(size: 12, weight: .medium))
                         Text("Add Editor…")
                     }
                 }
@@ -468,7 +468,7 @@ extension WarrenDesktopSettingsView {
                 Text(text)
                     .font(WarrenTypography.caption)
                     .foregroundStyle(palette.inkQuiet)
-                Image(systemName: "arrow.right")
+                WarrenKubaiIcon(systemName: "arrow.right")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(palette.inkFaint)
                 Text(section.rawValue)
@@ -525,7 +525,7 @@ extension WarrenDesktopSettingsView {
     }
 
     func aiTitlesSection(palette: WarrenSettingsPalette) -> some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 32) {
             // The page's first card had no heading, so it read as a stray box
             // above the provider group rather than as its own section.
             WarrenSettingsGroup("Automatic titles") {

@@ -405,6 +405,7 @@ final class WarrenRemoteApplicationModel: ObservableObject {
     /// payload has no transition timestamp, so this is intentionally kept
     /// local to the live application model.
     var lastObservedActivityBySessionID: [TerminalSessionID: AgentActivityState] = [:]
+    var observedWorkingAgentSessionIDs: Set<TerminalSessionID> = []
     var activityUpdatedAtBySessionID: [TerminalSessionID: Date] = [:]
     /// What each Session last did, folded from its Agent event stream.
     ///
@@ -777,6 +778,7 @@ final class WarrenRemoteApplicationModel: ObservableObject {
         agentStatusBySessionID.removeAll()
         resetAgentReplicationState()
         lastObservedActivityBySessionID.removeAll()
+        observedWorkingAgentSessionIDs.removeAll()
         activityUpdatedAtBySessionID.removeAll()
         agentCompletionTracker = WarrenAgentCompletionTracker()
         tabOrderByWorkspaceID.removeAll()

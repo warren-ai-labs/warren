@@ -380,7 +380,12 @@ extension WarrenRemoteApplicationModel {
             sessionID,
             surface: surface,
             generation: generation
-        ) else { return }
+        ) else {
+            if existingSurface == nil, surfaceManager.surface(for: sessionID) === surface {
+                surfaceManager.remove(sessionID)
+            }
+            return
+        }
         TerminalDiagnostics.log("attach_size", [
             "session": sessionID.description,
             "size": "\(size.columns)x\(size.rows)",

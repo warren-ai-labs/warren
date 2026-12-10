@@ -26,7 +26,7 @@ struct WarrenDesktopConfirmationDialog<Content: View>: View {
     var body: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
         if Content.self == EmptyView.self, validationMessage == nil {
-            WarrenDialog(title, message: message) {
+            WarrenDialog(title, message: message, width: .m) {
                 WarrenDesktopDialogFooter(
                     confirmLabel: confirmLabel,
                     isDestructive: isDestructive,
@@ -37,7 +37,7 @@ struct WarrenDesktopConfirmationDialog<Content: View>: View {
             }
             .onExitCommand(perform: onCancel)
         } else {
-            WarrenDialog(title, message: message) {
+            WarrenDialog(title, message: message, width: .m) {
                 VStack(alignment: .leading, spacing: 14) {
                     content()
                     if let validationMessage {

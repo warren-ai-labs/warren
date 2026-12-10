@@ -63,39 +63,66 @@ struct WarrenDesktopMenuPalette {
     /// menu now reads the resolved tokens, so it cannot.
     private static func make(for colorScheme: ColorScheme) -> Self {
         let tokens = WarrenColorTokens.resolved(for: colorScheme)
-        // A corner dot on a hot row has to cut itself out of what is under it,
-        // and the hover wash is translucent: the ring is the wash already
-        // composited over the card, which is the solid step the palette
-        // mechanism exists for.
-        let hoverAlpha = WarrenRGB(tokens.fillHover).alpha
-        let hotRing = WarrenRGB(tokens.popoverSurface)
-            .mixed(with: WarrenRGB(tokens.foreground), hoverAlpha)
-            .color
+        let t3 = WarrenDesktopT3Theme(colorScheme: colorScheme)
+        if colorScheme == .dark {
+            // Unified T3 Code floating overlay palette (`#111111` surface,
+            // `#F5F5F5` foreground, `#A3A3A3` secondary, 3 border roles).
+            let fg = t3.foreground
+            let muted = t3.secondaryLabel
+            let danger = t3.failedTint
+            return Self(
+                surface: t3.rowHover,
+                border: Color.white.opacity(0.08),
+                topHighlight: .clear,
+                divider: Color.white.opacity(0.045),
+                headerText: muted,
+                rowText: fg,
+                rowHoverText: fg,
+                meta: muted,
+                secondaryGlyph: muted,
+                value: muted,
+                chevron: Color.white.opacity(0.45),
+                icon: muted,
+                iconHover: fg,
+                check: fg,
+                hoverFill: Color.white.opacity(0.04),
+                pressFill: Color.white.opacity(0.08),
+                hotRing: Color(warrenHex: 0x1B1B_1B),
+                actionGlyph: muted,
+                dangerText: danger,
+                dangerIcon: danger,
+                tileFill: Color.white.opacity(0.04),
+                tileBorder: Color.white.opacity(0.08),
+                addText: muted
+            )
+        }
+        let fg = t3.foreground
+        let muted = t3.secondaryLabel
+        let danger = t3.failedTint
         return Self(
-            surface: tokens.popoverSurface,
-            border: tokens.border,
-            // Paper has no light to catch along a card's top edge.
-            topHighlight: colorScheme == .light ? .clear : Color.white.opacity(0.05),
-            divider: tokens.border,
-            headerText: tokens.ink4,
-            rowText: tokens.foreground,
-            rowHoverText: tokens.foreground,
-            meta: tokens.ink3,
-            secondaryGlyph: tokens.ink3,
-            value: tokens.ink4,
-            chevron: tokens.ink4,
-            icon: tokens.ink3,
-            iconHover: tokens.foreground,
-            check: tokens.foreground,
-            hoverFill: tokens.fillHover,
-            pressFill: tokens.fillSelected,
-            hotRing: hotRing,
-            actionGlyph: tokens.ink3,
-            dangerText: tokens.destructive,
-            dangerIcon: tokens.destructive,
+            surface: .white,
+            border: Color.black.opacity(0.08),
+            topHighlight: .clear,
+            divider: Color.black.opacity(0.06),
+            headerText: muted,
+            rowText: fg,
+            rowHoverText: fg,
+            meta: muted,
+            secondaryGlyph: muted,
+            value: muted,
+            chevron: Color.black.opacity(0.40),
+            icon: muted,
+            iconHover: fg,
+            check: fg,
+            hoverFill: Color.black.opacity(0.04),
+            pressFill: Color.black.opacity(0.08),
+            hotRing: Color(warrenHex: 0xF4F4_F5),
+            actionGlyph: muted,
+            dangerText: danger,
+            dangerIcon: danger,
             tileFill: tokens.muted,
-            tileBorder: tokens.ring,
-            addText: tokens.ink3
+            tileBorder: Color.black.opacity(0.08),
+            addText: muted
         )
     }
 }
@@ -144,33 +171,19 @@ struct WarrenDesktopMenuCardModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let palette = WarrenDesktopMenuPalette.resolved(for: colorScheme)
-        let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
         let shape = RoundedRectangle(cornerRadius: WarrenDesktopMenuMetrics.radius, style: .continuous)
         content
             .background {
-                if windowMaterial == .glass {
-                    ZStack {
-                        Rectangle().fill(.regularMaterial)
-                        tokens.popoverSurface
-                    }
-                } else {
-                    palette.surface
-                }
+                // Unified floating overlay surface (`#111111` in dark, white in light).
+                palette.surface
             }
             .clipShape(shape)
             .overlay {
                 shape.strokeBorder(border ?? palette.border, lineWidth: 1)
             }
-            .overlay(alignment: .top) {
-                Rectangle()
-                    .fill(palette.topHighlight)
-                    .frame(height: 1)
-                    .padding(.horizontal, WarrenDesktopMenuMetrics.radius)
-                    .allowsHitTesting(false)
-            }
             .shadow(
-                color: .black.opacity(colorScheme == .light ? 0.12 : 0.5),
-                radius: 28,
+                color: .black.opacity(colorScheme == .light ? 0.14 : 0.65),
+                radius: 22,
                 y: shadowY
             )
     }
@@ -338,8 +351,8 @@ struct WarrenDesktopMenuChevron: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        Image(systemName: "chevron.right")
-            .font(.system(size: 9, weight: .semibold))
+        WarrenKubaiIcon(systemName: "chevron.right")
+            .font(.system(size: 10, weight: .medium))
             .foregroundStyle(WarrenDesktopMenuPalette.resolved(for: colorScheme).chevron)
             .accessibilityHidden(true)
     }
@@ -353,7 +366,7 @@ struct WarrenDesktopMenuCheckColumn: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        Image(systemName: "checkmark")
+        WarrenKubaiIcon(systemName: "checkmark")
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(WarrenDesktopMenuPalette.resolved(for: colorScheme).check)
             .opacity(isChecked ? 1 : 0)
@@ -373,7 +386,7 @@ struct WarrenDesktopMenuRowIcon: View {
 
     var body: some View {
         let palette = WarrenDesktopMenuPalette.resolved(for: colorScheme)
-        Image(systemName: systemImage)
+        WarrenKubaiIcon(systemName: systemImage)
             .font(.system(size: 13, weight: .regular))
             .foregroundStyle(danger ? palette.dangerIcon : (isHot ? palette.iconHover : palette.icon))
             .frame(width: WarrenDesktopMenuMetrics.glyphSlot, height: WarrenDesktopMenuMetrics.glyphSlot)
@@ -458,7 +471,7 @@ struct WarrenDesktopMenuInlineButton: View {
     var body: some View {
         let palette = WarrenDesktopMenuPalette.resolved(for: colorScheme)
         Button(action: action) {
-            Image(systemName: systemImage)
+            WarrenKubaiIcon(systemName: systemImage)
                 .font(.system(size: 11, weight: .regular))
                 .foregroundStyle(isHovered ? palette.iconHover : (isActive ? palette.iconHover : palette.actionGlyph))
                 .frame(width: WarrenDesktopMenuMetrics.actionSize, height: WarrenDesktopMenuMetrics.actionSize)
@@ -491,7 +504,7 @@ struct WarrenDesktopMenuBackRow<Leading: View>: View {
         let palette = WarrenDesktopMenuPalette.resolved(for: colorScheme)
         Button(action: onBack) {
             HStack(spacing: 4) {
-                Image(systemName: "chevron.left")
+                WarrenKubaiIcon(systemName: "chevron.left")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(isHovered ? palette.rowHoverText : palette.secondaryGlyph)
                     .frame(

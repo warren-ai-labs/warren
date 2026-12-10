@@ -7,7 +7,8 @@ final class WarrenDesktopActivityAcknowledgmentTests: XCTestCase {
     private func session(
         _ id: TerminalSessionID,
         activity: AgentActivityState,
-        attention: AgentAttention? = nil
+        attention: AgentAttention? = nil,
+        hasCompletedAgentTurn: Bool? = nil
     ) -> WarrenDesktopSession {
         WarrenDesktopSession(
             id: id,
@@ -15,8 +16,24 @@ final class WarrenDesktopActivityAcknowledgmentTests: XCTestCase {
             tabID: "tab.\(id.description)",
             title: "Session \(id.shortDescription)",
             kind: .codex,
-            agentStatus: AgentStatus(activity: activity, attention: attention)
+            agentStatus: AgentStatus(activity: activity, attention: attention),
+            hasCompletedAgentTurn: hasCompletedAgentTurn ?? (activity == .ready)
         )
+    }
+
+    func testFreshlyOpenedAgentIsIdleUntilItWorksAndCompletes() {
+        let id = TerminalSessionID()
+        let fresh = session(id, activity: .ready, hasCompletedAgentTurn: false)
+        XCTAssertNil(fresh.activityMark)
+        XCTAssertNil(fresh.unacknowledgedActivityMark)
+
+        let working = fresh.withAgentStatus(AgentStatus(activity: .working))
+        XCTAssertEqual(working.activityMark, .working)
+        XCTAssertFalse(working.hasCompletedAgentTurn)
+
+        let completed = working.withAgentStatus(AgentStatus(activity: .ready))
+        XCTAssertTrue(completed.hasCompletedAgentTurn)
+        XCTAssertEqual(completed.activityMark, .ready)
     }
 
     /// `ready` is news exactly once. This is the whole point of remembering what
@@ -233,7 +250,8 @@ final class WarrenDesktopActivityAcknowledgmentTests: XCTestCase {
             tabID: "tab.read",
             title: "Read",
             kind: .codex,
-            activity: .ready
+            activity: .ready,
+            hasCompletedAgentTurn: true
         )
         let unseen = WarrenDesktopSession(
             id: TerminalSessionID(),
@@ -241,7 +259,8 @@ final class WarrenDesktopActivityAcknowledgmentTests: XCTestCase {
             tabID: "tab.unseen",
             title: "Unseen",
             kind: .codex,
-            activity: .ready
+            activity: .ready,
+            hasCompletedAgentTurn: true
         )
         let host = Host(id: HostID(), name: "Host")
         let project = Project(id: projectID, hostID: host.id, name: "API", rootPath: "/tmp/api")

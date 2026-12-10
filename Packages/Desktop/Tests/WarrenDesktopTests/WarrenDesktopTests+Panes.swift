@@ -799,9 +799,9 @@ extension WarrenDesktopTests {
             nodes.contains { $0.id.hasPrefix("tab.tab-1") },
             "The identity replaces the chip rather than sitting beside it"
         )
-        // Closing is still offered, since the bar's own x went away with the
-        // chip and the pane header is gone in this state.
-        XCTAssertTrue(nodes.contains { $0.id == "pane.solo.close" })
+        // T3-aligned top bar keeps the solo breadcrumb clean without hover-revealed
+        // copy/close chrome buttons.
+        XCTAssertFalse(nodes.contains { $0.id == "pane.solo.close" })
     }
     /// A pane bar entry only ever takes panes off screen. Offering to end a
     /// Session here would contradict "walk out and it keeps running", and would

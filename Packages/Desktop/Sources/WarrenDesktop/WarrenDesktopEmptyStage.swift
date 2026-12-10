@@ -24,11 +24,13 @@ public struct WarrenDesktopEmptyStage<Actions: View>: View {
     public struct Hint: Identifiable {
         public let keys: String
         public let label: String
+        public let action: (() -> Void)?
         public var id: String { keys }
 
-        public init(keys: String, label: String) {
+        public init(keys: String, label: String, action: (() -> Void)? = nil) {
             self.keys = keys
             self.label = label
+            self.action = action
         }
     }
 
@@ -57,26 +59,28 @@ public struct WarrenDesktopEmptyStage<Actions: View>: View {
 
     public var body: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
+        let t3 = WarrenDesktopT3Theme(colorScheme: colorScheme)
         VStack(spacing: 0) {
             if let mark {
-                tile(mark, tokens: tokens)
-                    .padding(.bottom, 14)
+                tile(mark, tokens: tokens, t3: t3)
+                    // T3 `EmptyMedia`: `mb-6` (24pt).
+                    .padding(.bottom, 24)
             }
 
             Text(title)
                 .font(WarrenTypography.emptyStageTitle)
-                .foregroundStyle(tokens.foreground.opacity(0.9))
+                .foregroundStyle(t3.foreground)
                 .multilineTextAlignment(.center)
 
             if let message {
                 Text(message)
                     .font(WarrenTypography.emptyStageMessage)
-                    .foregroundStyle(tokens.mutedForeground)
+                    .foregroundStyle(t3.secondaryLabel)
                     .multilineTextAlignment(.center)
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 300)
-                    .padding(.top, 6)
+                    // T3 `EmptyDescription`: `mt-1` (4pt).
+                    .padding(.top, 4)
             }
 
             // A stage without buttons must not keep their padding, or the
@@ -85,14 +89,16 @@ public struct WarrenDesktopEmptyStage<Actions: View>: View {
                 HStack(spacing: 8) {
                     actions()
                 }
-                .padding(.top, 18)
+                .padding(.top, 20)
             }
 
             if !hints.isEmpty {
-                hintRow(tokens: tokens)
+                hintRow(t3: t3)
                     .padding(.top, 20)
             }
         }
+        // T3 `EmptyHeader` / `EmptyContent`: `max-w-sm` (384pt) centered.
+        .frame(maxWidth: 384)
         .padding(.horizontal, WarrenSpacing.large)
         // The card sits below the tab bar; lift the stage so its optical
         // centre lands on the window's rather than the card's.
@@ -101,44 +107,79 @@ public struct WarrenDesktopEmptyStage<Actions: View>: View {
         .accessibilityElement(children: .contain)
     }
 
-    private func tile(_ mark: Mark, tokens: WarrenColorTokens) -> some View {
-        // A quiet 40pt tile: at 48 with a full-weight border it was the
-        // loudest thing on a stage whose job is to point elsewhere.
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        return Group {
-            switch mark {
-            case .symbol(let name):
-                Image(systemName: name)
-                    .font(.system(size: 17, weight: .regular))
-                    .foregroundStyle(tokens.treeSecondaryText)
-            case .progress:
-                WarrenLoadingIndicator(size: 16, accessibilityLabel: title)
-            case .warning(let name):
-                Image(systemName: name)
-                    .font(.system(size: 17, weight: .regular))
-                    .foregroundStyle(tokens.warning)
+    /// T3 `EmptyMedia variant="icon"`: 36×36 r6 front tray backed by two
+    /// ghost trays rotated ±10° and scaled to 84%.
+    private func tile(_ mark: Mark, tokens: WarrenColorTokens, t3: WarrenDesktopT3Theme) -> some View {
+        let shape = RoundedRectangle(cornerRadius: WarrenRadius.sm, style: .continuous)
+        let ghostFill = colorScheme == .dark ? Color(warrenHex: 0x0B0B_0B) : Color.black.opacity(0.025)
+        let frontFill = colorScheme == .dark ? Color(warrenHex: 0x1111_11) : Color.white
+        let border = t3.hairline
+
+        return ZStack {
+            shape
+                .fill(ghostFill)
+                .overlay(shape.strokeBorder(border.opacity(0.8), lineWidth: 1))
+                .frame(width: 36, height: 36)
+                .scaleEffect(0.84)
+                .rotationEffect(.degrees(-10))
+                .offset(x: -10, y: 2)
+
+            shape
+                .fill(ghostFill)
+                .overlay(shape.strokeBorder(border.opacity(0.8), lineWidth: 1))
+                .frame(width: 36, height: 36)
+                .scaleEffect(0.84)
+                .rotationEffect(.degrees(10))
+                .offset(x: 10, y: 2)
+
+            Group {
+                switch mark {
+                case .symbol(let name):
+                    WarrenKubaiIcon(systemName: name)
+                        .font(.system(size: 18, weight: .regular))
+                        .foregroundStyle(t3.foreground)
+                case .progress:
+                    WarrenLoadingIndicator(size: 18, accessibilityLabel: title)
+                case .warning(let name):
+                    WarrenKubaiIcon(systemName: name)
+                        .font(.system(size: 18, weight: .regular))
+                        .foregroundStyle(tokens.warning)
+                }
             }
+            .frame(width: 36, height: 36)
+            .background(shape.fill(frontFill))
+            .overlay(shape.strokeBorder(border, lineWidth: 1))
         }
-        .frame(width: 40, height: 40)
-        .background(shape.fill(tokens.treeRowHover))
-        .overlay(shape.strokeBorder(tokens.cardBorder.opacity(0.6), lineWidth: 1))
         .accessibilityHidden(true)
     }
 
-    /// Shortcuts as the menus draw them: the keys in the quiet tier, then what
-    /// they do, side by side on one line. No frame: on an empty stage a box
-    /// competes with the mark for attention.
-    private func hintRow(tokens: WarrenColorTokens) -> some View {
-        HStack(spacing: 18) {
+    /// Shortcut actions rendered in T3 `h-7` (28pt) outline button shells.
+    private func hintRow(t3: WarrenDesktopT3Theme) -> some View {
+        let shape = RoundedRectangle(cornerRadius: WarrenRadius.sm, style: .continuous)
+        let fill = colorScheme == .dark ? Color.white.opacity(0.035) : Color.white
+        return HStack(spacing: 8) {
             ForEach(hints) { hint in
-                HStack(spacing: 8) {
-                    WarrenDesktopMenuKeycaps(keys: hint.keys)
+                let label = HStack(spacing: 8) {
                     Text(hint.label)
-                        .font(WarrenTypography.popoverMeta)
-                        .foregroundStyle(tokens.mutedForeground)
+                        .font(WarrenTypography.ui(size: 13, weight: .medium))
+                        .foregroundStyle(t3.foreground)
+                    WarrenKeycap(hint.keys)
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(hint.keys): \(hint.label)")
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .background(shape.fill(fill))
+                .overlay(shape.strokeBorder(t3.controlBorder, lineWidth: 1))
+                .contentShape(shape)
+
+                if let action = hint.action {
+                    Button(action: action) { label }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(hint.label) (\(hint.keys))")
+                } else {
+                    label
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(hint.keys): \(hint.label)")
+                }
             }
         }
     }

@@ -1419,6 +1419,13 @@ public final class TerminalSurfaceManager {
             policy.warmSessionIDs + Array(policy.activeSessionIDs) + [policy.activeSessionID].compactMap { $0 }
         )
         for sessionID in Array(entries.keys) where !retainedSessionIDs.contains(sessionID) {
+            // A freshly inserted cold surface enters `.recovering` before
+            // SwiftUI commits its host view and visible-session set. Disposing
+            // it on an intermediate reconciliation aborts `waitForSurfaceReady`
+            // and leaves the newly created tab blank until a tab switch.
+            if entries[sessionID]?.recoveryPhase == .recovering {
+                continue
+            }
             dispose(sessionID)
         }
 

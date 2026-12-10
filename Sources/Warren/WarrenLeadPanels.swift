@@ -163,11 +163,11 @@ struct WarrenLeadChecksPanel: View {
                     .fill(isProblem ? palette.red : (outcome == .passed ? palette.green : Color.clear))
                     .overlay {
                         if isProblem {
-                            Image(systemName: "xmark")
+                            WarrenKubaiIcon(systemName: "xmark")
                                 .font(.system(size: 8, weight: .bold))
                                 .foregroundStyle(palette.card)
                         } else if outcome == .passed {
-                            Image(systemName: "checkmark")
+                            WarrenKubaiIcon(systemName: "checkmark")
                                 .font(.system(size: 9, weight: .bold))
                                 .foregroundStyle(palette.card)
                         } else {
@@ -306,7 +306,7 @@ struct WarrenLeadCrewStrip: View {
                             .font(WarrenTypography.caption)
                             .foregroundStyle(palette.ink4)
                     }
-                    Image(systemName: "chevron.right")
+                    WarrenKubaiIcon(systemName: "chevron.right")
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(palette.ink4)
                         .rotationEffect(.degrees(open ? 90 : 0))
@@ -329,7 +329,7 @@ struct WarrenLeadCrewStrip: View {
                             }
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: "chevron.right")
+                                WarrenKubaiIcon(systemName: "chevron.right")
                                     .font(.system(size: 8, weight: .semibold))
                                     .rotationEffect(.degrees(closedOpen ? 90 : 0))
                                 Text("\(closed.count) closed")
@@ -410,7 +410,7 @@ struct WarrenLeadCrewStrip: View {
                     .foregroundStyle(palette.ink4)
             }
             if !closed {
-                Image(systemName: "arrow.up.right.square")
+                WarrenKubaiIcon(systemName: "arrow.up.right.square")
                     .font(.system(size: 11))
                     .foregroundStyle(palette.ink4)
                     .opacity(hoveredID == member.id ? 1 : 0)

@@ -52,8 +52,8 @@ async function runModel(
 ): Promise<string> {
   const input: Record<string, unknown> = {
     messages,
-    max_tokens: 48,
-    temperature: 0.2,
+    max_tokens: 64,
+    temperature: 0.15,
   };
   if (disableThinking) {
     input.chat_template_kwargs = { enable_thinking: false };

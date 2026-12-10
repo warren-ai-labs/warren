@@ -123,6 +123,14 @@ public struct WarrenDesktopSession: Identifiable, Hashable, Sendable {
     public let agentProvider: TerminalSessionKind?
     public let state: WarrenDesktopSessionState
     public let agentStatus: AgentStatus?
+    /// Whether this Agent session has completed at least one turn (either
+    /// observed via the Host's `agentTurn` cursor or via a live
+    /// `working`/`blocked` -> `ready` transition on this client).
+    ///
+    /// A freshly launched Agent CLI reports `activity == .ready` while sitting
+    /// at its initial empty prompt; keeping this flag separate prevents the UI
+    /// from labeling an untouched Agent as `Done`.
+    public let hasCompletedAgentTurn: Bool
     /// The last client-observed activity transition. This is intentionally
     /// separate from `AgentStatus`, whose wire representation has no
     /// activity timestamp.
@@ -202,6 +210,9 @@ public struct WarrenDesktopSession: Identifiable, Hashable, Sendable {
     /// request is a message marker, so the Host's own `blocked` status does not
     /// know about it; the client raises the row's mark to the attention tier.
     public let leadNeedsAttention: Bool
+    /// Chronological prior agent providers observed on this Session before the
+    /// current provider, used to render T3-style stacked provider glyphs.
+    public let providerHistory: [TerminalSessionKind]
 
     /// The OSC 7501 mark for a program that reported its own state, when no
     /// Agent status already describes this Session. Nil for a plain shell whose
@@ -263,6 +274,7 @@ public struct WarrenDesktopSession: Identifiable, Hashable, Sendable {
         state: WarrenDesktopSessionState = .attached,
         activity: AgentActivityState? = nil,
         agentStatus: AgentStatus? = nil,
+        hasCompletedAgentTurn: Bool = false,
         activityUpdatedAt: Date? = nil,
         createdAt: Date? = nil,
         runtimeProcess: String = "",
@@ -286,7 +298,8 @@ public struct WarrenDesktopSession: Identifiable, Hashable, Sendable {
         endReason: WarrenDesktopEndReason? = nil,
         stoppedAction: WarrenDesktopStoppedAction? = nil,
         isLead: Bool = false,
-        leadNeedsAttention: Bool = false
+        leadNeedsAttention: Bool = false,
+        providerHistory: [TerminalSessionKind] = []
     ) {
         self.id = id
         self.workspaceID = workspaceID
@@ -298,6 +311,7 @@ public struct WarrenDesktopSession: Identifiable, Hashable, Sendable {
         self.agentProvider = agentProvider
         self.state = state
         self.agentStatus = agentStatus ?? activity.map { AgentStatus(activity: $0) }
+        self.hasCompletedAgentTurn = hasCompletedAgentTurn
         self.activityUpdatedAt = activityUpdatedAt
         self.createdAt = createdAt
         self.runtimeProcess = runtimeProcess
@@ -322,6 +336,7 @@ public struct WarrenDesktopSession: Identifiable, Hashable, Sendable {
         self.stoppedAction = stoppedAction
         self.isLead = isLead
         self.leadNeedsAttention = leadNeedsAttention
+        self.providerHistory = providerHistory
     }
 
     public func withActivity(_ activity: AgentActivityState?) -> Self {
@@ -330,9 +345,29 @@ public struct WarrenDesktopSession: Identifiable, Hashable, Sendable {
 
     public func withAgentStatus(
         _ agentStatus: AgentStatus?,
-        activityUpdatedAt: Date? = nil
+        activityUpdatedAt: Date? = nil,
+        hasCompletedAgentTurn: Bool? = nil
     ) -> Self {
-        Self(
+        let resolvedCompleted: Bool
+        if let explicit = hasCompletedAgentTurn {
+            resolvedCompleted = explicit
+        } else if !isAgentSession {
+            resolvedCompleted = false
+        } else {
+            switch agentStatus?.activity {
+            case .ready:
+                if self.activity == .working || self.activity == .blocked {
+                    resolvedCompleted = true
+                } else {
+                    resolvedCompleted = self.hasCompletedAgentTurn
+                }
+            case .exited, nil:
+                resolvedCompleted = false
+            case .working, .blocked, .failed:
+                resolvedCompleted = self.hasCompletedAgentTurn
+            }
+        }
+        return Self(
             id: id,
             workspaceID: workspaceID,
             tabID: tabID,
@@ -343,6 +378,7 @@ public struct WarrenDesktopSession: Identifiable, Hashable, Sendable {
             agentProvider: agentProvider,
             state: state,
             agentStatus: agentStatus,
+            hasCompletedAgentTurn: resolvedCompleted,
             activityUpdatedAt: activityUpdatedAt ?? self.activityUpdatedAt,
             createdAt: createdAt,
             runtimeProcess: runtimeProcess,
@@ -366,7 +402,8 @@ public struct WarrenDesktopSession: Identifiable, Hashable, Sendable {
             endReason: endReason,
             stoppedAction: stoppedAction,
             isLead: isLead,
-            leadNeedsAttention: leadNeedsAttention
+            leadNeedsAttention: leadNeedsAttention,
+            providerHistory: providerHistory
         )
     }
 
@@ -382,6 +419,7 @@ public struct WarrenDesktopSession: Identifiable, Hashable, Sendable {
             agentProvider: agentProvider,
             state: state,
             agentStatus: agentStatus,
+            hasCompletedAgentTurn: hasCompletedAgentTurn,
             activityUpdatedAt: activityUpdatedAt,
             createdAt: createdAt,
             runtimeProcess: runtimeProcess,
@@ -405,7 +443,8 @@ public struct WarrenDesktopSession: Identifiable, Hashable, Sendable {
             endReason: endReason,
             stoppedAction: stoppedAction,
             isLead: isLead,
-            leadNeedsAttention: leadNeedsAttention
+            leadNeedsAttention: leadNeedsAttention,
+            providerHistory: providerHistory
         )
     }
 
@@ -421,6 +460,7 @@ public struct WarrenDesktopSession: Identifiable, Hashable, Sendable {
             agentProvider: agentProvider,
             state: state,
             agentStatus: agentStatus,
+            hasCompletedAgentTurn: hasCompletedAgentTurn,
             activityUpdatedAt: activityUpdatedAt,
             createdAt: createdAt,
             runtimeProcess: runtimeProcess,
@@ -444,7 +484,8 @@ public struct WarrenDesktopSession: Identifiable, Hashable, Sendable {
             endReason: endReason,
             stoppedAction: stoppedAction,
             isLead: isLead,
-            leadNeedsAttention: leadNeedsAttention
+            leadNeedsAttention: leadNeedsAttention,
+            providerHistory: providerHistory
         )
     }
 
@@ -460,6 +501,7 @@ public struct WarrenDesktopSession: Identifiable, Hashable, Sendable {
             agentProvider: agentProvider,
             state: state,
             agentStatus: agentStatus,
+            hasCompletedAgentTurn: hasCompletedAgentTurn,
             activityUpdatedAt: activityUpdatedAt,
             createdAt: createdAt,
             runtimeProcess: runtimeProcess,
@@ -483,7 +525,8 @@ public struct WarrenDesktopSession: Identifiable, Hashable, Sendable {
             endReason: endReason,
             stoppedAction: stoppedAction,
             isLead: isLead,
-            leadNeedsAttention: leadNeedsAttention
+            leadNeedsAttention: leadNeedsAttention,
+            providerHistory: providerHistory
         )
     }
 
@@ -499,6 +542,7 @@ public struct WarrenDesktopSession: Identifiable, Hashable, Sendable {
             agentProvider: agentProvider,
             state: state,
             agentStatus: agentStatus,
+            hasCompletedAgentTurn: hasCompletedAgentTurn,
             activityUpdatedAt: activityUpdatedAt,
             createdAt: createdAt,
             runtimeProcess: runtimeProcess,
@@ -520,7 +564,8 @@ public struct WarrenDesktopSession: Identifiable, Hashable, Sendable {
             endReason: endReason,
             stoppedAction: stoppedAction,
             isLead: isLead,
-            leadNeedsAttention: leadNeedsAttention
+            leadNeedsAttention: leadNeedsAttention,
+            providerHistory: providerHistory
         )
     }
 
@@ -539,6 +584,7 @@ public struct WarrenDesktopSession: Identifiable, Hashable, Sendable {
             agentProvider: agentProvider,
             state: state,
             agentStatus: agentStatus,
+            hasCompletedAgentTurn: hasCompletedAgentTurn,
             activityUpdatedAt: activityUpdatedAt,
             createdAt: createdAt,
             runtimeProcess: runtimeProcess,
@@ -560,7 +606,8 @@ public struct WarrenDesktopSession: Identifiable, Hashable, Sendable {
             endReason: endReason,
             stoppedAction: stoppedAction,
             isLead: isLead,
-            leadNeedsAttention: needsAttention
+            leadNeedsAttention: needsAttention,
+            providerHistory: providerHistory
         )
     }
 
@@ -1118,6 +1165,7 @@ public struct WarrenDesktopProjection: Sendable, Hashable {
                 agentProvider: existing.agentProvider,
                 state: existing.state,
                 agentStatus: existing.agentStatus,
+                hasCompletedAgentTurn: existing.hasCompletedAgentTurn,
                 activityUpdatedAt: existing.activityUpdatedAt,
                 createdAt: existing.createdAt,
                 runtimeProcess: existing.runtimeProcess,
@@ -1141,7 +1189,8 @@ public struct WarrenDesktopProjection: Sendable, Hashable {
                 endReason: existing.endReason,
                 stoppedAction: existing.stoppedAction,
                 isLead: existing.isLead,
-                leadNeedsAttention: existing.leadNeedsAttention
+                leadNeedsAttention: existing.leadNeedsAttention,
+                providerHistory: existing.providerHistory
             )
         }
     }

@@ -129,9 +129,9 @@ enum WarrenDesktopSidebarHostStackMetrics {
     static let maximumStackedTiles = 3
     static let restPitch: CGFloat = 7
     static let liftedPitch: CGFloat = 24
-    static let liftedRise: CGFloat = 3
-    static let hotRise: CGFloat = 6
-    static let hotScale: CGFloat = 1.15
+    static let liftedRise: CGFloat = 0
+    static let hotRise: CGFloat = 0
+    static let hotScale: CGFloat = 1
     /// Where the label starts at rest. The foot is its label alone there, so
     /// no empty tile row sits beside it and the label takes the rows' own
     /// inset.
@@ -314,7 +314,7 @@ struct WarrenDesktopSidebarHostStack: View {
         if let onAddHost {
             Button(action: onAddHost) {
                 HStack(spacing: Metrics.spacing) {
-                    Image(systemName: "plus")
+                    WarrenKubaiIcon(systemName: "plus")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(isAddHovered ? tokens.treeGroupText : tokens.treeSecondaryText)
                         .frame(width: Metrics.tileSize, height: Metrics.tileSize)
@@ -354,75 +354,36 @@ struct WarrenDesktopSidebarHostStack: View {
     }
 
     private func foot(tokens: WarrenColorTokens) -> some View {
-        // Two layouts, not one held open: at rest the label stands alone on
-        // the rows' inset, and the stack arrives with the pointer and takes
-        // its own column ahead of it.
-        HStack(spacing: 0) {
-            if isLifted {
-                ZStack(alignment: .topLeading) {
-                    ForEach(Array(stackedHosts.enumerated().reversed()), id: \.element.id) { index, host in
-                        WarrenDesktopHostTile(
-                            host: host,
-                            showsStatus: true,
-                            outline: nil,
-                            isRaised: true
-                        )
-                        .scaleEffect(Metrics.tileScale(index: index, isLifted: isLifted, hotIndex: hotIndex))
-                        .offset(Metrics.tileOffset(index: index, isLifted: isLifted, hotIndex: hotIndex))
-                    }
-                }
-                .frame(width: Metrics.stackWidth, height: Metrics.tileSize, alignment: .topLeading)
-                .transition(.opacity)
-                .padding(.leading, Metrics.liftedTileInset)
-                .padding(.trailing, Metrics.spacing)
-            }
-
-            ZStack(alignment: .leading) {
-                Text(hostCountLabel)
-                    .font(WarrenTypography.popoverItem)
-                    .foregroundStyle(tokens.treeSecondaryText)
-                    .opacity(isLifted ? 0 : 1)
-
-                if let host = hotHost {
-                    HStack(spacing: 6) {
-                        Text(host.name)
-                            .font(WarrenTypography.hostName)
-                            .foregroundStyle(tokens.treeGroupText)
-                        if let detail = host.pickDetail {
-                            Text(detail)
-                                .font(WarrenTypography.codeSmall)
-                                .foregroundStyle(tokens.treeQuietText)
-                        }
-                    }
-                    .opacity(isLifted ? 1 : 0)
-                }
-            }
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: Metrics.tileSize)
-            .clipped()
-            .padding(.leading, isLifted ? 0 : Metrics.labelInset)
-
+        let isHotFoot = isPointerInFoot || isPulled
+        return HStack(spacing: 8) {
+            Text(hostCountLabel)
+                .font(WarrenTypography.popoverItem)
+                .foregroundStyle(isHotFoot ? tokens.treeGroupText : tokens.treeSecondaryText)
+                .lineLimit(1)
+            Spacer(minLength: 0)
             if needsAttention {
                 Circle()
                     .fill(tokens.highlight)
                     .frame(width: Metrics.attentionDotSize, height: Metrics.attentionDotSize)
-                    .opacity(isLifted ? 0 : 1)
                     .accessibilityHidden(true)
             }
-        }
-        .padding(.trailing, Metrics.trailingInset)
-        .frame(height: Metrics.height)
-        .frame(maxWidth: .infinity)
-        .overlay(alignment: .top) {
-            // The grip says the panel can be pulled up.
-            Capsule()
-                .fill(tokens.treeQuietText)
-                .frame(width: 16, height: 2)
-                .padding(.top, 2)
-                .opacity(isLifted && !isPulled ? 0.8 : 0)
+            WarrenDesktopLucideGlyph(kind: .chevronDown, size: 10, lineWidth: 1.7)
+                .foregroundStyle(isHotFoot ? tokens.treeGroupText : tokens.treeQuietText)
+                .rotationEffect(.degrees(isPulled ? 0 : 180))
                 .accessibilityHidden(true)
         }
+        .padding(.horizontal, 10)
+        .frame(height: 30)
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(isHotFoot ? tokens.treeRowHover : .clear)
+        )
+        .padding(.leading, 6)
+        .padding(.trailing, Metrics.trailingInset - 4)
+        .frame(height: Metrics.height)
+        .frame(maxWidth: .infinity)
+        .animation(WarrenDesktopHoverIntent.animation(reduceMotion: reduceMotion), value: isHotFoot)
+        .animation(WarrenDesktopHoverIntent.animation(reduceMotion: reduceMotion), value: isPulled)
         .contentShape(.rect)
         .onContinuousHover(coordinateSpace: .local) { phase in
             switch phase {
@@ -433,9 +394,13 @@ struct WarrenDesktopSidebarHostStack: View {
                 scheduleDrop()
             }
         }
-        // The tiles only preview: a click opens the list, and only a row in
-        // it switches, so a stray click on the foot never moves the window.
-        .onTapGesture { pull() }
+        .onTapGesture {
+            if isPulled {
+                drop()
+            } else {
+                pull()
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Other hosts")
         .accessibilityValue(accessibilityValue)
@@ -512,7 +477,7 @@ struct WarrenDesktopSidebarHostStack: View {
                 // same as the Host picker's Add SSH host….
                 Button(action: onAddHost) {
                     HStack(spacing: WarrenDesktopMenuMetrics.iconSpacing) {
-                        Image(systemName: "plus")
+                        WarrenKubaiIcon(systemName: "plus")
                             .font(.system(size: 10, weight: .semibold))
                             .frame(width: WarrenDesktopMenuMetrics.glyphSlot, height: 12)
                         Text("Add host…")
@@ -600,7 +565,6 @@ struct WarrenDesktopSidebarHostStack: View {
             }
         }
         .onHover { if $0 { setHot(index) } }
-        .warrenTooltip("Switch to \(host.name)")
         .accessibilityLabel("Switch to \(host.name)")
         .accessibilityValue(host.needsAttention ? "\(host.panelSubtitle). A session needs you" : host.panelSubtitle)
         .warrenSemanticElement(
@@ -887,7 +851,7 @@ struct WarrenDesktopSidebarMembershipButton: View {
     var body: some View {
         let palette = WarrenDesktopMenuPalette.resolved(for: colorScheme)
         Button(action: action) {
-            Image(systemName: glyph)
+            WarrenKubaiIcon(systemName: glyph)
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(isHovered || isDisplayed ? palette.rowHoverText : palette.secondaryGlyph)
                 .frame(width: Self.size, height: Self.size)

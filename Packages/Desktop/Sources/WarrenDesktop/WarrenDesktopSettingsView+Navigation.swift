@@ -10,66 +10,80 @@ extension WarrenDesktopSettingsView {
     // MARK: - Navigation
 
     func navigationPanel(palette: WarrenSettingsPalette) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let t3 = WarrenDesktopT3Theme(colorScheme: colorScheme)
+        let sidebarBg = t3.sidebarBackground
+        let mutedText = t3.sidebarSecondaryLabel
+        return VStack(alignment: .leading, spacing: 0) {
+            // Minimal clearance for macOS window traffic lights while keeping the rail full-bleed.
+            WarrenDesktopWindowDragRegion()
+                .frame(maxWidth: .infinity)
+                .frame(height: 32)
+                .accessibilityHidden(true)
+
             searchField(palette: palette)
-                .padding(.top, 12)
+                .padding(.horizontal, 8)
+                .padding(.bottom, 8)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    if !thisMacSections.isEmpty {
-                        sectionGroup(title: "THIS MAC", sections: thisMacSections, palette: palette)
-                    }
-                    if !hostSections.isEmpty {
-                        hostGroup(palette: palette)
-                    }
-                    if visibleSections.isEmpty {
-                        VStack(spacing: 8) {
-                            Image(systemName: "magnifyingglass")
-                                .font(.system(size: 20))
-                                .foregroundStyle(palette.inkQuiet.opacity(0.5))
-                            Text("No settings match your search")
-                                .font(WarrenTypography.caption)
-                                .foregroundStyle(palette.inkQuiet)
+                VStack(alignment: .leading, spacing: 16) {
+                    if isSearching {
+                        if visibleSections.isEmpty {
+                            VStack(spacing: 8) {
+                                WarrenDesktopLucideGlyph(kind: .search, size: 18)
+                                    .foregroundStyle(mutedText.opacity(0.6))
+                                Text("No settings found")
+                                    .font(WarrenTypography.ui(size: 12, weight: .regular))
+                                    .foregroundStyle(mutedText)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 24)
+                        } else {
+                            VStack(alignment: .leading, spacing: 2) {
+                                ForEach(visibleSections) { section in
+                                    navigationItem(section, palette: palette)
+                                }
+                            }
                         }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 24)
+                    } else {
+                        ForEach(visibleNavGroups) { group in
+                            sectionGroup(group: group, palette: palette)
+                        }
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.top, 16)
+                .padding(.horizontal, 8)
+                .padding(.top, 2)
                 .padding(.bottom, 16)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
+            if hostOptions.count > 1 && onSelectHost != nil {
+                hostRow(palette: palette)
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 4)
+            }
+
             versionFooter(palette: palette)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(palette.card)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(palette.cardBorder, lineWidth: 1)
-        }
-        .animation(WarrenMotion.selection(reduceMotion: reduceMotion), value: selectedSection)
+        .background(sidebarBg)
     }
 
     /// The running bundle's version at the foot of the navigation, so a
     /// screenshot of Settings says which build is being configured without
     /// opening About.
     func versionFooter(palette: WarrenSettingsPalette) -> some View {
-        HStack(spacing: 4) {
+        let t3 = WarrenDesktopT3Theme(colorScheme: colorScheme)
+        return HStack(spacing: 4) {
             Text("Version")
-                .foregroundStyle(palette.inkFaint)
+                .foregroundStyle(t3.secondaryLabel.opacity(0.75))
             Text(Self.appVersion)
-                .foregroundStyle(palette.inkQuiet)
+                .foregroundStyle(t3.secondaryLabel)
             Spacer(minLength: 0)
         }
-        .font(WarrenTypography.settingsNavigationScope)
+        .font(WarrenTypography.ui(size: 11.5, weight: .regular))
         .lineLimit(1)
-        // Lines up with the section headings above, not with the card edge.
-        .padding(.horizontal, 20)
-        .padding(.top, 12)
-        .padding(.bottom, 16)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("settings.version")
         .warrenSemanticElement(
@@ -80,78 +94,102 @@ extension WarrenDesktopSettingsView {
     }
 
     func searchField(palette: WarrenSettingsPalette) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 13))
-                .foregroundStyle(palette.inkFaint)
-                .frame(width: 14)
+        let t3 = WarrenDesktopT3Theme(colorScheme: colorScheme)
+        let fg = t3.foreground
+        let muted = t3.sidebarSecondaryLabel
+        let kbdFill = t3.settledBadgeFill
+        let idleFill = colorScheme == .dark ? Color.white.opacity(0.04) : Color.black.opacity(0.04)
+        let focusFill = t3.rowActive
+        return HStack(spacing: 8) {
+            WarrenDesktopLucideGlyph(kind: .search, size: 14, lineWidth: 1.6)
+                .foregroundStyle(muted.opacity(0.8))
                 .accessibilityHidden(true)
 
-            TextField("Search settings…", text: $searchQuery)
-                .textFieldStyle(.plain)
-                .font(WarrenTypography.body)
-                .foregroundStyle(palette.inkBody)
-                .focused($searchFocused)
+            ZStack(alignment: .leading) {
+                if searchQuery.isEmpty {
+                    Text("Search")
+                        .font(WarrenTypography.ui(size: 13, weight: .regular))
+                        .foregroundStyle(muted)
+                        .allowsHitTesting(false)
+                }
+                TextField("", text: $searchQuery)
+                    .textFieldStyle(.plain)
+                    .font(WarrenTypography.ui(size: 13, weight: .regular))
+                    .foregroundStyle(fg)
+                    .focused($searchFocused)
+                    .accessibilityLabel("Search settings")
+            }
 
             if !searchQuery.isEmpty {
                 Button {
                     searchQuery = ""
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 12))
+                    WarrenDesktopLucideGlyph(kind: .x, size: 12, lineWidth: 1.8)
+                        .foregroundStyle(muted)
+                        .frame(width: 18, height: 18)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(palette.inkFaint)
                 .accessibilityLabel("Clear settings search")
+            } else {
+                Text("/")
+                    .font(WarrenTypography.ui(size: 11, weight: .medium))
+                    .foregroundStyle(muted)
+                    .frame(minWidth: 18, minHeight: 18)
+                    .padding(.horizontal, 4)
+                    .background(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(kbdFill)
+                    )
+                    .accessibilityHidden(true)
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 10)
         .frame(height: 30)
-        // As with every settings field, a click anywhere on the box focuses it.
         .background {
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture { searchFocused = true }
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(searchFocused ? focusFill : idleFill)
         }
-        .background(palette.card)
-        .clipShape(RoundedRectangle(cornerRadius: WarrenRadius.small, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: WarrenRadius.small, style: .continuous)
-                .strokeBorder(searchFocused ? palette.focusRing : palette.cardBorder, lineWidth: 1)
+            if searchFocused {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(palette.controlBorder, lineWidth: 1)
+            }
         }
-        .shadow(color: searchFocused ? palette.focusRing.opacity(0.55) : .clear, radius: 3)
-        .padding(.horizontal, 12)
-        .padding(.top, 8)
-        .padding(.bottom, 4)
+        .contentShape(Rectangle())
+        .onTapGesture { searchFocused = true }
+    }
+
+    var visibleNavGroups: [WarrenDesktopSettingsNavGroup] {
+        let allowed = Set(visibleSections)
+        return WarrenDesktopSettingsNavGroup.allGroups.compactMap { group in
+            let filtered = group.sections.filter { allowed.contains($0) }
+            guard !filtered.isEmpty else { return nil }
+            return WarrenDesktopSettingsNavGroup(
+                id: group.id,
+                heading: group.heading,
+                headingHidden: group.headingHidden,
+                sections: filtered
+            )
+        }
     }
 
     func sectionGroup(
-        title: String,
-        sections: [SettingsSection],
+        group: WarrenDesktopSettingsNavGroup,
         palette: WarrenSettingsPalette
     ) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(WarrenTypography.settingsNavigationLabel)
-                .tracking(1.1)
-                .foregroundStyle(palette.inkFaint)
-                .padding(.horizontal, 8)
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(sections) { section in
-                    navigationItem(section, palette: palette)
-                }
+        let headingColor = WarrenDesktopT3Theme(colorScheme: colorScheme).sidebarHeadingLabel
+        return VStack(alignment: .leading, spacing: 2) {
+            if !group.headingHidden {
+                Text(group.heading)
+                    .font(WarrenTypography.ui(size: 11, weight: .medium))
+                    .textCase(.uppercase)
+                    .tracking(0.6)
+                    .foregroundStyle(headingColor)
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 4)
             }
-        }
-    }
-
-    func hostGroup(palette: WarrenSettingsPalette) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            hostRow(palette: palette)
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(Array(hostSections.enumerated()), id: \.element) { _, section in
-                    if section == .relay {
-                        Spacer().frame(height: 12)
-                    }
+                ForEach(group.sections) { section in
                     navigationItem(section, palette: palette)
                 }
             }
@@ -220,26 +258,25 @@ extension WarrenDesktopSettingsView {
     }
 
     func hostRow(palette: WarrenSettingsPalette) -> some View {
+        let headingColor = WarrenDesktopT3Theme(colorScheme: colorScheme).sidebarHeadingLabel
         let hasChoices = hostOptions.count > 1 && onSelectHost != nil
-        // The same heading as THIS MAC above it, so the two groups read as
-        // one list; the dot says how the Host's connection is doing.
+        // Sentence-case group heading matching T3 Code `SettingsSidebarNav`.
         let row = HStack(spacing: 6) {
-            Text(currentHostLabel.uppercased())
-                .font(WarrenTypography.settingsNavigationLabel)
-                .tracking(1.1)
-                .foregroundStyle(palette.inkFaint)
+            Text(currentHostLabel)
+                .font(WarrenTypography.ui(size: 12, weight: .medium))
+                .foregroundStyle(headingColor)
                 .lineLimit(1)
                 .truncationMode(.middle)
             connectionDot(hostOptions.first { $0.id == selectedHostID }?.probeState, palette: palette)
             Spacer(minLength: 6)
             if hasChoices {
-                Image(systemName: "chevron.up.chevron.down")
+                WarrenKubaiIcon(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(palette.inkFaint)
+                    .foregroundStyle(headingColor)
             }
         }
         .padding(.horizontal, 10)
-        .frame(height: 18)
+        .frame(height: 20)
         .contentShape(Rectangle())
 
         return Group {
@@ -252,7 +289,7 @@ extension WarrenDesktopSettingsView {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Settings apply to")
                 .accessibilityValue(currentHostLabel)
-                .warrenMenuPanel(isPresented: $hostPickerPresented, width: WarrenDesktopMenuMetrics.menuWidth) {
+                .warrenMenuPanel(isPresented: $hostPickerPresented, width: WarrenDesktopMenuMetrics.hostPickerWidth) {
                     hostPickerPanel(palette: palette)
                 }
             } else {
@@ -383,6 +420,54 @@ extension WarrenDesktopSettingsView {
             }
         )
     }
+
+    var activeInterfaceFontPreference: WarrenInterfaceFontPreference {
+        WarrenInterfaceFontPreference(
+            preset: WarrenInterfaceFontPreset(storedValue: interfaceFontRawValue),
+            customFamily: interfaceFontCustomFamily
+        )
+    }
+
+    var interfaceFontPresetSelection: Binding<WarrenInterfaceFontPreset> {
+        Binding(
+            get: { WarrenInterfaceFontPreset(storedValue: interfaceFontRawValue) },
+            set: { preset in
+                interfaceFontRawValue = preset.rawValue
+                if preset == .custom, interfaceFontCustomFamily.isEmpty,
+                   let first = availableInterfaceFontFamilies.first {
+                    interfaceFontCustomFamily = first
+                }
+                WarrenInterfaceFontStore.shared.update(
+                    WarrenInterfaceFontPreference(preset: preset, customFamily: interfaceFontCustomFamily)
+                )
+            }
+        )
+    }
+
+    var interfaceFontCustomFamilySelection: Binding<String> {
+        Binding(
+            get: { interfaceFontCustomFamily },
+            set: { family in
+                interfaceFontCustomFamily = family
+                WarrenInterfaceFontStore.shared.update(
+                    WarrenInterfaceFontPreference(
+                        preset: WarrenInterfaceFontPreset(storedValue: interfaceFontRawValue),
+                        customFamily: family
+                    )
+                )
+            }
+        )
+    }
+
+    var availableInterfaceFontFamilies: [String] {
+        Self.cachedInterfaceFontFamilies
+    }
+
+    private static let cachedInterfaceFontFamilies: [String] = {
+        NSFontManager.shared.availableFontFamilies
+            .filter { !$0.hasPrefix(".") }
+            .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }()
 
     var normalizedFont: TerminalFontPreference {
         TerminalFontPreference(family: fontFamily, size: fontSize)

@@ -290,7 +290,7 @@ struct WarrenBrowserSurface: View {
             WarrenBrowserViewerHost(sessionID: sessionID, url: url)
         } else {
             VStack(spacing: WarrenSpacing.standard) {
-                Image(systemName: "network.slash")
+                WarrenKubaiIcon(systemName: "network.slash")
                     .font(.system(size: 22, weight: .regular))
                     .foregroundStyle(tokens.mutedForeground)
                 Text("Host not connected")

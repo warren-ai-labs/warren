@@ -37,7 +37,6 @@ private enum WarrenEndpointScopedModalError: LocalizedError {
 struct WarrenCompositionRoot: View {
     @StateObject private var remoteModel: WarrenRemoteApplicationModel
     @StateObject private var multiHostSidebar: WarrenMultiHostSidebarModel
-    @StateObject private var embeddedEditorModel: WarrenEmbeddedEditorModel
     /// The browser viewer's keyboard signal. Shared with the viewer cache,
     /// which registers each region's web view with it (RFC 0022 §8.4).
     @StateObject private var browserFocusModel = WarrenBrowserViewerFocusModel.shared
@@ -115,59 +114,12 @@ struct WarrenCompositionRoot: View {
             initialNavigationScope: initialNavigationScope
         )
         let multiHostSidebar = WarrenMultiHostSidebarModel()
-        let embeddedEditorModel = WarrenEmbeddedEditorModel()
         remoteModel.onResumeConnection = { [weak multiHostSidebar] in
             multiHostSidebar?.resumeConnections()
         }
 
-        remoteModel.onOpenTerminalURL = { [weak remoteModel, weak embeddedEditorModel] sessionID, urlString, kind, workingDirectory in
-            guard UserDefaults.standard.bool(forKey: WarrenPreferenceKey.embeddedEditorOpenLinks) else {
-                return false
-            }
-            guard let remoteModel, let embeddedEditorModel else { return false }
-            guard let workspaceID = remoteModel.projection.sessionWorkspaceIDs[sessionID],
-                  let workspace = remoteModel.projection.groups.flatMap(\.workspaces).first(where: { $0.id == workspaceID }) else {
-                return false
-            }
-            guard let target = WarrenTerminalLinkParser.parse(
-                urlString,
-                workingDirectory: workingDirectory,
-                workspacePath: workspace.path
-            ) else {
-                return false
-            }
-
-            // The request carries the document so the Workspace's marker records
-            // the file the link opened. That recorded path is what reopening the
-            // editor for this Workspace lands on.
-            NotificationCenter.default.post(
-                name: WarrenDesktopCommand.openEmbeddedEditor,
-                object: WarrenDesktopEmbeddedEditorRequest(
-                    workspaceID: workspace.id,
-                    document: WarrenTerminalLinkParser.relativePath(
-                        of: target.path,
-                        in: workspace.path
-                    ).map { relativeFile in
-                        WarrenDesktopEditorDocument(
-                            relativeFile: relativeFile,
-                            line: target.line,
-                            column: target.column
-                        )
-                    }
-                )
-            )
-            embeddedEditorModel.openFile(
-                workspacePath: workspace.path,
-                filePath: target.path,
-                line: target.line,
-                column: target.column
-            )
-            return true
-        }
-
         _remoteModel = StateObject(wrappedValue: remoteModel)
         _multiHostSidebar = StateObject(wrappedValue: multiHostSidebar)
-        _embeddedEditorModel = StateObject(wrappedValue: embeddedEditorModel)
         // Endpoint configuration is user input, not frame state. Seed the
         // catalog once and refresh it from disk in the background so CLI
         // changes appear without restarting Warren. The catalog's `current`
@@ -346,28 +298,11 @@ struct WarrenCompositionRoot: View {
             onRebuildUsage: { completion in
                 remoteModel.rebuildUsageData(completion: completion)
             },
-            embeddedEditorAvailable: selectedEndpointCapabilities.canUseEmbeddedEditor,
-            editorHasKeyboardFocus: embeddedEditorModel.hasKeyboardFocus,
             browserHasKeyboardFocus: browserFocusModel.hasKeyboardFocus,
             externalModalPresented: hasBlockingAppModal,
             onRelinquishTerminalFocus: {
                 surfaceManager.noteTerminalFocusSurrendered()
                 remoteModel.relinquishTerminalFocus()
-            },
-            editorSurface: { workspace in
-                AnyView(WarrenEmbeddedEditorSurface(
-                    workspace: workspace,
-                    model: embeddedEditorModel
-                ))
-            },
-            onOpenEditorDocument: { workspace, document in
-                embeddedEditorModel.openFile(
-                    workspacePath: workspace.path,
-                    filePath: URL(fileURLWithPath: workspace.path)
-                        .appendingPathComponent(document.relativeFile).path,
-                    line: document.line,
-                    column: document.column
-                )
             },
             inspectorSurface: { workspace, tab, activity in
                 AnyView(WarrenInspectorSurface(
@@ -607,37 +542,12 @@ struct WarrenCompositionRoot: View {
             publishEndpointCapabilities()
             await monitorEndpointConfiguration()
         }
-        .task(id: selectedWorkspacePath) {
-            // Warm the shared local editor server as soon as a workspace is
-            // selected so opening the editor pane skips both the server and
-            // workbench cold starts.
-            guard let workspacePath = selectedWorkspacePath else { return }
-            embeddedEditorModel.prewarm(workspacePath: workspacePath)
-        }
-        .task(id: colorScheme) {
-            embeddedEditorModel.applyAppearance(WarrenEmbeddedEditorAppearance(colorScheme))
-        }
-        .onChange(of: embeddedEditorModel.hasKeyboardFocus) { hasFocus in
-            // Only the departure needs reporting. The return is reported by the
-            // surface manager when the click makes a terminal first responder
-            // again, which also carries the size the Session needs.
-            guard hasFocus else { return }
-            // Mark the daemon's view of focus stale before reporting the
-            // departure, so the click that brings the keyboard back is reported
-            // rather than being read as already-current.
-            surfaceManager.noteTerminalFocusSurrendered()
-            remoteModel.relinquishTerminalFocus()
-        }
         .onChange(of: browserFocusModel.hasKeyboardFocus) { hasFocus in
-            // The browser viewer is a second region that can take the keyboard
-            // away from the Terminal, so it reports the departure the same way
-            // the editor does.
             guard hasFocus else { return }
             surfaceManager.noteTerminalFocusSurrendered()
             remoteModel.relinquishTerminalFocus()
         }
         .onChange(of: selectedEndpointID) { _ in
-            embeddedEditorModel.stop()
             // Resource dialogs capture the current Endpoint. Their IDs are
             // Host-local, so discard them when the foreground Host changes
             // instead of allowing a later confirmation to target a different
@@ -657,18 +567,15 @@ struct WarrenCompositionRoot: View {
         }
         .onDisappear {
             localEndpointWaitGeneration &+= 1
-            embeddedEditorModel.stop()
             multiHostSidebar.stop()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
             // A bundled SSH helper is a child process of the Desktop. Stop it
             // before AppKit tears down the process so a tunnel cannot outlive
-            // the app that owns the endpoint. The editor server is one too, and
-            // the model's deinit never runs at process exit.
+            // the app that owns the endpoint.
             localEndpointWaitGeneration &+= 1
             remoteModel.disconnect()
             multiHostSidebar.stop()
-            embeddedEditorModel.stop()
         }
         .animation(WarrenMotion.animation(.overlay, reduceMotion: reduceMotion), value: windowMaterial)
         .environment(\.warrenWindowMaterial, windowMaterial)
@@ -2095,7 +2002,7 @@ private struct WarrenTerminalSearchBar: View {
     var body: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
         HStack(spacing: WarrenSpacing.xs) {
-            Image(systemName: "magnifyingglass")
+            WarrenKubaiIcon(systemName: "magnifyingglass")
                 .font(WarrenTypography.navigationMeta)
                 .foregroundStyle(tokens.mutedForeground)
 
@@ -2111,7 +2018,7 @@ private struct WarrenTerminalSearchBar: View {
             Button {
                 surface?.navigateSearch(.previous)
             } label: {
-                Image(systemName: "chevron.up")
+                WarrenKubaiIcon(systemName: "chevron.up")
                     .frame(width: 20, height: 20)
             }
             .warrenTooltip("Previous match", shortcut: "⇧⏎")
@@ -2119,7 +2026,7 @@ private struct WarrenTerminalSearchBar: View {
             Button {
                 surface?.navigateSearch(.next)
             } label: {
-                Image(systemName: "chevron.down")
+                WarrenKubaiIcon(systemName: "chevron.down")
                     .frame(width: 20, height: 20)
             }
             .warrenTooltip("Next match", shortcut: "⏎")
@@ -2127,7 +2034,7 @@ private struct WarrenTerminalSearchBar: View {
             Button {
                 presented = false
             } label: {
-                Image(systemName: "xmark")
+                WarrenKubaiIcon(systemName: "xmark")
                     .frame(width: 20, height: 20)
             }
             .keyboardShortcut(.cancelAction)

@@ -110,7 +110,7 @@ struct WarrenInspectorFiles: View {
             } else {
                 VStack(spacing: 0) {
                     HStack(spacing: WarrenSpacing.small) {
-                        Image(systemName: "line.3.horizontal.decrease")
+                        WarrenKubaiIcon(systemName: "line.3.horizontal.decrease")
                             .font(.system(size: 11))
                             .foregroundStyle(tokens.mutedForeground)
                         TextField("Filter files", text: $filter)
@@ -119,7 +119,7 @@ struct WarrenInspectorFiles: View {
                             .focused($isFilterFocused)
                         if !filter.isEmpty {
                             Button { filter = "" } label: {
-                                Image(systemName: "xmark.circle.fill").font(.system(size: 11)).foregroundStyle(tokens.mutedForeground)
+                                WarrenKubaiIcon(systemName: "xmark.circle.fill").font(.system(size: 11)).foregroundStyle(tokens.mutedForeground)
                             }
                             .buttonStyle(.plain)
                             .warrenTooltip("Clear filter")
@@ -205,7 +205,7 @@ struct WarrenInspectorFiles: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: "chevron.right")
+                WarrenKubaiIcon(systemName: "chevron.right")
                     .font(.system(size: 8, weight: .semibold))
                     .foregroundStyle(tokens.mutedForeground.opacity(node.isDirectory ? 0.7 : 0))
                     .rotationEffect(.degrees(isOpen ? 90 : 0))
@@ -339,7 +339,7 @@ struct WarrenFileEditor: View {
         VStack(spacing: 0) {
             HStack(spacing: WarrenSpacing.small) {
                 Button(action: requestClose) {
-                    Image(systemName: "chevron.left")
+                    WarrenKubaiIcon(systemName: "chevron.left")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(tokens.mutedForeground)
                         .frame(width: 22, height: 22)

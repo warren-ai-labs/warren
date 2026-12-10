@@ -105,7 +105,7 @@ public struct WarrenColorTokens: Sendable {
     public let success: Color
     public let warning: Color
     public let info: Color
-    /// Link and interactive text color, distinct from status/info blue.
+    /// Link and interactive text color, aligned directly to `primary`.
     public let link: Color
     public let amber: Color
 
@@ -403,7 +403,8 @@ public struct WarrenColorTokens: Sendable {
             // here too, which put the app's only orange on a field that had
             // nothing wrong with it.
             focusRing: palette.ink(0.22).color,
-            primary: foreground.color,
+            // T3 `--primary`: brand accent blue shared by primary buttons, active toggles, and focus indicators.
+            primary: (isLight ? WarrenRGB.hex(0x1B4E_D8) : WarrenRGB.hex(0x346B_F1)).color,
             highlight: palette.highlight.color,
             destructive: palette.destructive.color,
             success: palette.success.color,

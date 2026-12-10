@@ -387,7 +387,7 @@ private struct WarrenInspectorBranchCard: View {
                 Button {
                     Task { await inspector.refresh(force: true) }
                 } label: {
-                    Image(systemName: "arrow.clockwise")
+                    WarrenKubaiIcon(systemName: "arrow.clockwise")
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(tokens.mutedForeground)
                         .frame(width: 22, height: 22)
@@ -473,7 +473,7 @@ private struct WarrenInspectorBranchCard: View {
                             if inspector.action == "pr" {
                                 WarrenLoadingIndicator(size: 10, accessibilityLabel: "Creating pull request")
                             } else {
-                                Image(systemName: "arrow.triangle.pull").font(.system(size: 10.5))
+                                WarrenKubaiIcon(systemName: "arrow.triangle.pull").font(.system(size: 10.5))
                             }
                             Text("Create pull request into \(panel.mainBranchShortName ?? "main")")
                                 .font(WarrenTypography.caption)
@@ -492,7 +492,7 @@ private struct WarrenInspectorBranchCard: View {
                     if let url = URL(string: pr.url) { NSWorkspace.shared.open(url) }
                 } label: {
                     HStack(spacing: WarrenSpacing.small) {
-                        Image(systemName: "arrow.triangle.pull")
+                        WarrenKubaiIcon(systemName: "arrow.triangle.pull")
                             .font(.system(size: 10.5))
                             .foregroundStyle(pr.state.lowercased() == "merged" ? tokens.success : tokens.info)
                         Text(pr.title)
@@ -507,7 +507,7 @@ private struct WarrenInspectorBranchCard: View {
                             .lineLimit(1)
                             .layoutPriority(1)
                         Spacer(minLength: 0)
-                        Image(systemName: "arrow.up.right").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(tokens.mutedForeground)
+                        WarrenKubaiIcon(systemName: "arrow.up.right").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(tokens.mutedForeground)
                     }
                     .contentShape(Rectangle())
                 }
@@ -578,7 +578,7 @@ private struct WarrenInspectorBranchCard: View {
                 if inspector.action == name {
                     WarrenLoadingIndicator(size: 10, accessibilityLabel: title)
                 } else {
-                    Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
+                    WarrenKubaiIcon(systemName: symbol).font(.system(size: 10, weight: .semibold))
                 }
                 if badge > 0 {
                     Text("\(badge)").font(WarrenTypography.count)
@@ -885,7 +885,7 @@ private struct WarrenInspectorFileRow: View {
                 Spacer(minLength: WarrenSpacing.small)
                 WarrenInspectorCounts(additions: additions, deletions: deletions)
                 WarrenInspectorStatus(status: status)
-                Image(systemName: "chevron.right")
+                WarrenKubaiIcon(systemName: "chevron.right")
                     .font(.system(size: 8.5, weight: .semibold))
                     .foregroundStyle(tokens.mutedForeground.opacity(0.7))
                     .rotationEffect(.degrees(expanded ? 90 : 0))
@@ -993,7 +993,7 @@ struct WarrenInspectorEmpty: View {
     var body: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
         VStack(spacing: WarrenSpacing.compact) {
-            Image(systemName: symbol)
+            WarrenKubaiIcon(systemName: symbol)
                 .font(.system(size: 20, weight: .regular))
                 .foregroundStyle(tokens.mutedForeground.opacity(0.8))
             Text(title)
@@ -1023,13 +1023,13 @@ struct WarrenFileIcon: View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
         Group {
             if isDirectory {
-                Image(systemName: open ? "folder" : "folder.fill")
+                WarrenKubaiIcon(systemName: open ? "folder" : "folder.fill")
                     .font(.system(size: 11))
                     .foregroundStyle(tokens.mutedForeground.opacity(0.75))
             } else if let image = WarrenSetiIcons.image(for: name) {
                 Image(nsImage: image).resizable().interpolation(.high)
             } else {
-                Image(systemName: "doc")
+                WarrenKubaiIcon(systemName: "doc")
                     .font(.system(size: 11))
                     .foregroundStyle(tokens.mutedForeground)
             }

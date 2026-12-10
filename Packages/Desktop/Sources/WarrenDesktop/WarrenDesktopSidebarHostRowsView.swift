@@ -19,10 +19,6 @@ struct WarrenDesktopSidebarHostRows: View {
     var selectedTabID: String? = nil
     let deletingProjectIDs: Set<ProjectID>
     let deletingWorkspaceIDs: Set<WorkspaceID>
-    /// The Desktop-local editor markers, so a Workspace that survives the
-    /// `Active only` filter on a marker alone says so (RFC 0021 §7). Applied per
-    /// Host section, because a marker names the Endpoint it was written for.
-    let editorActivity: WarrenDesktopEditorActivityOverlay
     let onAction: (WarrenDesktopAction) -> Void
     let onRequestRename: (WarrenDesktopRenameRequest) -> Void
     let onRequestDeletion: (WarrenDesktopDeletionRequest) -> Void
@@ -38,8 +34,6 @@ struct WarrenDesktopSidebarHostRows: View {
     /// Session of the endpoint this window is on, so a background Host's row is
     /// routed through `onOpenSession` instead.
     var onSplitDropSession: ((String, String, SplitDropTarget) -> Void)? = nil
-    /// Shows a marked Workspace's editor. Only the window's Host runs one.
-    var onOpenEditor: ((WorkspaceID) -> Void)? = nil
     /// Bumped by the tab bar's fold action: every visible project, on every
     /// Host, folds or opens together.
     var toggleAllProjectsRequest: Int = 0
@@ -74,7 +68,6 @@ struct WarrenDesktopSidebarHostRows: View {
         selectedTabID: String? = nil,
         deletingProjectIDs: Set<ProjectID>,
         deletingWorkspaceIDs: Set<WorkspaceID>,
-        editorActivity: WarrenDesktopEditorActivityOverlay = .init(),
         onAction: @escaping (WarrenDesktopAction) -> Void,
         onRequestRename: @escaping (WarrenDesktopRenameRequest) -> Void,
         onRequestDeletion: @escaping (WarrenDesktopDeletionRequest) -> Void,
@@ -85,7 +78,6 @@ struct WarrenDesktopSidebarHostRows: View {
         onToggleActiveOnly: @escaping () -> Void,
         onRetry: @escaping (String) -> Void,
         onSplitDropSession: ((String, String, SplitDropTarget) -> Void)? = nil,
-        onOpenEditor: ((WorkspaceID) -> Void)? = nil,
         toggleAllProjectsRequest: Int = 0
     ) {
         self.toggleAllProjectsRequest = toggleAllProjectsRequest
@@ -97,7 +89,6 @@ struct WarrenDesktopSidebarHostRows: View {
         self.selectedTabID = selectedTabID
         self.deletingProjectIDs = deletingProjectIDs
         self.deletingWorkspaceIDs = deletingWorkspaceIDs
-        self.editorActivity = editorActivity
         self.onAction = onAction
         self.onRequestRename = onRequestRename
         self.onRequestDeletion = onRequestDeletion
@@ -108,7 +99,6 @@ struct WarrenDesktopSidebarHostRows: View {
         self.onToggleActiveOnly = onToggleActiveOnly
         self.onRetry = onRetry
         self.onSplitDropSession = onSplitDropSession
-        self.onOpenEditor = onOpenEditor
     }
 
     var body: some View {
@@ -428,7 +418,6 @@ struct WarrenDesktopSidebarHostRows: View {
         host.activeWorkspaceIDs.contains(workspace.id)
             || !host.activeSessions(in: workspace.id).isEmpty
             || (canMutate(host) && deletingWorkspaceIDs.contains(workspace.id))
-            || editorActivity.isEditorMarked(workspace.id, hostId: host.endpointID)
     }
 
     private func isProjectActive(
@@ -648,8 +637,7 @@ struct WarrenDesktopSidebarHostRows: View {
               group.workspaces.count == 1,
               let workspace = group.workspaces.first,
               !host.activeSessions(in: workspace.id).isEmpty,
-              !(canMutate(host) && deletingWorkspaceIDs.contains(workspace.id)),
-              !editorActivity.isEditorMarked(workspace.id, hostId: host.endpointID)
+              !(canMutate(host) && deletingWorkspaceIDs.contains(workspace.id))
         else { return nil }
         return workspace
     }
@@ -794,13 +782,6 @@ struct WarrenDesktopSidebarHostRows: View {
             isSelected: isWorkspaceRowSelected(workspace.id, in: host),
             containsSelection: workspaceRowContainsSelection(workspace.id, in: host),
             isPinned: workspace.pinned,
-            isEditorMarked: editorActivity.isEditorMarked(
-                workspace.id,
-                hostId: host.endpointID
-            ),
-            onOpenEditor: host.endpointID == activeEndpointID
-                ? onOpenEditor.map { open in { open(workspace.id) } }
-                : nil,
             isDeleting: isDeleting,
             isInteractionDisabled: !enabled || isProjectDeleting || isDeleting,
             isMutationDisabled: !canWrite,
@@ -1453,7 +1434,7 @@ private struct WarrenDesktopSidebarHostHeader: View {
     ) -> some View {
         let height = WarrenLayoutMetrics.sidebarHostHeaderHeight
         return Button(action: action) {
-            Image(systemName: "plus")
+            WarrenKubaiIcon(systemName: "plus")
                 .font(.system(size: 11, weight: .semibold))
                 .frame(width: height, height: height)
                 .contentShape(.rect)
@@ -1488,7 +1469,7 @@ private struct WarrenDesktopSidebarHostHeader: View {
                 .lineLimit(1)
                 .accessibilityLabel(presentation.label)
             Button(action: onRetry) {
-                Image(systemName: "arrow.clockwise")
+                WarrenKubaiIcon(systemName: "arrow.clockwise")
                     .font(.system(size: 10, weight: .medium))
                     .frame(width: 22, height: 22)
             }

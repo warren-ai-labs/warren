@@ -325,15 +325,9 @@ func (s *Service) ensureAgentWithState(ctx context.Context, session api.Session,
 			s.clearShellAgentWithState(session, state)
 			return nil, nil
 		}
-		agentState, stateErr := agent.ReadAgentState(agent.StatePath(session.ID))
-		if stateErr == nil && agentState.Status.Activity == api.AgentActivityExited {
-			// Codex emits SessionEnd when an individual thread runtime is
-			// unloaded. Only a matching thread ID can end a shell overlay;
-			// otherwise a late event from an older thread must be ignored.
-			if binding.Provider != "codex" || agent.StateMatchesBinding(agentState, binding) {
-				s.clearShellAgentWithState(session, state)
-				return nil, nil
-			}
+		if s.shellOverlayExited(session.ID, binding) {
+			s.clearShellAgentWithState(session, state)
+			return nil, nil
 		}
 		if binding.Provider == "opencode" {
 			// Shell overlay for OpenCode uses the same SQLite binding as dedicated
@@ -618,18 +612,49 @@ func (s *Service) startAgentWatcher(sessionID, provider, transcriptPath string, 
 	return current
 }
 
+// shellOverlayExited reports whether an agent CLI launched inside a shell or
+// custom session has exited back to the shell.
+func (s *Service) shellOverlayExited(sessionID string, binding *agent.Binding) bool {
+	if binding == nil {
+		return true
+	}
+	agentState, stateErr := agent.ReadAgentState(agent.StatePath(sessionID))
+	if stateErr == nil && agentState.Status.Activity == api.AgentActivityExited {
+		// Codex emits SessionEnd when an individual thread runtime is
+		// unloaded. Only a matching thread ID can end a shell overlay;
+		// otherwise a late event from an older thread must be ignored.
+		if binding.Provider != "codex" || agent.StateMatchesBinding(agentState, binding) {
+			return true
+		}
+	}
+	// Fallback for CLIs that exit without firing a SessionEnd hook (e.g.
+	// SIGKILL or providers without SessionEnd): once the shell reports via
+	// OSC 133 that the foreground command finished after the binding file was
+	// written and the prompt is back, the overlay CLI is gone.
+	if s.metadataCache != nil {
+		if metadata, ok := s.metadataCache.get(sessionID); ok && metadata.Shell != nil && metadata.Shell.AtPrompt && !metadata.Shell.LastExitAt.IsZero() {
+			if info, err := os.Stat(agent.BindPath(sessionID)); err == nil && metadata.Shell.LastExitAt.After(info.ModTime()) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // clearShellAgentWithState tears down a shell overlay after its agent CLI
 // exited and drops the persisted binding so clients stop treating the tab as
 // an agent.
 func (s *Service) clearShellAgentWithState(session api.Session, state *api.State) {
-	if session.Kind == "codex" || session.Kind == "claude" || session.Kind == "opencode" || session.Kind == "pi" || session.Kind == "qoder" {
+	if session.Kind == "codex" || session.Kind == "claude" || session.Kind == "opencode" || session.Kind == "pi" || session.Kind == "qoder" || session.Kind == "antigravity" {
 		return
 	}
+	_ = os.Remove(agent.BindPath(session.ID))
+	_ = os.Remove(agent.StatePath(session.ID))
 	s.agentsMu.Lock()
 	entry := s.agents[session.ID]
 	s.agentsMu.Unlock()
-	hasWatcher := entry != nil && entry.watcher != nil
-	if !hasWatcher && session.AgentSessionID == "" && session.TranscriptPath == "" && session.AgentProvider == "" {
+	hasAgent := entry != nil && (entry.watcher != nil || entry.handle != nil || entry.tailer != nil || entry.status.Activity != "")
+	if !hasAgent && session.AgentSessionID == "" && session.TranscriptPath == "" && session.AgentProvider == "" {
 		return
 	}
 	s.stopAgent(session.ID)
@@ -650,9 +675,10 @@ func (s *Service) clearShellAgentWithState(session api.Session, state *api.State
 			state.Sessions[index].AgentSessionID = ""
 			state.Sessions[index].TranscriptPath = ""
 			state.Sessions[index].AgentProvider = ""
-			return
+			break
 		}
 	}
+	s.bumpAgentRosterRevision()
 }
 
 func (s *Service) openCodeBindingTakenByOtherInState(state api.State, openCodeSessionID, sessionID string) bool {

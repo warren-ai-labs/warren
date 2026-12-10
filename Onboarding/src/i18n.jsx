@@ -18,7 +18,7 @@ const messages = {
     "hero.source": "View source",
     "hero.requirements": "macOS 13+ · Apple silicon · Host also runs on Linux",
     "hero.shotAlt":
-      "Warren on macOS: a running Agent session in a workspace, with the project sidebar on the left and the Inspector listing four uncommitted files on the right",
+      "Warren on macOS: active Claude and Pi agent sessions in the left sidebar with a live Pi terminal session on the right",
     "anywhere.title": "Same session on every screen.",
     "anywhere.lede":
       "The Host owns the session. Open it from the desktop, a browser or your phone and you see the same conversation at the same position.",
@@ -2338,7 +2338,7 @@ const messages = {
     "hero.download": "下载 Mac 版",
     "hero.source": "查看源码",
     "hero.requirements": "macOS 13+，Apple 芯片，Host 也能跑在 Linux 上",
-    "hero.shotAlt": "macOS 上的 Warren：Workspace 里正在运行的 Agent 会话，左侧是项目侧栏，右侧 Inspector 列出四个未提交的文件",
+    "hero.shotAlt": "macOS 上的 Warren：左侧边栏展示 Claude 与 Pi 两个活跃 Agent 会话，右侧为实时运行的 Pi 终端会话",
     "anywhere.title": "每块屏幕，同一个会话。",
     "anywhere.lede":
       "会话属于 Host。从桌面端、浏览器或手机打开，看到的是同一段对话，停在同一处。",

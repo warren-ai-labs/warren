@@ -69,10 +69,17 @@ extension WarrenDesktopSession {
     /// What this Session's row should draw.
     ///
     /// `nil` for a plain shell — the Host observes no Agent state for it, so the
-    /// trailing slot stays empty — and `nil` for a completion this person has
-    /// already seen here.
+    /// trailing slot stays empty — `nil` for a freshly opened Agent that has not
+    /// completed a turn yet, and `nil` for a completion this person has already
+    /// seen here.
     var activityMark: WarrenActivityMark? {
-        WarrenActivityMark.resolve(
+        if isAgentSession,
+           agentStatus?.activity == .ready,
+           agentStatus?.attention == nil,
+           !hasCompletedAgentTurn {
+            return nil
+        }
+        return WarrenActivityMark.resolve(
             agentStatus,
             acknowledged: acknowledgedActivity
         )
@@ -82,7 +89,13 @@ extension WarrenDesktopSession {
     /// anything to acknowledge. Reading `activityMark` cannot answer that: it is
     /// already `nil` once the notice has been retired.
     var unacknowledgedActivityMark: WarrenActivityMark? {
-        WarrenActivityMark.resolve(agentStatus)
+        if isAgentSession,
+           agentStatus?.activity == .ready,
+           agentStatus?.attention == nil,
+           !hasCompletedAgentTurn {
+            return nil
+        }
+        return WarrenActivityMark.resolve(agentStatus)
     }
 
     /// The mark the row's icon dot draws. An Agent Session keeps its own mark;

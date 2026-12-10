@@ -209,17 +209,17 @@ final class GhosttyAdapterTests: XCTestCase {
         XCTAssertTrue(surface.state.renderedConfig.contains("search-background = #ffe082"))
         let theme = surface.state.theme.dark.rendered
         XCTAssertTrue(theme.contains("search-selected-background = #e07850"))
-        XCTAssertTrue(theme.contains("search-selected-foreground = #0b0b0b"))
+        XCTAssertTrue(theme.contains("search-selected-foreground = #000000"))
         // The focused match follows the accent like the cursor does, so paper
         // takes paper's darker accent rather than Ember's.
         let lightTheme = surface.state.theme.light.rendered
         XCTAssertTrue(lightTheme.contains("search-selected-background = #b7522c"))
-        XCTAssertTrue(lightTheme.contains("search-selected-foreground = #ffffff"))
+        XCTAssertTrue(lightTheme.contains("search-selected-foreground = #fcfcfc"))
         XCTAssertTrue(theme.contains("palette = 0=#0b0b0b"))
         XCTAssertTrue(theme.contains("palette = 1=#dc6b6b"))
         XCTAssertTrue(theme.contains("palette = 8=#5c5c5c"))
         XCTAssertTrue(theme.contains("palette = 15=#ffffff"))
-        XCTAssertTrue(theme.contains("cursor-text = #0b0b0b"))
+        XCTAssertTrue(theme.contains("cursor-text = #000000"))
         XCTAssertTrue(theme.contains("selection-background = #40261c"))
     }
 
@@ -638,12 +638,12 @@ final class GhosttyAdapterTests: XCTestCase {
             (
                 "light",
                 NSAppearance(named: .aqua),
-                "\u{1b}]10;rgb:1c1c/1919/1717\u{1b}\\\u{1b}]11;rgb:ffff/ffff/ffff\u{1b}\\"
+                "\u{1b}]10;rgb:1818/1818/1b1b\u{1b}\\\u{1b}]11;rgb:fcfc/fcfc/fcfc\u{1b}\\"
             ),
             (
                 "dark",
                 NSAppearance(named: .darkAqua),
-                "\u{1b}]10;rgb:eded/eded/eded\u{1b}\\\u{1b}]11;rgb:0b0b/0b0b/0b0b\u{1b}\\"
+                "\u{1b}]10;rgb:f5f5/f5f5/f5f5\u{1b}\\\u{1b}]11;rgb:0000/0000/0000\u{1b}\\"
             ),
         ] {
             let alreadyRecorded = recorder.allBytes().count
@@ -1060,7 +1060,7 @@ final class GhosttyAdapterTests: XCTestCase {
         recorder.clear()
         surface.receive(Data("\u{1b}]10;?\u{1b}\\\u{1b}]11;?\u{1b}\\".utf8))
         let colorQueryExpected = Data(
-            "\u{1b}]10;rgb:eded/eded/eded\u{1b}\\\u{1b}]11;rgb:0b0b/0b0b/0b0b\u{1b}\\".utf8
+            "\u{1b}]10;rgb:f5f5/f5f5/f5f5\u{1b}\\\u{1b}]11;rgb:0000/0000/0000\u{1b}\\".utf8
         )
         // `ghostty_surface_update_config` is delivered to Ghostty's I/O thread
         // through its mailbox, while `ghostty_surface_write_buffer` processes

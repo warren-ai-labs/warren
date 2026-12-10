@@ -142,9 +142,12 @@ private struct WarrenDesktopSettingsWindowRoot: View {
     let content: AnyView
 
     @StateObject private var menuCenter = WarrenDesktopMenuCenter()
+    @ObservedObject private var interfaceFontStore = WarrenInterfaceFontStore.shared
 
     var body: some View {
         content
+            .font(WarrenTypography.ui(size: 13.5, weight: .regular, preference: interfaceFontStore.preference))
+            .environment(\.warrenInterfaceFont, interfaceFontStore.preference)
             .warrenUnixTextEditing()
             .environment(\.warrenMenuCenter, menuCenter)
             .warrenMenuOverlay(menuCenter)

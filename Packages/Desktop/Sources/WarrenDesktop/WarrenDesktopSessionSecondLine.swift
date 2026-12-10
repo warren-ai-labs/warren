@@ -368,7 +368,7 @@ struct WarrenDesktopSecondLineView: View {
         switch line.meta {
         case .plan(let done, let total):
             HStack(spacing: WarrenDesktopSessionSecondLineLayout.planIconSpacing) {
-                Image(systemName: "circle.dashed")
+                WarrenKubaiIcon(systemName: "circle.dashed")
                     .font(.system(size: WarrenDesktopSessionSecondLineLayout.planIconWidth))
                 Text("\(done)/\(total)")
                     .font(WarrenTypography.count)

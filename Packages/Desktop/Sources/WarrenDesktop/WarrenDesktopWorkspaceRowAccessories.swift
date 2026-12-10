@@ -19,19 +19,15 @@ import WarrenDesignSystem
 /// explicit frames, so the width is known without a layout pass, and the
 /// constants below are the ones the row draws with.
 enum WarrenDesktopWorkspaceRowAccessories {
-    /// Hit target for the editor entry glyph, in the row's trailing rail.
-    static let editorEntryWidth: CGFloat = WarrenDesktopRowAnatomy.Slot.control
-    /// Hit target for the Task link's flag glyph, the same slot, so the two
-    /// entries and the group rows' chevron share one trailing column.
+    /// Hit target for the Task link's flag glyph, the same slot, so it and the
+    /// group rows' chevron share one trailing column.
     static let taskLinkWidth: CGFloat = WarrenDesktopRowAnatomy.Slot.control
 
     static func inset(
-        isEditorMarked: Bool,
         showsTaskLink: Bool,
         disclosureWidth: CGFloat = 0
     ) -> CGFloat {
         let widths = [
-            isEditorMarked ? editorEntryWidth : 0,
             showsTaskLink ? taskLinkWidth : 0,
             disclosureWidth,
         ].filter { $0 > 0 }

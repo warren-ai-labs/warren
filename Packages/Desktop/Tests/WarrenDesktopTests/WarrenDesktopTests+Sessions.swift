@@ -49,6 +49,7 @@ extension WarrenDesktopTests {
             customTitle: "Ghostty resize",
             kind: .claude,
             activity: .ready,
+            hasCompletedAgentTurn: true,
             activityUpdatedAt: now.addingTimeInterval(-42 * 60),
             lastActivity: "Read 2 files",
             turnCounts: ["Edited 3 files", "Ran 5 commands"]
@@ -329,59 +330,6 @@ extension WarrenDesktopTests {
         XCTAssertEqual(migrating.label, "Migrating runtime sessions…")
         XCTAssertEqual(migrating.tone, .info)
         XCTAssertTrue(migrating.isActive)
-    }
-    func testWorkspaceEditorStateStoresOnlyEnabledMarkers() {
-        let suiteName = "warren-workspace-editor-enabled-\(UUID())"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
-        var states: [WarrenDesktopWorkspaceEditorKey: WarrenDesktopWorkspaceEditorState] = [:]
-        for (host, enabled) in [("local", true), ("local", false), ("remote", true)] {
-            let state = WarrenDesktopWorkspaceEditorState(
-                hostId: host,
-                workspaceId: WorkspaceID(),
-                enabled: enabled
-            )
-            states[WarrenDesktopWorkspaceEditorStateStore.key(for: state)] = state
-        }
-
-        // A disabled marker is not a record: it is the absence of one, so
-        // forgetting a Workspace leaves nothing behind to restore.
-        WarrenDesktopWorkspaceEditorStateStore.save(states, defaults: defaults)
-        let restored = WarrenDesktopWorkspaceEditorStateStore.restore(defaults: defaults)
-        XCTAssertEqual(restored.count, 2)
-        XCTAssertTrue(restored.values.allSatisfy(\.enabled))
-
-        // Clearing every marker removes the value rather than leaving an empty
-        // one behind.
-        WarrenDesktopWorkspaceEditorStateStore.save([:], defaults: defaults)
-        XCTAssertTrue(
-            WarrenDesktopWorkspaceEditorStateStore.restore(defaults: defaults).isEmpty
-        )
-    }
-    func testWorkspaceEditorStateMigratesLegacyContentModeSelection() {
-        let suiteName = "warren-workspace-editor-migration-\(UUID())"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let workspaceID = WorkspaceID()
-        let legacyKey = "warren.desktop.workspaceContentModes.local"
-        defaults.set([workspaceID.description], forKey: legacyKey)
-
-        let migrated = WarrenDesktopWorkspaceEditorStateStore
-            .restoreMigratingLegacyContentModes(scope: "local", defaults: defaults)
-
-        let key = WarrenDesktopWorkspaceEditorKey(
-            hostId: "local",
-            workspaceId: workspaceID
-        )
-        XCTAssertEqual(migrated[key]?.enabled, true)
-        // The legacy key is retired, so the migration does not repeat and cannot
-        // resurrect a marker the user later forgot.
-        XCTAssertNil(defaults.stringArray(forKey: legacyKey))
-        XCTAssertEqual(
-            WarrenDesktopWorkspaceEditorStateStore.restore(defaults: defaults)[key]?.enabled,
-            true
-        )
     }
     func testBuiltInPresetsMapToExplicitLaunchRequests() {
         XCTAssertEqual(WarrenDesktopSessionPreset.pinned.map(\.id), ["shell", "claude", "codex", "opencode", "pi", "qoder", "antigravity", "trae", "browser"])
@@ -700,7 +648,8 @@ extension WarrenDesktopTests {
             workspaceID: workspace.id,
             title: "Review API",
             kind: .claude,
-            activity: .ready
+            activity: .ready,
+            hasCompletedAgentTurn: true
         )
         // A shell the Host promoted through an Agent binding reports activity.
         let promotedShell = WarrenDesktopSession(
@@ -1023,5 +972,22 @@ extension WarrenDesktopTests {
                 )
             }
         }
+    }
+
+    func testAppIconGlyphOpticalNormalization() throws {
+        XCTAssertEqual(WarrenDesktopAppIconGlyph.opticalScale(for: .agent(.claude)), 1.0)
+        XCTAssertEqual(WarrenDesktopAppIconGlyph.opticalScale(for: .agent(.codex)), 1.0)
+        XCTAssertEqual(WarrenDesktopAppIconGlyph.opticalScale(for: .agent(.pi)), 1.0)
+        XCTAssertEqual(WarrenDesktopAppIconGlyph.opticalScale(for: .agent(.opencode)), 0.85)
+        XCTAssertEqual(WarrenDesktopAppIconGlyph.opticalScale(for: .agent(.qoder)), 0.90)
+
+        let url = try XCTUnwrap(
+            WarrenDesktopResources.bundle?.url(forResource: "preset-pi", withExtension: "svg")
+        )
+        let svg = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(
+            svg.contains(#"viewBox="100 100 600 600""#),
+            "preset-pi.svg should carry optical padding so its solid square matches circular/starburst marks"
+        )
     }
 }

@@ -6,19 +6,9 @@
 
 Warren is a **headless-first workbench that stays running on your machine**. Terminals, Agent views, and an embedded editor sit on one Host (your own Mac or VPS), and that Host keeps the Tasks, Projects, Workspaces, Sessions, and Runtimes. Run Codex, Claude Code, OpenCode, a shell, or another interactive program, then reconnect from the macOS desktop, Web/PWA, or CLI after an app quit, a network change, or a closed laptop. Every client talks to the same Host through one versioned protocol.
 
-## Screenshots
+## Screenshot
 
-<img src="docs/warren-desktop.png" width="800" alt="Warren desktop: Projects, Tasks and one Agent session with the Inspector showing changed files">
-
-### Web
-
-<img src="docs/warren-web-agent.png" width="800" alt="The same Agent session in a web browser">
-
-### Mobile *(Coming Soon)*
-
-*The native iOS companion client is in active development and coming soon.*
-
-<img src="docs/warren-mobile-agent.png" width="320" alt="The same Agent session in the Warren iPhone app">
+<img src="docs/warren-desktop.png" width="800" alt="Warren desktop: active Claude and Pi agent sessions in a single Host workspace">
 
 ## Why Warren
 

@@ -10,13 +10,13 @@ extension WarrenDesktopSettingsView {
     // MARK: - Usage
 
     func usageSection(palette: WarrenSettingsPalette) -> some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 32) {
             if usageShowsDetail {
                 Button {
                     usageShowsDetail = false
                 } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "chevron.backward").font(.system(size: 11, weight: .medium))
+                        WarrenKubaiIcon(systemName: "chevron.backward").font(.system(size: 11, weight: .medium))
                         Text("Back to overview")
                     }
                 }
@@ -209,6 +209,8 @@ extension WarrenDesktopSettingsView {
                     accessibilityID: "settings.workspaces.auto-open-shell"
                 )
             }
+
+            externalIDEsSection(palette: palette)
 
             WarrenSettingsGroup("Setup scripts", accessory: "Runs when a worktree is created") {
                 if projects.isEmpty {

@@ -39,6 +39,8 @@ public struct WarrenDesktopSidebarTreeState: Equatable, Sendable {
     public var expandedIdleWorkspaceProjectIDs: Set<ProjectID>
     /// Whether the user opened the inactive-projects row, which starts folded.
     public var inactiveProjectsExpanded: Bool
+    /// Which list layout the sidebar displays (flat session feed vs classic tree).
+    public var displayMode: WarrenDesktopSidebarDisplayMode
 
     public init(
         selectedTab: WarrenDesktopSidebarTab = .projects,
@@ -51,7 +53,8 @@ public struct WarrenDesktopSidebarTreeState: Equatable, Sendable {
         projectsCollapsed: Bool = false,
         showsActiveOnly: Bool = false,
         expandedIdleWorkspaceProjectIDs: Set<ProjectID> = [],
-        inactiveProjectsExpanded: Bool = false
+        inactiveProjectsExpanded: Bool = false,
+        displayMode: WarrenDesktopSidebarDisplayMode = .feed
     ) {
         self.selectedTab = selectedTab
         self.collapsedTaskIDs = collapsedTaskIDs
@@ -64,6 +67,7 @@ public struct WarrenDesktopSidebarTreeState: Equatable, Sendable {
         self.showsActiveOnly = showsActiveOnly
         self.expandedIdleWorkspaceProjectIDs = expandedIdleWorkspaceProjectIDs
         self.inactiveProjectsExpanded = inactiveProjectsExpanded
+        self.displayMode = displayMode
     }
 }
 
@@ -102,7 +106,9 @@ public enum WarrenDesktopSidebarTreePersistence {
             projectsCollapsed: defaults.bool(forKey: base + ".collapsed"),
             showsActiveOnly: defaults.bool(forKey: base + ".active-only"),
             expandedIdleWorkspaceProjectIDs: Set(expandedIdleWorkspaces),
-            inactiveProjectsExpanded: defaults.bool(forKey: base + ".projects.inactive.expanded")
+            inactiveProjectsExpanded: defaults.bool(forKey: base + ".projects.inactive.expanded"),
+            displayMode: defaults.string(forKey: base + ".display-mode")
+                .flatMap(WarrenDesktopSidebarDisplayMode.init(rawValue:)) ?? .feed
         )
     }
 
@@ -141,6 +147,7 @@ public enum WarrenDesktopSidebarTreePersistence {
             forKey: base + ".projects.idle-worktrees.expanded"
         )
         defaults.set(state.inactiveProjectsExpanded, forKey: base + ".projects.inactive.expanded")
+        defaults.set(state.displayMode.rawValue, forKey: base + ".display-mode")
     }
 
 }

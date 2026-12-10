@@ -256,7 +256,7 @@ private struct WarrenScrollEdgeIndicators: View {
     private func chevron(edge: Edge, action: @escaping () -> Void) -> some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme)
         Button(action: action) {
-            Image(systemName: edge == .trailing ? "chevron.right" : "chevron.left")
+            WarrenKubaiIcon(systemName: edge == .trailing ? "chevron.right" : "chevron.left")
                 .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(tokens.foreground)
                 .frame(width: 22, height: 22)

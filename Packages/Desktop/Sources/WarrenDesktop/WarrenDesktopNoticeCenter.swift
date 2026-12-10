@@ -13,27 +13,64 @@ struct WarrenDesktopNoticeTitleActions: View {
 
     var body: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
-        HStack(spacing: WarrenSpacing.xs) {
-            Button("Mark All Read", action: onMarkAllRead)
-            .buttonStyle(.plain)
-            .font(WarrenTypography.popoverMeta)
-            .foregroundStyle(
-                unreadCount > 0
-                    ? tokens.mutedForeground
-                    : tokens.mutedForeground.opacity(0.45)
-            )
-            .disabled(unreadCount == 0)
-            .accessibilityLabel("Mark all notifications as read")
-            .accessibilityHint("Mark every unread notification as read")
-
-            Button(isMuted ? "Unmute All" : "Mute All") {
-                isMuted.toggle()
+        HStack(spacing: 4) {
+            if unreadCount > 0 {
+                WarrenDesktopNoticeHeaderPillButton(
+                    isEmphasized: false,
+                    tokens: tokens,
+                    action: onMarkAllRead
+                ) {
+                    Text("Mark read")
+                }
+                .accessibilityLabel("Mark all notifications as read")
+                .accessibilityHint("Mark every unread notification as read")
             }
-            .buttonStyle(.plain)
-            .font(WarrenTypography.popoverMeta)
-            .foregroundStyle(tokens.mutedForeground)
+
+            WarrenDesktopNoticeHeaderPillButton(
+                isEmphasized: isMuted,
+                tokens: tokens,
+                action: { isMuted.toggle() }
+            ) {
+                HStack(spacing: 4) {
+                    WarrenKubaiIcon(systemName: isMuted ? "bell.slash" : "bell")
+                        .font(.system(size: 10.5, weight: .medium))
+                    Text(isMuted ? "Muted" : "Mute")
+                }
+            }
             .accessibilityLabel(isMuted ? "Unmute all notifications" : "Mute all notifications")
         }
+    }
+}
+
+private struct WarrenDesktopNoticeHeaderPillButton<Label: View>: View {
+    let isEmphasized: Bool
+    let tokens: WarrenColorTokens
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var isHovered = false
+
+    var body: some View {
+        let palette = WarrenDesktopMenuPalette.resolved(for: colorScheme)
+        Button(action: action) {
+            label()
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(
+                    isEmphasized
+                        ? tokens.warning
+                        : (isHovered ? palette.rowHoverText : palette.meta)
+                )
+                .padding(.horizontal, 6)
+                .frame(height: 20)
+                .background(
+                    isHovered ? palette.pressFill : .clear,
+                    in: RoundedRectangle(cornerRadius: WarrenRadius.small, style: .continuous)
+                )
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
     }
 }
 
@@ -46,6 +83,7 @@ struct WarrenDesktopNoticePopover: View {
     let onDismiss: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.warrenWindowMaterial) private var windowMaterial
     @State private var selectedID: WarrenDesktopNotice.ID?
 
     private var selectedNotice: WarrenDesktopNotice? {
@@ -53,17 +91,24 @@ struct WarrenDesktopNoticePopover: View {
         return notices.first { $0.id == selectedID }
     }
 
+    private var unreadCount: Int {
+        notices.filter(\.isUnread).count
+    }
+
     /// Bare content: the window's menu layer owns the surface, so the panel
     /// does not draw one of its own.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if selectedNotice == nil {
-                WarrenDesktopMenuGroupHeader(title: "Notifications") {
+                WarrenDesktopMenuGroupHeader(
+                    title: unreadCount > 0 ? "Notifications · \(unreadCount)" : "Notifications"
+                ) {
                     WarrenDesktopNoticeTitleActions(
-                        unreadCount: notices.filter(\.isUnread).count,
+                        unreadCount: unreadCount,
                         isMuted: $isMuted,
                         onMarkAllRead: onMarkAllRead
                     )
+                    .padding(.trailing, 2)
                 }
             } else {
                 WarrenDesktopMenuBackRow(
@@ -76,6 +121,7 @@ struct WarrenDesktopNoticePopover: View {
 
             WarrenDesktopNoticeContent(
                 notices: notices,
+                isMuted: isMuted,
                 selectedID: $selectedID,
                 onRead: onRead,
                 onDismissNotice: onDismissNotice,
@@ -94,6 +140,7 @@ struct WarrenDesktopNoticePopover: View {
 /// view. The outer surface owns the title, border and close affordance.
 struct WarrenDesktopNoticeContent: View {
     let notices: [WarrenDesktopNotice]
+    var isMuted: Bool = false
     @Binding var selectedID: WarrenDesktopNotice.ID?
     let onRead: (WarrenDesktopNotice.ID) -> Void
     let onDismissNotice: (WarrenDesktopNotice.ID) -> Void
@@ -117,101 +164,97 @@ struct WarrenDesktopNoticeContent: View {
     }
 
     private var listView: some View {
-        let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
         let palette = WarrenDesktopMenuPalette.resolved(for: colorScheme)
         return Group {
             if notices.isEmpty {
-                VStack(spacing: WarrenSpacing.compact) {
-                    Image(systemName: "bell.slash")
-                        .font(.system(size: 20, weight: .regular))
-                        .foregroundStyle(tokens.mutedForeground)
-                    Text("No notifications")
-                        .font(WarrenTypography.popoverTitle)
-                        .foregroundStyle(tokens.foreground)
-                    Text("Errors and system messages will appear here.")
-                        .font(WarrenTypography.popoverMeta)
-                        .foregroundStyle(tokens.mutedForeground)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(WarrenSpacing.large)
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(notices) { notice in
-                            Button {
-                                onRead(notice.id)
-                                selectedID = notice.id
-                            } label: {
-                                HStack(alignment: .top, spacing: WarrenDesktopMenuMetrics.iconSpacing) {
-                                    WarrenNoticeToneIcon(kind: notice.kind)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        HStack(alignment: .firstTextBaseline, spacing: WarrenSpacing.xs) {
-                                            Text(notice.title)
-                                                .font(WarrenTypography.popoverTitle)
-                                                .foregroundStyle(palette.rowText)
-                                                .lineLimit(1)
-                                            if notice.isUnread {
-                                                Circle()
-                                                    .fill(tokens.info)
-                                                    .frame(width: 6, height: 6)
-                                                    .accessibilityHidden(true)
-                                            }
-                                            Spacer(minLength: 0)
-                                            Text(relativeDate(notice.createdAt))
-                                                .font(WarrenTypography.popoverMeta)
-                                                .foregroundStyle(palette.meta)
-                                        }
-                                        Text(notice.message)
-                                            .font(WarrenTypography.popoverMeta)
-                                            .foregroundStyle(palette.meta)
-                                            .lineLimit(2)
-                                            .multilineTextAlignment(.leading)
-                                    }
-                                    Spacer(minLength: 0)
-                                }
-                                .padding(.horizontal, WarrenDesktopMenuMetrics.rowHorizontalPadding)
-                                .padding(.vertical, 8)
-                                .contentShape(.rect)
-                            }
-                            .buttonStyle(WarrenDesktopMenuRowStyle())
-                            .accessibilityLabel(notice.title)
-                            .accessibilityValue(notice.isUnread ? "Unread" : "Read")
+                VStack(spacing: 6) {
+                    Group {
+                        if isMuted {
+                            WarrenKubaiIcon(systemName: "bell.slash")
+                                .font(.system(size: 15, weight: .regular))
+                        } else {
+                            WarrenDesktopLucideGlyph(kind: .bell, size: 16, lineWidth: 1.5)
                         }
                     }
+                    .foregroundStyle(palette.meta.opacity(0.75))
+                    .accessibilityHidden(true)
+
+                    Text(isMuted ? "Notifications muted" : "No notifications")
+                        .font(WarrenTypography.popoverItem)
+                        .foregroundStyle(palette.rowText)
+                    Text(
+                        isMuted
+                            ? "Unmute to receive alerts and system messages."
+                            : "Errors and system messages will appear here."
+                    )
+                    .font(WarrenTypography.popoverMeta)
+                    .foregroundStyle(palette.meta)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 230)
                 }
-                .frame(maxHeight: 420)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 24)
+                .padding(.horizontal, 16)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 1) {
+                        ForEach(notices) { notice in
+                            WarrenDesktopNoticeRow(
+                                notice: notice,
+                                relativeTime: relativeDate(notice.createdAt),
+                                onSelect: {
+                                    onRead(notice.id)
+                                    selectedID = notice.id
+                                },
+                                onDismiss: {
+                                    onDismissNotice(notice.id)
+                                }
+                            )
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+                .frame(maxHeight: 400)
             }
         }
     }
 
     private func detailView(_ notice: WarrenDesktopNotice) -> some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
-        return VStack(alignment: .leading, spacing: WarrenSpacing.standard) {
-            // The surrounding page's back row already leads home, so the
-            // detail opens on the notice's tone and age alone.
-            HStack(spacing: WarrenSpacing.compact) {
-                WarrenNoticeToneIcon(kind: notice.kind)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                WarrenNoticeToneIcon(kind: notice.kind, size: 20)
                 Text(relativeDate(notice.createdAt))
                     .font(WarrenTypography.popoverMeta)
                     .foregroundStyle(tokens.mutedForeground)
                 Spacer(minLength: 0)
             }
             Text(notice.title)
-                .font(WarrenTypography.popoverTitle)
+                .font(.system(size: 13.5, weight: .semibold))
                 .foregroundStyle(tokens.foreground)
             Text(notice.message)
                 .font(WarrenTypography.popoverItem)
-                .foregroundStyle(tokens.foreground)
+                .foregroundStyle(tokens.foreground.opacity(0.9))
                 .fixedSize(horizontal: false, vertical: true)
-            ScrollView {
-                Text(notice.detail)
-                    .font(WarrenTypography.popoverMeta)
-                    .foregroundStyle(tokens.mutedForeground)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            if !notice.detail.isEmpty {
+                ScrollView {
+                    Text(notice.detail)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(tokens.mutedForeground)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(10)
+                .frame(maxHeight: 220)
+                .background(
+                    tokens.foreground.opacity(0.04),
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(tokens.foreground.opacity(0.08), lineWidth: 1)
+                }
             }
-            .frame(maxHeight: 260)
             HStack {
                 Button("Dismiss") {
                     onDismissNotice(notice.id)
@@ -222,8 +265,9 @@ struct WarrenDesktopNoticeContent: View {
                 Button("Done") { onDismiss() }
                     .buttonStyle(WarrenPrimaryButtonStyle(font: WarrenTypography.popoverMeta))
             }
+            .padding(.top, 2)
         }
-        .padding(WarrenSpacing.standard)
+        .padding(12)
     }
 
     private static let relativeDateFormatter: RelativeDateTimeFormatter = {
@@ -237,23 +281,95 @@ struct WarrenDesktopNoticeContent: View {
     }
 }
 
-/// A notice's tone: a filled disc in the tone's colour with a small glyph
-/// knocked out of it. The toast, the list and the detail all draw this one
-/// mark, so a notice looks the same wherever it is met.
-struct WarrenNoticeToneIcon: View {
-    let kind: WarrenDesktopNotice.Kind
-    var size: CGFloat = WarrenDesktopMenuMetrics.iconSize
+private struct WarrenDesktopNoticeRow: View {
+    let notice: WarrenDesktopNotice
+    let relativeTime: String
+    let onSelect: () -> Void
+    let onDismiss: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.warrenWindowMaterial) private var windowMaterial
+    @State private var isHovered = false
 
     var body: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
-        Image(systemName: Self.glyph(of: kind))
+        let palette = WarrenDesktopMenuPalette.resolved(for: colorScheme)
+        HStack(alignment: .top, spacing: 10) {
+            WarrenNoticeToneIcon(kind: notice.kind, size: 20)
+                .padding(.top, 1)
+
+            VStack(alignment: .leading, spacing: 2.5) {
+                HStack(alignment: .center, spacing: 6) {
+                    Text(notice.title)
+                        .font(.system(size: 12.5, weight: notice.isUnread ? .semibold : .medium))
+                        .foregroundStyle(notice.isUnread ? palette.rowText : palette.rowText.opacity(0.8))
+                        .lineLimit(1)
+                    if notice.isUnread {
+                        Circle()
+                            .fill(tokens.info)
+                            .frame(width: 5.5, height: 5.5)
+                            .accessibilityHidden(true)
+                    }
+                    Spacer(minLength: 6)
+                    if isHovered {
+                        WarrenDesktopMenuInlineButton(
+                            systemImage: "xmark",
+                            label: "Dismiss \(notice.title)",
+                            action: onDismiss
+                        )
+                    } else {
+                        Text(relativeTime)
+                            .font(.system(size: 11))
+                            .foregroundStyle(palette.meta.opacity(0.85))
+                    }
+                }
+                Text(notice.message)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(palette.meta)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, WarrenDesktopMenuMetrics.rowHorizontalPadding)
+        .padding(.vertical, 6)
+        .background(
+            isHovered ? palette.hoverFill : .clear,
+            in: RoundedRectangle(cornerRadius: WarrenDesktopMenuMetrics.rowRadius, style: .continuous)
+        )
+        .contentShape(.rect)
+        .onHover { isHovered = $0 }
+        .onTapGesture(perform: onSelect)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(notice.title)
+        .accessibilityValue(notice.isUnread ? "Unread" : "Read")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: "Open", onSelect)
+    }
+}
+
+/// A notice's tone: a solid rounded-square tile in the tone's colour with a
+/// crisp glyph knocked out of it. The toast, the list and the detail all draw
+/// this one mark, so a notice looks the same wherever it is met.
+struct WarrenNoticeToneIcon: View {
+    let kind: WarrenDesktopNotice.Kind
+    var size: CGFloat = 20
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.warrenWindowMaterial) private var windowMaterial
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
+        let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+        WarrenKubaiIcon(systemName: Self.glyph(of: kind))
             .font(.system(size: size * 0.5, weight: .bold))
-            .foregroundStyle(tokens.background)
+            .foregroundStyle(Color.white)
             .frame(width: size, height: size)
-            .background(Self.tone(of: kind, tokens: tokens), in: Circle())
+            .background(Self.tone(of: kind, tokens: tokens), in: shape)
+            .overlay {
+                shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 1 / displayScale)
+            }
             .accessibilityHidden(true)
     }
 
@@ -309,33 +425,40 @@ struct WarrenDesktopNoticeBell: View {
 
     var body: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
+        let t3 = WarrenDesktopT3Theme(colorScheme: colorScheme)
         let label = accessibilityLabel
         Button(action: toggle) {
-            Image(systemName: isMuted ? "bell.slash" : "bell")
-                .font(.system(size: 13, weight: .regular))
-                .rotationEffect(.degrees(swing), anchor: .top)
-                .frame(width: 28, height: WarrenLayoutMetrics.tabPillHeight)
-                .overlay(alignment: .topTrailing) {
-                    if unreadCount > 0 {
-                        Circle()
-                            .fill(isMuted ? tokens.mutedForeground : tokens.info)
-                            .frame(width: 6, height: 6)
-                            .padding(1.5)
-                            .background(Circle().fill(tokens.workbenchCardFill))
-                            .offset(x: -6, y: 5)
-                            .transition(.scale.combined(with: .opacity))
-                    }
+            Group {
+                if isMuted {
+                    WarrenKubaiIcon(systemName: "bell.slash")
+                        .font(.system(size: 13.5, weight: .regular))
+                } else {
+                    WarrenDesktopLucideGlyph(kind: .bell, size: 15)
                 }
-                .contentShape(.rect)
-                .accessibilityHidden(true)
+            }
+            .rotationEffect(.degrees(swing), anchor: .top)
+            .frame(width: 28, height: WarrenLayoutMetrics.tabPillHeight)
+            .overlay(alignment: .topTrailing) {
+                if unreadCount > 0 {
+                    Circle()
+                        .fill(isMuted ? tokens.mutedForeground : tokens.info)
+                        .frame(width: 6, height: 6)
+                        .padding(1.5)
+                        .background(Circle().fill(tokens.workbenchCardFill))
+                        .offset(x: -6, y: 5)
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+            .contentShape(.rect)
+            .accessibilityHidden(true)
         }
         .buttonStyle(WarrenChromeButtonStyle())
         .frame(width: 28, height: WarrenLayoutMetrics.tabPillHeight)
         .background(
-            isPresented ? tokens.selectedTabPillFill : .clear,
-            in: RoundedRectangle(cornerRadius: WarrenLayoutMetrics.tabPillRadius, style: .continuous)
+            isPresented ? t3.rowActive : .clear,
+            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
         )
-        .foregroundStyle(isPresented ? tokens.foreground : tokens.mutedForeground)
+        .foregroundStyle(isPresented ? t3.foreground : t3.iconIdle)
         .animation(WarrenMotion.animation(.feedback, reduceMotion: reduceMotion), value: unreadCount > 0)
         .warrenTooltip(isMuted ? "Notifications (muted)" : "Notifications")
         .accessibilityLabel(label)

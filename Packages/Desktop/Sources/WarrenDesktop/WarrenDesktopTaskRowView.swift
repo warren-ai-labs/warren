@@ -48,7 +48,7 @@ struct WarrenDesktopTaskRow: View {
 
                     // The pin is a detail of the row, not a fact to scan for.
                     if task.pinned, isHovered || isFocused || forceHover {
-                        Image(systemName: "pin.fill")
+                        WarrenKubaiIcon(systemName: "pin.fill")
                             .font(.system(size: 9, weight: .medium))
                             .foregroundStyle(tokens.treeQuietText)
                             .accessibilityHidden(true)
@@ -145,7 +145,7 @@ struct WarrenDesktopTaskRow: View {
     }
 
     private func taskAddMenu(tokens: WarrenColorTokens) -> some View {
-        Image(systemName: "plus")
+        WarrenKubaiIcon(systemName: "plus")
             .font(.system(size: 10, weight: .semibold))
             .foregroundStyle(tokens.treeQuietText)
             .frame(

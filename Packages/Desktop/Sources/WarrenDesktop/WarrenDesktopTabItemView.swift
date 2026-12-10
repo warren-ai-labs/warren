@@ -118,23 +118,27 @@ struct WarrenDesktopTabItem: View {
             cornerRadius: WarrenLayoutMetrics.tabPillRadius,
             style: .continuous
         )
+        let chromeWidth: CGFloat = 8 + 16 + 8 + (WarrenLayoutMetrics.tabAccessoryColumnWidth - 4)
+            + (isPinned ? 17 : 0)
+            + (isLead ? 36 : 0)
+        let maxTitleWidth = max(36, width - chromeWidth)
         ZStack(alignment: .trailing) {
             Button(action: onSelect) {
                 HStack(spacing: 8) {
                     badge(tokens: tokens)
                         .opacity(isStopped ? 0.55 : 1)
                     if isPinned {
-                        Image(systemName: "pin.fill")
+                        WarrenKubaiIcon(systemName: "pin.fill")
                             .font(.system(size: 9, weight: .medium))
                             .foregroundStyle(tokens.mutedForeground)
                             .accessibilityHidden(true)
                     }
                     HStack(spacing: 6) {
-                        WarrenDesktopFadingLine(edge: .trailing) {
-                            titleText(tokens: tokens)
-                                .font(.system(size: 13, weight: .medium))
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        titleText(tokens: tokens)
+                            .font(.system(size: 13, weight: .medium))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .frame(maxWidth: maxTitleWidth, alignment: .leading)
                         if isLead {
                             WarrenDesktopLeadMark(tokens: tokens, height: 14)
                                 .fixedSize()
@@ -161,13 +165,10 @@ struct WarrenDesktopTabItem: View {
                         )
                     }
                 }
-                .padding(.leading, 4)
+                .padding(.leading, 8)
                 .padding(.trailing, WarrenLayoutMetrics.tabAccessoryColumnWidth - 4)
-                .frame(
-                    width: width,
-                    height: WarrenLayoutMetrics.tabPillHeight,
-                    alignment: .leading
-                )
+                .frame(height: WarrenLayoutMetrics.tabPillHeight, alignment: .leading)
+                .fixedSize(horizontal: true, vertical: false)
                 .contentShape(.rect)
             }
             // Selection and hover fills are owned by the pill below. The inner
@@ -202,7 +203,7 @@ struct WarrenDesktopTabItem: View {
             )
 
             Button(action: onClose) {
-                Image(systemName: "xmark")
+                WarrenKubaiIcon(systemName: "xmark")
                     .font(.system(size: 9, weight: .semibold))
                     .frame(width: 18, height: 18)
                     .contentShape(.rect)
@@ -224,7 +225,8 @@ struct WarrenDesktopTabItem: View {
             )
             .padding(.trailing, 4)
         }
-        .frame(width: width, height: WarrenLayoutMetrics.tabPillHeight)
+        .frame(height: WarrenLayoutMetrics.tabPillHeight)
+        .fixedSize(horizontal: true, vertical: false)
         .background {
             if isSelected {
                 // The plate is the anchor: it slides to the newly selected Tab
@@ -350,7 +352,7 @@ struct WarrenDesktopTabAddSlot: View {
                     if isLoading {
                         WarrenLoadingIndicator(size: 14, accessibilityLabel: "Starting session")
                     } else {
-                        Image(systemName: "plus")
+                        WarrenKubaiIcon(systemName: "plus")
                             .font(.system(size: 13, weight: .regular))
                     }
                 }

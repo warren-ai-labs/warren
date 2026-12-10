@@ -15,9 +15,6 @@ struct WarrenDesktopSidebarRows: View {
     let groups: [WarrenDesktopProjectGroup]
     let workspaceActivitySummaries: [WorkspaceID: WarrenDesktopWorkspaceActivitySummary]
     let activeWorkspaceIDs: Set<WorkspaceID>
-    /// Workspaces whose activity comes from a local editor marker rather than a
-    /// running Session, so the row can say which it is (RFC 0021 §7).
-    let editorMarkedWorkspaceIDs: Set<WorkspaceID>
     /// Live Sessions per Workspace, used as the tree's leaves in rich mode.
     let activeSessionsByWorkspaceID: [WorkspaceID: [WarrenDesktopSession]]
     let workspaceDisplayMode: WarrenDesktopWorkspaceDisplayMode
@@ -44,9 +41,6 @@ struct WarrenDesktopSidebarRows: View {
     let onSplitDropSession: ((String, String, SplitDropTarget) -> Void)?
     let onRequestRename: (WarrenDesktopRenameRequest) -> Void
     let onRequestDeletion: (WarrenDesktopDeletionRequest) -> Void
-    /// Reveals a marked Workspace's editor. Supplied only by the current Host's
-    /// tree, because the marker is stored per Endpoint.
-    let onOpenEditor: (WorkspaceID) -> Void
     /// Bumped by the tab bar's fold-all control; each change folds or opens
     /// every project.
     var toggleAllProjectsRequest: Int = 0
@@ -56,7 +50,6 @@ struct WarrenDesktopSidebarRows: View {
         groups: [WarrenDesktopProjectGroup],
         workspaceActivitySummaries: [WorkspaceID: WarrenDesktopWorkspaceActivitySummary],
         activeWorkspaceIDs: Set<WorkspaceID> = [],
-        editorMarkedWorkspaceIDs: Set<WorkspaceID> = [],
         activeSessionsByWorkspaceID: [WorkspaceID: [WarrenDesktopSession]] = [:],
         workspaceDisplayMode: WarrenDesktopWorkspaceDisplayMode = .compact,
         showsTasks: Bool = true,
@@ -75,7 +68,6 @@ struct WarrenDesktopSidebarRows: View {
         onAction: @escaping (WarrenDesktopAction) -> Void,
         onRequestRename: @escaping (WarrenDesktopRenameRequest) -> Void,
         onRequestDeletion: @escaping (WarrenDesktopDeletionRequest) -> Void,
-        onOpenEditor: @escaping (WorkspaceID) -> Void = { _ in },
         onSplitDropSession: ((String, String, SplitDropTarget) -> Void)? = nil,
         toggleAllProjectsRequest: Int = 0
     ) {
@@ -84,7 +76,6 @@ struct WarrenDesktopSidebarRows: View {
         self.groups = groups
         self.workspaceActivitySummaries = workspaceActivitySummaries
         self.activeWorkspaceIDs = activeWorkspaceIDs
-        self.editorMarkedWorkspaceIDs = editorMarkedWorkspaceIDs
         self.activeSessionsByWorkspaceID = activeSessionsByWorkspaceID
         self.workspaceDisplayMode = workspaceDisplayMode
         self.showsTasks = showsTasks
@@ -101,7 +92,6 @@ struct WarrenDesktopSidebarRows: View {
         self.onRequestTaskCreate = onRequestTaskCreate
         self.onFocusTask = onFocusTask
         self.onAction = onAction
-        self.onOpenEditor = onOpenEditor
         self.onSplitDropSession = onSplitDropSession
         self.onRequestRename = onRequestRename
         self.onRequestDeletion = onRequestDeletion
@@ -595,7 +585,6 @@ struct WarrenDesktopSidebarRows: View {
         activeWorkspaceIDs.contains(workspace.id)
             || !activeSessions(in: workspace.id).isEmpty
             || deletingWorkspaceIDs.contains(workspace.id)
-            || editorMarkedWorkspaceIDs.contains(workspace.id)
     }
 
     /// A project's listed worktrees, split.
@@ -789,8 +778,7 @@ struct WarrenDesktopSidebarRows: View {
         guard listed.count == 1, let workspace = listed.first,
               ownsSessionLeaves(workspace, semanticScope: "project-list"),
               !activeSessions(in: workspace.id).isEmpty,
-              !deletingWorkspaceIDs.contains(workspace.id),
-              !editorMarkedWorkspaceIDs.contains(workspace.id)
+              !deletingWorkspaceIDs.contains(workspace.id)
         else { return nil }
         return workspace
     }
@@ -1227,8 +1215,6 @@ struct WarrenDesktopSidebarRows: View {
                     ownsSessionLeaves: showsLeaves
                 ),
                 isPinned: workspace.pinned,
-                isEditorMarked: editorMarkedWorkspaceIDs.contains(workspace.id),
-                onOpenEditor: { onOpenEditor(workspace.id) },
                 isDeleting: isDeleting,
                 isInteractionDisabled: isInteractionDisabled || isProjectDeleting || isDeleting,
                 isMutationDisabled: false,
@@ -1699,7 +1685,7 @@ struct WarrenDesktopWorkspaceSessionRow: View {
             // A shell with OSC 133 state reports its command on the second
             // line; naming the foreground process here too would say it twice.
             if session.shellState != nil { return nil }
-            let detail = session.runtimeCommandLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            let detail = WarrenDesktopRoot<EmptyView>.compactCommandLine(session.runtimeCommandLine)
             let process = session.runtimeProcess.trimmingCharacters(in: .whitespacesAndNewlines)
             let value = detail.isEmpty ? process : detail
             return value.isEmpty ? nil : value
@@ -2012,7 +1998,7 @@ struct WarrenDesktopWorkspaceSessionRow: View {
     @ViewBuilder
     private func pin(tokens: WarrenColorTokens) -> some View {
         if session.pinned {
-            Image(systemName: "pin.fill")
+            WarrenKubaiIcon(systemName: "pin.fill")
                 .font(.system(size: 9, weight: .medium))
                 .foregroundStyle(tokens.treeQuietText)
                 .accessibilityHidden(true)
@@ -2099,7 +2085,7 @@ struct WarrenDesktopWorkspaceSessionRow: View {
             let allDone = runningSubagents.isEmpty
             Button(action: onToggleSubagents) {
                 HStack(spacing: 4) {
-                    Image(systemName: "arrow.triangle.branch")
+                    WarrenKubaiIcon(systemName: "arrow.triangle.branch")
                         .font(.system(size: 10))
                     Text(allDone ? "✓\(completedSubagents.count)" : "\(runningSubagents.count)")
                         .font(WarrenTypography.monoSmall)
@@ -2673,7 +2659,7 @@ struct WarrenDesktopSidebarSectionHeader: View {
 
             ForEach(additionalActions) { action in
                 Button(action: action.action) {
-                    Image(systemName: action.image)
+                    WarrenKubaiIcon(systemName: action.image)
                         .font(.system(size: 10, weight: .medium))
                         .frame(width: 18, height: 18)
                         .contentShape(.rect)
@@ -2695,7 +2681,7 @@ struct WarrenDesktopSidebarSectionHeader: View {
 
             if actionVisible, let actionImage, let onAction {
                 Button(action: onAction) {
-                    Image(systemName: actionImage)
+                    WarrenKubaiIcon(systemName: actionImage)
                         .font(.system(size: 13, weight: .semibold))
                         .frame(width: 20, height: 20)
                         .contentShape(.rect)

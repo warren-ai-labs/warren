@@ -54,7 +54,7 @@ struct WarrenDesktopSidebarEmptyState: View {
             } else {
                 HStack(spacing: 6) {
                     if isWarning {
-                        Image(systemName: "exclamationmark.triangle.fill")
+                        WarrenKubaiIcon(systemName: "exclamationmark.triangle.fill")
                             .font(.system(size: 10, weight: .semibold))
                             .accessibilityHidden(true)
                     }
@@ -76,7 +76,7 @@ struct WarrenDesktopSidebarEmptyState: View {
                     Button(action: action.perform) {
                         HStack(spacing: 4) {
                             if let symbol = action.systemImage {
-                                Image(systemName: symbol)
+                                WarrenKubaiIcon(systemName: symbol)
                                     .font(.system(size: 9.5, weight: .semibold))
                             }
                             Text(action.label)

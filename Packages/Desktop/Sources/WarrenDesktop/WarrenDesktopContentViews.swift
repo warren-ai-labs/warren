@@ -175,16 +175,16 @@ struct WarrenDesktopWorkspaceContent<TerminalSurface: View>: View {
                     migratingRuntimeSessions: isMigratingRuntimeSessions
                 )
             )
-            .warrenCard()
+            .background(WarrenDesktopT3Theme(colorScheme: colorScheme).canvasBackground)
             .transition(.opacity)
         } else if workspace == nil, tab == nil,
                   connectionState == .disconnected || connectionState == .failed {
             connectionUnavailableState(tokens: tokens)
-                .warrenCard()
+                .background(WarrenDesktopT3Theme(colorScheme: colorScheme).canvasBackground)
                 .transition(.opacity)
         } else if workspace == nil, tab == nil, !hasProjects {
             emptyWelcome(tokens: tokens)
-                .warrenCard()
+                .background(WarrenDesktopT3Theme(colorScheme: colorScheme).canvasBackground)
                 .transition(.opacity)
         } else {
             WarrenDesktopEmptyStage(
@@ -192,7 +192,7 @@ struct WarrenDesktopWorkspaceContent<TerminalSurface: View>: View {
                 title: "Select a workspace",
                 message: "Pick a Workspace in the sidebar to open its Sessions here."
             )
-            .warrenCard()
+            .background(WarrenDesktopT3Theme(colorScheme: colorScheme).canvasBackground)
             .accessibilityLabel("No workspace selected")
             .transition(.opacity)
         }
@@ -369,10 +369,10 @@ struct WarrenDesktopPaneView<TerminalSurface: View>: View {
                     // larger pane. The pane owns geometry, so the renderer must
                     // accept the entire proposed content size.
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.horizontal, WarrenSpacing.compact)
+                    .padding(.horizontal, WarrenSpacing.standard)
                     .padding(.bottom, WarrenSpacing.compact)
                     .padding(.top, showsPaneHeader ? 0 : WarrenSpacing.compact)
-                    .background(tokens.workbenchCardFill)
+                    .background(WarrenDesktopT3Theme(colorScheme: colorScheme).terminalBackground)
 
                 WarrenDesktopSplitDropOverlay(paneID: paneID, canSplit: canSplit)
 
@@ -385,9 +385,19 @@ struct WarrenDesktopPaneView<TerminalSurface: View>: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // Every pane is its own card on the window backdrop. The one taking
-        // keystrokes gets the brighter border; a lone pane is always it.
-        .warrenCard(isFocused: isActive && isKeyboardFocused)
+        .background(WarrenDesktopT3Theme(colorScheme: colorScheme).canvasBackground)
+        .overlay {
+            if isSplit {
+                Rectangle()
+                    .strokeBorder(
+                        (isActive && isKeyboardFocused)
+                            ? tokens.cardBorderFocused
+                            : WarrenDesktopT3Theme(colorScheme: colorScheme).hairline,
+                        lineWidth: 1
+                    )
+                    .allowsHitTesting(false)
+            }
+        }
         .contentShape(Rectangle())
         // A click in the pane chrome (header, padding) selects the pane. It
         // must stay simultaneous so the click still reaches the terminal:
@@ -406,7 +416,7 @@ struct WarrenDesktopPaneView<TerminalSurface: View>: View {
         return HStack(spacing: WarrenSpacing.compact) {
             // Every pane's header reads at full strength; only the card's
             // border says which pane takes keystrokes.
-            WarrenDesktopSessionKindBadge(icon: icon, size: 16)
+            WarrenDesktopSessionKindBadge(icon: icon, size: 15)
             Text(paneHeaderTitle)
                 .font(WarrenTypography.paneHeader)
                 .foregroundStyle(tokens.foreground.opacity(0.92))
@@ -469,6 +479,12 @@ struct WarrenDesktopPaneView<TerminalSurface: View>: View {
         }
         .padding(.horizontal, WarrenSpacing.medium)
         .frame(height: WarrenLayoutMetrics.paneHeaderHeight)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(tokens.border.opacity(0.45))
+                .frame(height: 1)
+                .allowsHitTesting(false)
+        }
         .contentShape(.rect)
         .onHover { isHeaderHovered = $0 }
         .warrenRowTooltip(fullDisplayTitle)
@@ -490,7 +506,7 @@ struct WarrenDesktopPaneView<TerminalSurface: View>: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Image(systemName: systemImage)
+            WarrenKubaiIcon(systemName: systemImage)
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(tokens.mutedForeground.opacity(0.7))
                 .frame(width: 20, height: 20)
@@ -1019,10 +1035,10 @@ struct WarrenDesktopSplitDivider: View {
     private func ruleColor(_ tokens: WarrenColorTokens) -> Color {
         if releaseFolds { return tokens.warning }
         if pull != nil { return tokens.mutedForeground.opacity(0.8) }
-        if isSnapped { return tokens.info }
+        if isSnapped { return tokens.primary }
         // At rest the gutter between two cards is the divider; the rule only
         // appears once the pointer is on it.
-        return isHovered ? tokens.info.opacity(0.8) : .clear
+        return isHovered ? tokens.primary.opacity(0.8) : .clear
     }
 
     /// The length a pull indicator draws for `overshoot`: it grows with the
@@ -1092,7 +1108,7 @@ struct WarrenDesktopSplitDivider: View {
                     let offset = CGFloat(target - ratio) * totalLength
                     WarrenDesktopSplitSnapGuide(axis: axis)
                         .stroke(
-                            tokens.info.opacity(snappedTarget == target ? 0.9 : 0.4),
+                            tokens.primary.opacity(snappedTarget == target ? 0.9 : 0.4),
                             style: StrokeStyle(lineWidth: 1, dash: [4, 3])
                         )
                         .offset(
@@ -1112,7 +1128,7 @@ struct WarrenDesktopSplitDivider: View {
     private func latchHighlight(_ tokens: WarrenColorTokens) -> some View {
         if isSnapped {
             Rectangle()
-                .fill(tokens.info.opacity(0.35))
+                .fill(tokens.primary.opacity(0.35))
                 .frame(
                     width: axis == .horizontal ? 5 : nil,
                     height: axis == .vertical ? 5 : nil

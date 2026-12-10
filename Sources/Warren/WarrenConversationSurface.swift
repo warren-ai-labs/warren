@@ -600,7 +600,7 @@ struct WarrenConversationView: View {
             HStack(spacing: 6) {
                 Circle().fill(palette.green).frame(width: 6, height: 6)
                 Text("New reply")
-                Image(systemName: "arrow.down").font(.system(size: 10, weight: .semibold))
+                WarrenKubaiIcon(systemName: "arrow.down").font(.system(size: 10, weight: .semibold))
             }
             .font(WarrenTypography.caption)
             .foregroundStyle(palette.ink)
@@ -811,7 +811,7 @@ struct WarrenConversationView: View {
         HStack(spacing: 6) {
             if actions.supportsAttachments {
                 Button(action: pickAttachments) {
-                    Image(systemName: "plus")
+                    WarrenKubaiIcon(systemName: "plus")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(palette.ink3)
                         .frame(width: 28, height: 28)
@@ -877,7 +877,7 @@ struct WarrenConversationView: View {
             .accessibilityLabel("Stop")
         } else {
             Button(action: submitDraft) {
-                Image(systemName: "arrow.up")
+                WarrenKubaiIcon(systemName: "arrow.up")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(canSend ? palette.card : palette.ink4)
                     .frame(width: 28, height: 28)
@@ -940,7 +940,7 @@ struct WarrenConversationView: View {
                 .font(WarrenTypography.conversationEmptyTitle)
                 .foregroundStyle(palette.ink)
             HStack(spacing: 6) {
-                Image(systemName: "arrow.triangle.branch")
+                WarrenKubaiIcon(systemName: "arrow.triangle.branch")
                     .font(.system(size: 10.5, weight: .medium))
                 Text(place)
                     .lineLimit(1)
@@ -1541,7 +1541,7 @@ struct WarrenConversationPromptView: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Text(expanded ? "Show less" : "Show more")
-                                Image(systemName: "chevron.down")
+                                WarrenKubaiIcon(systemName: "chevron.down")
                                     .font(.system(size: 8, weight: .semibold))
                                     .rotationEffect(.degrees(expanded ? 180 : 0))
                             }
@@ -1590,7 +1590,7 @@ struct WarrenConversationPromptView: View {
 
     private func iconButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
+            WarrenKubaiIcon(systemName: symbol)
                 .font(.system(size: 11))
                 .foregroundStyle(palette.ink4)
                 .frame(width: 24, height: 24)
@@ -1615,7 +1615,7 @@ private struct WarrenConversationAttachmentChip: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "doc").font(.system(size: 11))
+            WarrenKubaiIcon(systemName: "doc").font(.system(size: 11))
             Text(name).lineLimit(1)
         }
         .font(WarrenTypography.caption)
@@ -1644,7 +1644,7 @@ private struct WarrenConversationAttachmentChips: View {
             HStack(spacing: 6) {
                 ForEach(attachments) { attachment in
                     HStack(spacing: 6) {
-                        Image(systemName: attachment.failure == nil ? "doc" : "exclamationmark.triangle")
+                        WarrenKubaiIcon(systemName: attachment.failure == nil ? "doc" : "exclamationmark.triangle")
                             .font(.system(size: 11))
                         Text(attachment.name).lineLimit(1)
                         Text(detail(attachment))
@@ -1653,7 +1653,7 @@ private struct WarrenConversationAttachmentChips: View {
                         Button {
                             onRemove(attachment.id)
                         } label: {
-                            Image(systemName: "xmark").font(.system(size: 9, weight: .semibold))
+                            WarrenKubaiIcon(systemName: "xmark").font(.system(size: 9, weight: .semibold))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Remove \(attachment.name)")
@@ -1715,7 +1715,7 @@ private struct WarrenConversationDisclosure<Content: View>: View {
                 open.toggle()
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "chevron.right")
+                    WarrenKubaiIcon(systemName: "chevron.right")
                         .font(.system(size: 8, weight: .semibold))
                         .rotationEffect(.degrees(open ? 90 : 0))
                         .foregroundStyle(palette.ink4)
@@ -1756,11 +1756,11 @@ private struct WarrenConversationWarningNotice: View {
                 open.toggle()
             } label: {
                 HStack(spacing: 5) {
-                    Image(systemName: "exclamationmark.triangle")
+                    WarrenKubaiIcon(systemName: "exclamationmark.triangle")
                         .font(.system(size: 9))
                     Text("Warning")
                         .font(WarrenTypography.caption)
-                    Image(systemName: "chevron.right")
+                    WarrenKubaiIcon(systemName: "chevron.right")
                         .font(.system(size: 8, weight: .semibold))
                         .rotationEffect(.degrees(open ? 90 : 0))
                 }
@@ -1814,7 +1814,7 @@ private struct WarrenConversationWorkTrail: View {
                 HStack(spacing: 6) {
                     Group {
                         if !turn.steps.isEmpty {
-                            Image(systemName: "chevron.right")
+                            WarrenKubaiIcon(systemName: "chevron.right")
                                 .font(.system(size: 8, weight: .semibold))
                                 .rotationEffect(.degrees(open ? 90 : 0))
                                 .foregroundStyle(palette.ink4)
@@ -1948,7 +1948,7 @@ private struct WarrenConversationStepLine: View {
         let palette = WarrenConversationPalette.resolved(for: colorScheme)
         let line = step.line(relativeTo: root)
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: WarrenConversationStepIcon.symbol(for: step.toolKind))
+            WarrenKubaiIcon(systemName: WarrenConversationStepIcon.symbol(for: step.toolKind))
                 .font(.system(size: 11))
                 .foregroundStyle(palette.ink4)
             Text(line.verb).font(WarrenTypography.captionEmphasis).foregroundStyle(palette.ink2)
@@ -1984,7 +1984,7 @@ private struct WarrenConversationStepRow: View {
                 if hasOutput || hasDiff { open.toggle() }
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: WarrenConversationStepIcon.symbol(for: step.toolKind))
+                    WarrenKubaiIcon(systemName: WarrenConversationStepIcon.symbol(for: step.toolKind))
                         .font(.system(size: 11))
                         .foregroundStyle(step.status == .failed ? palette.red : palette.ink4)
                     Text(line.verb)
@@ -2086,7 +2086,7 @@ private struct WarrenConversationAnswerFooter: View {
             }
             // Warren's own menu, as every other menu in the window: a system
             // menu here was the one list drawn in the system's type.
-            Image(systemName: "ellipsis")
+            WarrenKubaiIcon(systemName: "ellipsis")
                 .font(.system(size: 12))
                 .foregroundStyle(palette.ink4)
                 .frame(width: 24, height: 24)
@@ -2125,7 +2125,7 @@ private struct WarrenConversationAnswerFooter: View {
 
     private func iconButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
+            WarrenKubaiIcon(systemName: symbol)
                 .font(.system(size: 11.5))
                 .foregroundStyle(palette.ink4)
                 .frame(width: 24, height: 24)
@@ -2301,7 +2301,7 @@ struct WarrenConversationMarkdown: View {
     @ViewBuilder
     private func marker(_ item: WarrenMarkdownListItem, tokens: WarrenConversationPalette) -> some View {
         if let checked = item.taskState {
-            Image(systemName: checked ? "checkmark.square.fill" : "square")
+            WarrenKubaiIcon(systemName: checked ? "checkmark.square.fill" : "square")
                 .font(.system(size: 12))
                 .foregroundStyle(checked ? palette.green : palette.ink3)
         } else if item.marker == "•" {
@@ -2432,7 +2432,7 @@ private struct WarrenConversationCodeFence: View {
                     Button {
                         copyFeedback.copy(code, confirmingIn: copySource)
                     } label: {
-                        Image(systemName: copyFeedback.confirms(copySource) ? "checkmark" : "doc.on.doc")
+                        WarrenKubaiIcon(systemName: copyFeedback.confirms(copySource) ? "checkmark" : "doc.on.doc")
                             .font(.system(size: 11))
                             .foregroundStyle(palette.ink4)
                             .frame(width: 22, height: 22)
@@ -2640,7 +2640,7 @@ private struct WarrenConversationFilesCard: View {
                     onReview(file)
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "doc").font(.system(size: 11)).foregroundStyle(palette.ink4)
+                        WarrenKubaiIcon(systemName: "doc").font(.system(size: 11)).foregroundStyle(palette.ink4)
                         Text(URL(fileURLWithPath: file.file).lastPathComponent)
                             .font(WarrenTypography.caption)
                             .foregroundStyle(palette.ink2)
@@ -2705,11 +2705,11 @@ private struct WarrenConversationChip: View {
         Button {} label: {
             HStack(spacing: 5) {
                 if let icon {
-                    Image(systemName: icon).font(.system(size: 11))
+                    WarrenKubaiIcon(systemName: icon).font(.system(size: 11))
                 }
                 if !narrow {
                     Text(label).lineLimit(1)
-                    Image(systemName: "chevron.down")
+                    WarrenKubaiIcon(systemName: "chevron.down")
                         .font(.system(size: 8, weight: .semibold))
                         .opacity(0.6)
                 }
@@ -2795,7 +2795,7 @@ private struct WarrenConversationSelectorList: View {
                                         }
                                         Spacer(minLength: 8)
                                         if choice.value == option.currentValue {
-                                            Image(systemName: "checkmark")
+                                            WarrenKubaiIcon(systemName: "checkmark")
                                                 .font(.system(size: 11, weight: .semibold))
                                                 .foregroundStyle(palette.ink)
                                         }
@@ -2913,7 +2913,7 @@ private struct WarrenConversationPlanStrip: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
+                    WarrenKubaiIcon(systemName: "chevron.right")
                         .font(.system(size: 8, weight: .semibold))
                         .rotationEffect(.degrees(open ? 90 : 0))
                         .foregroundStyle(palette.ink4)
@@ -2928,7 +2928,7 @@ private struct WarrenConversationPlanStrip: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(plan.entries.enumerated()), id: \.offset) { _, entry in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Image(systemName: entry.state == "completed" ? "checkmark.circle.fill" : entry.state == "in_progress" ? "circle.dotted" : "circle")
+                            WarrenKubaiIcon(systemName: entry.state == "completed" ? "checkmark.circle.fill" : entry.state == "in_progress" ? "circle.dotted" : "circle")
                                 .font(.system(size: 11))
                                 .foregroundStyle(entry.state == "completed" ? palette.green : palette.ink3)
                             Text(entry.title)
@@ -3052,7 +3052,7 @@ private struct WarrenConversationQueueRow: View {
 
     private func iconButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
+            WarrenKubaiIcon(systemName: symbol)
                 .font(.system(size: 11))
                 .foregroundStyle(palette.ink3)
                 .frame(width: 22, height: 22)
@@ -3073,14 +3073,14 @@ private struct WarrenConversationBanner: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: "exclamationmark.triangle").font(.system(size: 11)).foregroundStyle(palette.red)
+            WarrenKubaiIcon(systemName: "exclamationmark.triangle").font(.system(size: 11)).foregroundStyle(palette.red)
             Text(message)
                 .font(WarrenTypography.caption)
                 .foregroundStyle(palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             Button(action: onDismiss) {
-                Image(systemName: "xmark")
+                WarrenKubaiIcon(systemName: "xmark")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(palette.ink4)
                     .frame(width: 18, height: 18)
@@ -3207,7 +3207,7 @@ private struct WarrenConversationDecisionDock: View {
                     Button {
                         copyFeedback.copy(decision.detail, confirmingIn: copySource)
                     } label: {
-                        Image(systemName: copied ? "checkmark" : "square.on.square")
+                        WarrenKubaiIcon(systemName: copied ? "checkmark" : "square.on.square")
                             .font(.system(size: 11, weight: copied ? .semibold : .regular))
                             .foregroundStyle(copied ? palette.green : palette.ink4)
                             .frame(width: 22, height: 22)

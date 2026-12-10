@@ -18,6 +18,7 @@ import { activityMarkWord } from "./activity.js";
 import { composerChips, projectConversation, reuseUnchangedTurns, withStateEvents } from "./conversation.js";
 import { ContextMeter, ConversationRoot, ModeIcon, PlanStrip, SelectorChip, Turn, markdownComponents } from "./conversation.jsx";
 import { rovingIndex } from "./roving.js";
+import { KubaiIcon } from "./kubai-icons.jsx";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex", opencode: "OpenCode", pi: "Pi", qoder: "Qoder", antigravity: "Antigravity" };
 
@@ -1494,90 +1495,43 @@ function AgentQueuePanel({ items, onClose, onEdit, onDelete, onMoveToFront, onRe
 }
 
 function EditIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="m4 16.5-.8 4.3 4.3-.8L19 8.5a2.1 2.1 0 0 0-3-3z" />
-      <path d="m14.5 7.5 2 2" />
-    </svg>
-  );
+  return <KubaiIcon name="square-pen" />;
 }
 
 function SendIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      <path d="M4 20.5 21 12 4 3.5l1.8 6.9 8.5 1.6-8.5 1.6z" />
-    </svg>
-  );
+  return <KubaiIcon name="arrow-up" />;
 }
 
 function StopIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <rect x="5" y="5" width="14" height="14" rx="2" />
-    </svg>
-  );
+  return <KubaiIcon name="square" />;
 }
 
 function LockIcon() {
-  return (
-    <svg className="agent-lock-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
-      <rect x="3.5" y="7" width="9" height="6" rx="1.2" />
-      <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
-    </svg>
-  );
+  return <KubaiIcon name="lock" className="agent-lock-icon" />;
 }
 
 function ChevronRightIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      <path d="m9 6 6 6-6 6" />
-    </svg>
-  );
+  return <KubaiIcon name="chevron-right" />;
 }
 
 function ImageIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
-      <circle cx="5.5" cy="6" r="1" />
-      <path d="m2.5 11.5 3.3-3.2 2.4 2.3 2.1-2 3.2 2.9" />
-    </svg>
-  );
+  return <KubaiIcon name="file" size={13} />;
 }
 
 function FileIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M4 2h5.2L12.5 5.3V14H4z" />
-      <path d="M9.2 2v3.3h3.3" />
-    </svg>
-  );
+  return <KubaiIcon name="file-text" size={13} />;
 }
 
 function PlanIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden="true">
-      <path d="M3 4h10M3 8h10M3 12h6.5" />
-    </svg>
-  );
+  return <KubaiIcon name="list" size={13} />;
 }
 
 function ChecklistIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="2.5" y="2.5" width="11" height="11" rx="2" />
-      <path d="m5.5 8.2 1.7 1.7 3.4-3.6" />
-    </svg>
-  );
+  return <KubaiIcon name="checkbox" size={13} />;
 }
 
 function QueueIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="8" cy="8" r="5.5" />
-      <path d="M8 5v3.2l2.2 1.3" />
-    </svg>
-  );
+  return <KubaiIcon name="clock" size={13} />;
 }
 
 const REMARK_PLUGINS = [remarkGfm];

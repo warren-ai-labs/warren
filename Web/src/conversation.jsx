@@ -10,6 +10,7 @@ import {
   streamingMarkdownBlocks,
   visibleStreamingText,
 } from "./conversation.js";
+import { KubaiIcon } from "./kubai-icons.jsx";
 
 // One turn of an Agent conversation (RFC 0023 §9), shared by every Agent
 // Session whatever its transport, and the controls of the composer's lower
@@ -367,12 +368,7 @@ function formatAnswerTime(milliseconds) {
 }
 
 function CopyIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.3">
-      <rect x="5" y="5" width="8.5" height="8.5" rx="1.8" />
-      <path d="M10.5 5V3.8A1.8 1.8 0 0 0 8.7 2H3.8A1.8 1.8 0 0 0 2 3.8v4.9a1.8 1.8 0 0 0 1.8 1.8H5" />
-    </svg>
-  );
+  return <KubaiIcon name="copy" size={13} />;
 }
 
 export const Turn = memo(function Turn({ turn, live, waiting, onOpenSession, sessionExists }) {
@@ -613,18 +609,14 @@ export function PlanStrip({ plan }) {
 }
 
 const MODE_ICONS = {
-  plan: "M3 3.5h10M3 8h10M3 12.5h6",
-  default: "M8 2.5v6M5.5 5v4.5a2.5 2.5 0 0 0 5 0V5",
-  acceptedits: "M3 13l1-3.5L11 2.5 13.5 5 6.5 12z",
-  bypasspermissions: "M8 2l5 2v4c0 3-2.2 5.2-5 6-2.8-.8-5-3-5-6V4zM8 5.5v3M8 10.5v.1",
+  plan: "list",
+  default: "hand",
+  acceptedits: "square-pen",
+  bypasspermissions: "shield-alert",
 };
 
 /// The permission mode's glyph: a shield unless the mode says otherwise.
 export function ModeIcon({ value }) {
-  const path = MODE_ICONS[String(value || "").toLowerCase()] || "M8 2l5 2v4c0 3-2.2 5.2-5 6-2.8-.8-5-3-5-6V4zM5.8 8l1.6 1.6L10.4 6.5";
-  return (
-    <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
-      <path d={path} />
-    </svg>
-  );
+  const iconName = MODE_ICONS[String(value || "").toLowerCase()] || "shield-check";
+  return <KubaiIcon name={iconName} size={13} />;
 }

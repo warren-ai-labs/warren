@@ -247,47 +247,51 @@ public struct WarrenDesktopWebPanel: View {
         self.onCopyURL = onCopyURL
     }
 
+    private typealias Metrics = WarrenDesktopMenuMetrics
+
     /// The Host panel's Public Access page. The outer surface owns the
     /// title, back affordance and elevation, so the panel draws only its
     /// addresses and the Public Access row, with no second border or title.
     public var body: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
+        let palette = WarrenDesktopMenuPalette.resolved(for: colorScheme)
         let addresses = presentedAddresses
         VStack(alignment: .leading, spacing: 0) {
-            header(tokens: tokens)
-            WarrenDesktopChromeDivider()
-            panelContent(addresses: addresses, tokens: tokens)
+            header(tokens: tokens, palette: palette)
+            panelContent(addresses: addresses, tokens: tokens, palette: palette)
         }
     }
 
     /// Names what the rows below are, with the Web server's state beside it,
     /// so the state is never a lone word at the edge of an empty row.
-    private func header(tokens: WarrenColorTokens) -> some View {
-        HStack(spacing: WarrenSpacing.small) {
-            Text("Web addresses")
-                .font(WarrenTypography.popoverMeta)
-                .foregroundStyle(tokens.mutedForeground)
-            Spacer(minLength: WarrenSpacing.small)
-            WarrenStatusIndicator(
-                color: status.isRunning ? tokens.success : tokens.mutedForeground,
-                accessibilityLabel: status.isRunning ? "Web is running" : "Web is stopped"
-            )
-            .accessibilityHidden(true)
-            Text(status.isRunning ? "Running" : "Stopped")
-                .font(WarrenTypography.popoverMeta)
-                .foregroundStyle(tokens.mutedForeground)
+    private func header(
+        tokens: WarrenColorTokens,
+        palette: WarrenDesktopMenuPalette
+    ) -> some View {
+        let dotColor = status.isRunning ? tokens.success : palette.meta.opacity(0.6)
+        return WarrenDesktopMenuGroupHeader(title: "Web addresses") {
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: 6, height: 6)
+                Text(status.isRunning ? "Running" : "Stopped")
+                    .font(WarrenTypography.popoverMeta)
+                    .foregroundStyle(status.isRunning ? tokens.success : palette.meta)
+            }
+            .padding(.trailing, Metrics.rowHorizontalPadding - 2)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(status.isRunning ? "Web is running" : "Web is stopped")
         }
-        .padding(.horizontal, WarrenSpacing.medium)
-        .padding(.vertical, WarrenSpacing.compact)
     }
 
     @ViewBuilder
     private func panelContent(
         addresses: [WarrenDesktopWebAddress],
-        tokens: WarrenColorTokens
+        tokens: WarrenColorTokens,
+        palette: WarrenDesktopMenuPalette
     ) -> some View {
         if addresses.isEmpty {
-            unavailableContent(tokens: tokens)
+            unavailableContent(palette: palette)
         } else {
             content(addresses: addresses, tokens: tokens)
         }
@@ -304,19 +308,20 @@ public struct WarrenDesktopWebPanel: View {
         addresses: [WarrenDesktopWebAddress],
         tokens: WarrenColorTokens
     ) -> some View {
-        VStack(alignment: .leading, spacing: WarrenSpacing.small) {
-            ForEach(addresses) { address in
-                WarrenDesktopWebAddressRow(
-                    address: address,
-                    onOpen: address.kind.canOpenInBrowser
-                        ? { onOpenURL(address.url) }
-                        : nil,
-                    onCopy: onCopyURL
-                )
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 1) {
+                ForEach(addresses) { address in
+                    WarrenDesktopWebAddressRow(
+                        address: address,
+                        onOpen: address.kind.canOpenInBrowser
+                            ? { onOpenURL(address.url) }
+                            : nil,
+                        onCopy: onCopyURL
+                    )
+                }
             }
 
-            WarrenDesktopChromeDivider()
-                .padding(.vertical, WarrenSpacing.xs)
+            WarrenDesktopMenuDivider()
 
             // One row: its button already opens Settings when Public Access
             // is not set up, so no separate setup hint repeats it.
@@ -341,31 +346,35 @@ public struct WarrenDesktopWebPanel: View {
                     .font(WarrenTypography.popoverMeta)
                     .foregroundStyle(tokens.warning)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Metrics.rowHorizontalPadding)
+                    .padding(.top, 4)
+                    .padding(.bottom, 6)
                     .accessibilityLabel("Public Access error: \(error)")
             }
         }
-        .padding(WarrenSpacing.medium)
     }
 
-    private func unavailableContent(tokens: WarrenColorTokens) -> some View {
-        HStack(spacing: WarrenSpacing.compact) {
-            Image(systemName: "globe.badge.xmark")
-                .font(WarrenTypography.popoverItem)
-                .foregroundStyle(tokens.mutedForeground)
+    private func unavailableContent(palette: WarrenDesktopMenuPalette) -> some View {
+        HStack(alignment: .top, spacing: Metrics.iconSpacing) {
+            WarrenKubaiIcon(systemName: "globe.badge.xmark")
+                .font(WarrenTypography.popoverGlyph)
+                .foregroundStyle(palette.icon)
+                .frame(width: Metrics.glyphSlot, height: Metrics.glyphSlot)
+                .padding(.top, 1)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: WarrenSpacing.xxs) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text("Web is unavailable")
                     .font(WarrenTypography.popoverItem)
-                    .foregroundStyle(tokens.foreground)
+                    .foregroundStyle(palette.rowText)
                 Text("Connect to a local Web endpoint to get a link.")
                     .font(WarrenTypography.popoverMeta)
-                    .foregroundStyle(tokens.mutedForeground)
+                    .foregroundStyle(palette.meta)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
-        .padding(WarrenSpacing.medium)
-        .frame(minHeight: 64)
+        .padding(.horizontal, Metrics.rowHorizontalPadding)
+        .padding(.vertical, 8)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Web is unavailable. Connect to a local Web endpoint to get a link.")
     }
@@ -377,48 +386,51 @@ private struct WarrenDesktopWebAddressRow: View {
     let onCopy: (URL) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.warrenWindowMaterial) private var windowMaterial
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovered = false
+
+    private typealias Metrics = WarrenDesktopMenuMetrics
 
     var body: some View {
-        let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
+        let palette = WarrenDesktopMenuPalette.resolved(for: colorScheme)
         let displayURL = address.kind == .publicAccess
             ? endpointWithoutFragment(address.url)
             : address.url
-        HStack(spacing: WarrenSpacing.xs) {
-            Text(address.kind.title)
-                .font(WarrenTypography.popoverMeta)
-                .foregroundStyle(tokens.mutedForeground)
-                .frame(width: address.kind == .publicAccess ? 104 : 36, alignment: .leading)
-            Text(displayURL.absoluteString)
-                .font(WarrenTypography.monoSmall)
-                .foregroundStyle(tokens.foreground.opacity(0.9))
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer(minLength: 0)
-            if let onOpen {
-                WarrenDesktopWebIconButton(
-                    systemImage: "arrow.up.right.square",
-                    glyphSize: 14,
-                    accessibilityLabel: "Open \(address.kind.accessibilityTitle) address",
-                    accessibilityHint: "Open this address in the default browser",
-                    action: onOpen
+        let shape = RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous)
+        HStack(spacing: Metrics.iconSpacing) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(address.kind.title)
+                    .font(WarrenTypography.popoverMeta)
+                    .foregroundStyle(palette.meta.opacity(0.85))
+                Text(displayURL.absoluteString)
+                    .font(WarrenTypography.monoSmall)
+                    .foregroundStyle(isHovered ? palette.rowHoverText : palette.rowText.opacity(0.9))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 4)
+            HStack(spacing: 2) {
+                if let onOpen {
+                    WarrenDesktopMenuInlineButton(
+                        systemImage: "arrow.up.right.square",
+                        label: "Open \(address.kind.accessibilityTitle) address",
+                        action: onOpen
+                    )
+                }
+                WarrenDesktopMenuInlineButton(
+                    systemImage: "doc.on.doc",
+                    label: "Copy \(address.kind.accessibilityTitle) address",
+                    action: { onCopy(displayURL) }
                 )
             }
-            WarrenDesktopWebIconButton(
-                systemImage: "doc.on.doc",
-                accessibilityLabel: "Copy \(address.kind.accessibilityTitle) address",
-                accessibilityHint: "Copy this address to the clipboard",
-                action: { onCopy(displayURL) }
-            )
         }
-        .padding(.horizontal, WarrenSpacing.compact)
-        .frame(minHeight: 32)
-        .background(tokens.inputSurface)
-        .clipShape(.rect(cornerRadius: WarrenRadius.small))
-        .overlay {
-            RoundedRectangle(cornerRadius: WarrenRadius.small)
-                .strokeBorder(tokens.border, lineWidth: WarrenSpacing.hairline)
-        }
+        .padding(.horizontal, Metrics.rowHorizontalPadding)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+        .background(shape.fill(isHovered ? palette.hoverFill : .clear))
+        .contentShape(shape)
+        .animation(WarrenMotion.animation(.feedback, reduceMotion: reduceMotion), value: isHovered)
+        .onHover { isHovered = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(address.kind.accessibilityTitle) address: \(displayURL.absoluteString)")
     }
@@ -442,19 +454,23 @@ private struct WarrenDesktopWebPublicAccessRow: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.warrenWindowMaterial) private var windowMaterial
 
+    private typealias Metrics = WarrenDesktopMenuMetrics
+
     var body: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
-        HStack(spacing: WarrenSpacing.small) {
-            Image(systemName: "globe")
-                .font(WarrenTypography.popoverMeta)
-                .foregroundStyle(isActive ? tokens.info : tokens.mutedForeground)
+        let palette = WarrenDesktopMenuPalette.resolved(for: colorScheme)
+        HStack(spacing: Metrics.iconSpacing) {
+            WarrenKubaiIcon(systemName: "globe")
+                .font(WarrenTypography.popoverGlyph)
+                .foregroundStyle(isActive ? tokens.success : palette.icon)
+                .frame(width: Metrics.glyphSlot, height: Metrics.glyphSlot)
                 .accessibilityHidden(true)
             // The button's title already says the state (Start, Disable,
-            // Working…), and the globe takes the info colour while it is on,
+            // Working…), and the globe takes the success colour while it is on,
             // so no separate On/Off label competes with it for the row.
             Text(WarrenPublicAccessCopy.title)
                 .font(WarrenTypography.popoverItem)
-                .foregroundStyle(tokens.foreground)
+                .foregroundStyle(palette.rowText)
                 .lineLimit(1)
             Spacer(minLength: WarrenSpacing.small)
             WarrenDesktopWebCommandButton(
@@ -478,7 +494,8 @@ private struct WarrenDesktopWebPublicAccessRow: View {
                 }
             }
         }
-        .frame(minHeight: WarrenLayoutMetrics.compactControlHeight)
+        .padding(.horizontal, Metrics.rowHorizontalPadding)
+        .frame(maxWidth: .infinity, minHeight: Metrics.rowHeight, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(WarrenPublicAccessCopy.title)
         .accessibilityValue(isBusy ? "Working" : (isActive ? "On" : "Off"))
@@ -495,60 +512,33 @@ private struct WarrenDesktopWebCommandButton: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.warrenWindowMaterial) private var windowMaterial
+    @State private var isHovered = false
 
     var body: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
+        let palette = WarrenDesktopMenuPalette.resolved(for: colorScheme)
         Button(action: action) {
             Text(title)
-                .font(WarrenTypography.popoverItem)
-                .foregroundStyle(isEmphasized ? tokens.info : tokens.mutedForeground)
+                .font(WarrenTypography.popoverMeta.weight(.medium))
+                .foregroundStyle(
+                    isEmphasized
+                        ? tokens.info
+                        : (isHovered ? palette.rowHoverText : palette.meta)
+                )
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
-                .padding(.horizontal, WarrenSpacing.compact)
-                .frame(minHeight: WarrenLayoutMetrics.compactControlHeight)
+                .padding(.horizontal, 8)
+                .frame(height: 22)
                 .background(
-                    isEmphasized ? tokens.info.opacity(0.12) : Color.clear
+                    isHovered ? palette.pressFill : .clear,
+                    in: RoundedRectangle(cornerRadius: WarrenRadius.small, style: .continuous)
                 )
                 .contentShape(.rect)
         }
-        .buttonStyle(WarrenChromeButtonStyle())
+        .buttonStyle(.plain)
         .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.42)
+        .onHover { isHovered = $0 }
         .accessibilityLabel(accessibilityLabel)
-    }
-}
-
-private struct WarrenDesktopWebIconButton: View {
-    let systemImage: String
-    var glyphSize: CGFloat = 11
-    let accessibilityLabel: String
-    let accessibilityHint: String
-    let action: () -> Void
-
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.warrenWindowMaterial) private var windowMaterial
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: glyphSize, weight: .medium))
-                .frame(
-                    width: WarrenLayoutMetrics.sidebarActionButtonSize,
-                    height: WarrenLayoutMetrics.sidebarActionButtonSize
-                )
-                .contentShape(.rect)
-                .accessibilityHidden(true)
-        }
-        .buttonStyle(WarrenChromeButtonStyle(isFocused: isFocused))
-        .frame(
-            width: WarrenLayoutMetrics.sidebarActionButtonSize,
-            height: WarrenLayoutMetrics.sidebarActionButtonSize
-        )
-        .focused($isFocused)
-        .foregroundStyle(tokens.mutedForeground)
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityHint(accessibilityHint)
-        .warrenTooltip(accessibilityLabel)
     }
 }

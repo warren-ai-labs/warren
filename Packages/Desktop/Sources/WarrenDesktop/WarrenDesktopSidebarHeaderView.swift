@@ -14,6 +14,10 @@ struct WarrenDesktopSidebarHeader: View {
     var isHostPickerPresented: Bool = false
     /// Opens or closes the Host panel, or `nil` when it is not offered.
     var onToggleHostPicker: (() -> Void)? = nil
+    /// Anchored Host panel content presented directly below the Warren button
+    /// via `warrenMenuPanel`. When provided, this view owns the panel's
+    /// presentation state so the popover always anchors to this button.
+    var hostPanel: (() -> AnyView)? = nil
     /// Whether Public Access is serving this Host, for the globe beside the
     /// Host name.
     var isPublicAccessOn: Bool = false
@@ -22,6 +26,8 @@ struct WarrenDesktopSidebarHeader: View {
     @Environment(\.warrenWindowMaterial) private var windowMaterial
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHostRowHovered = false
+    @State private var isToggleHovered = false
+    @State private var isLocalHostPanelPresented = false
 
     init(
         updateStatus: WarrenDesktopUpdateStatus,
@@ -31,7 +37,8 @@ struct WarrenDesktopSidebarHeader: View {
         host: WarrenDesktopSidebarHostIdentity? = nil,
         isHostPickerPresented: Bool = false,
         isPublicAccessOn: Bool = false,
-        onToggleHostPicker: (() -> Void)? = nil
+        onToggleHostPicker: (() -> Void)? = nil,
+        hostPanel: (() -> AnyView)? = nil
     ) {
         self.updateStatus = updateStatus
         self.onUpdateAction = onUpdateAction
@@ -41,117 +48,105 @@ struct WarrenDesktopSidebarHeader: View {
         self.isHostPickerPresented = isHostPickerPresented
         self.isPublicAccessOn = isPublicAccessOn
         self.onToggleHostPicker = onToggleHostPicker
+        self.hostPanel = hostPanel
+    }
+
+    private var showsHostPanelActive: Bool {
+        hostPanel != nil ? isLocalHostPanelPresented : isHostPickerPresented
+    }
+
+    private var canOpenHostPanel: Bool {
+        hostPanel != nil || onToggleHostPicker != nil
     }
 
     var body: some View {
+        let t3 = WarrenDesktopT3Theme(colorScheme: colorScheme)
         workspaceHeader
-            .background(WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial).workbenchCardFill)
+            .background(t3.sidebarBackground)
     }
 
-    /// The top of the sidebar card: the window's traffic lights, then the Host
-    /// this window works on, with search and the active-only filter beside it.
+    /// Single-row 40pt header matching T3 Code: traffic lights, sidebar close
+    /// toggle, product/host title, and window drag region on one aligned strip.
     private var workspaceHeader: some View {
-        VStack(spacing: 0) {
-            trafficRow
-            hostRow
-        }
-    }
-
-    private var trafficRow: some View {
-        HStack(spacing: WarrenSpacing.xs) {
-            // The window is borderless, so Warren draws its own lights inside
-            // the sidebar card.
-            WarrenDesktopTrafficLights()
-                .frame(width: WarrenLayoutMetrics.macTrafficLightInset - 12, alignment: .leading)
-                .padding(.leading, 12)
-
-            WarrenDesktopWindowDragRegion()
-                .frame(minWidth: 0, maxWidth: .infinity)
-                .accessibilityHidden(true)
-
-            if WarrenBuildVariant.isBuild {
-                // The provenance marker is the row's only disposable child: the
-                // full form while the rail can carry it, then the compact one,
-                // then nothing, so a narrow rail never widens the column.
-                ViewThatFits(in: .horizontal) {
-                    buildMarker()
-                    buildMarker(isCompact: true)
-                    EmptyView()
-                }
-            }
-
-        }
-        .frame(height: WarrenDesktopSidebarMetrics.headerTrafficRowHeight)
-    }
-
-    private var hostRow: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
-        return HStack(spacing: 10) {
+        let t3 = WarrenDesktopT3Theme(colorScheme: colorScheme)
+        let showsRemoteHost = host.map { !$0.isLocal && !$0.name.isEmpty } ?? false
+
+        return HStack(spacing: 6) {
+            WarrenDesktopTrafficLights()
+                .fixedSize()
+
+            Button(action: onToggle) {
+                WarrenDesktopLucideGlyph(kind: .panelLeftClose, size: 14, lineWidth: 1.5)
+                    .foregroundStyle(isToggleHovered ? t3.foreground : t3.iconIdle)
+                    .frame(width: 28, height: 28)
+                    .background(
+                        isToggleHovered ? t3.rowHover : .clear,
+                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    )
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .onHover { isToggleHovered = $0 }
+            .warrenTooltip("Toggle Sidebar (⌘B)")
+            .accessibilityLabel("Toggle Sidebar")
+
             Button {
-                onToggleHostPicker?()
+                if hostPanel != nil {
+                    isLocalHostPanelPresented.toggle()
+                } else {
+                    onToggleHostPicker?()
+                }
             } label: {
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 4) {
-                        // 13 rather than the design's 13.5, like a
-                        // Session title: a Chinese name sets larger.
-                        WarrenDesktopTreeTypography.scriptText(
-                            host?.name ?? "This Mac",
-                            latin: WarrenTypography.hostHeaderName,
-                            wide: WarrenTypography.hostHeaderNameWide
-                        )
-                            // The column's own title, so it takes the
-                            // solid ink rather than a fade of it: a fade
-                            // here had to be re-tuned whenever the ground
-                            // moved.
-                            .foregroundStyle(tokens.foreground)
+                HStack(spacing: 6) {
+                    Text("Warren")
+                        .font(WarrenTypography.ui(size: 14, weight: .medium))
+                        .tracking(-0.2)
+                        .foregroundStyle(t3.foreground)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                    if showsRemoteHost, let host {
+                        Text(host.name)
+                            .font(WarrenTypography.ui(size: 13, weight: .regular))
+                            .foregroundStyle(t3.secondaryLabel)
                             .lineLimit(1)
                             .truncationMode(.tail)
-                        if isPublicAccessOn {
-                            publicAccessGlobe(tokens: tokens)
-                        }
-                        if onToggleHostPicker != nil {
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.system(size: 8, weight: .semibold))
-                                .foregroundStyle(tokens.treeQuietText)
-                                .opacity(isHostRowHovered || isHostPickerPresented ? 1 : 0)
-                                .animation(
-                                    WarrenMotion.animation(.feedback, reduceMotion: reduceMotion),
-                                    value: isHostRowHovered || isHostPickerPresented
-                                )
-                                .accessibilityHidden(true)
-                        }
+                    } else if let host, !host.connectionState.isConnected {
+                        Text(host.connectionLabel)
+                            .font(WarrenTypography.ui(size: 12, weight: .regular))
+                            .foregroundStyle(Self.toneColor(host.connectionTone, tokens: tokens))
+                            .lineLimit(1)
                     }
-                    if let host, !host.subtitle.isEmpty {
-                        // "This Mac", "Remote · Studio", or how the
-                        // connection is doing. The address is a detail for
-                        // the hover card, not the header.
-                        HostSubtitleLine(
-                            subtitle: host.subtitle,
-                            color: tokens.treeQuietText,
-                            stateColor: host.connectionState.isConnected
-                                ? nil
-                                : Self.toneColor(host.connectionTone, tokens: tokens)
-                        )
+                    if isPublicAccessOn {
+                        publicAccessGlobe(tokens: tokens)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 8)
-                .frame(height: 40)
+                .padding(.horizontal, 4)
+                .frame(height: 26, alignment: .leading)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
                         .fill(
-                            isHostPickerPresented
-                                ? tokens.treeRowSelected
-                                : (isHostRowHovered && onToggleHostPicker != nil ? tokens.treeRowHover : .clear)
+                            showsHostPanelActive
+                                ? t3.rowActive
+                                : (isHostRowHovered && canOpenHostPanel ? t3.rowHover : .clear)
                         )
                 )
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .onHover { isHostRowHovered = $0 }
-            // The same hover card a Session wears: the row already shows the
-            // name, so the card adds the route and the connection's state.
-            .warrenDetailHover { host?.detailRows ?? [] }
+            .warrenMenuPanel(
+                isPresented: Binding(
+                    get: { hostPanel != nil && isLocalHostPanelPresented },
+                    set: { isLocalHostPanelPresented = $0 }
+                ),
+                width: WarrenDesktopMenuMetrics.hostPickerWidth,
+                edge: .below
+            ) {
+                if let hostPanel {
+                    hostPanel()
+                }
+            }
             .accessibilityLabel("Host \(host?.name ?? "")")
             .accessibilityValue(hostAccessibilityValue)
             .warrenSemanticElement(
@@ -159,25 +154,31 @@ struct WarrenDesktopSidebarHeader: View {
                 role: .button,
                 label: "Host \(host?.name ?? "")",
                 value: hostAccessibilityValue,
-                isEnabled: onToggleHostPicker != nil,
-                isSelected: isHostPickerPresented,
-                action: { if !isHostPickerPresented { onToggleHostPicker?() } }
+                isEnabled: canOpenHostPanel,
+                isSelected: showsHostPanelActive,
+                action: {
+                    if hostPanel != nil {
+                        if !isLocalHostPanelPresented { isLocalHostPanelPresented = true }
+                    } else if !isHostPickerPresented {
+                        onToggleHostPicker?()
+                    }
+                }
             )
 
-            // The shared chrome button, so search wears the same weight,
-            // hover and keyboard focus ring as every other chrome control.
-            WarrenDesktopChromeButton(
-                systemImage: "magnifyingglass",
-                label: "Search",
-                hint: "Search projects, sessions and commands",
-                action: onCommandPalette,
-                shortcut: "⌘K"
-            )
+            WarrenDesktopWindowDragRegion()
+                .frame(minWidth: 0, maxWidth: .infinity)
+                .accessibilityHidden(true)
+
+            if WarrenBuildVariant.isBuild {
+                ViewThatFits(in: .horizontal) {
+                    buildMarker()
+                    buildMarker(isCompact: true)
+                    EmptyView()
+                }
+            }
         }
-        // The button's own 8pt inset keeps the Host name on the rows' 16pt line.
-        .padding(.leading, 8)
-        .padding(.trailing, 10)
-        .frame(height: WarrenDesktopSidebarMetrics.headerHostRowHeight)
+        .padding(.trailing, 8)
+        .frame(height: WarrenDesktopSidebarMetrics.topBarHeight)
     }
 
     private var hostAccessibilityValue: String {
@@ -189,8 +190,7 @@ struct WarrenDesktopSidebarHeader: View {
     /// The Public Access indicator: a quiet globe with the green dot at its
     /// corner, shown only while Public Access is on.
     private func publicAccessGlobe(tokens: WarrenColorTokens) -> some View {
-        Image(systemName: "globe")
-            .font(.system(size: WarrenLayoutMetrics.chromeIconSize, weight: .medium))
+        WarrenDesktopLucideGlyph(kind: .globe, size: WarrenLayoutMetrics.chromeIconSize, lineWidth: 1.55)
             .foregroundStyle(tokens.treeQuietText)
             .overlay(alignment: .bottomTrailing) {
                 Circle()

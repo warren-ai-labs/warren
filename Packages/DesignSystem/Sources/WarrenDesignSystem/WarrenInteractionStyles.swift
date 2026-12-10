@@ -238,25 +238,24 @@ public struct WarrenPrimaryButtonStyle: ButtonStyle {
                 focused: focused,
                 hovered: hovered
             )
+            let shape = RoundedRectangle(cornerRadius: WarrenRadius.sm, style: .continuous)
             configuration.label
                 .font(font)
-                // A disabled action is a quiet control, not a ghost of a
-                // filled one: the old 0.42 opacity left a washed-out plate
-                // that still read as the button to press. It takes the field
-                // surface, a hairline and the supporting ink instead, so it
-                // stays legible and stops asking to be clicked.
-                .foregroundStyle(state == .disabled ? tokens.mutedForeground : tokens.background)
+                // T3 `default` primary button: `#346BF1` fill, `#FFFFFF` label,
+                // top-only 1px white 16% inset highlight, hover 90%, press 85%, disabled 50%.
+                .foregroundStyle(Color.white)
                 .padding(.horizontal, 14)
-                .frame(minHeight: height)
-                .background(state == .disabled ? tokens.inputSurface : fill(for: state, tokens: tokens))
-                .clipShape(.rect(cornerRadius: WarrenRadius.small))
-                .overlay {
-                    if state == .disabled {
-                        RoundedRectangle(cornerRadius: WarrenRadius.small, style: .continuous)
-                            .strokeBorder(tokens.border, lineWidth: WarrenSpacing.hairline)
-                    }
+                .frame(minWidth: 76, minHeight: height, maxHeight: height)
+                .background(fill(for: state, tokens: tokens), in: shape)
+                .overlay(alignment: .top) {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.16))
+                        .frame(height: 1)
+                        .allowsHitTesting(false)
                 }
-                .warrenFocusRing(state == .focused)
+                .clipShape(shape)
+                .opacity(state == .disabled ? 0.50 : 1)
+                .warrenFocusRing(state == .focused, cornerRadius: WarrenRadius.sm)
                 .animation(WarrenMotion.animation(.feedback, reduceMotion: reduceMotion), value: state)
                 .onHover { hovered = $0 }
         }
@@ -267,11 +266,11 @@ public struct WarrenPrimaryButtonStyle: ButtonStyle {
         private func fill(for state: WarrenInteractionState, tokens: WarrenColorTokens) -> Color {
             switch state {
             case .pressed:
-                tokens.foreground.opacity(0.82)
+                tokens.primary.opacity(0.85)
             case .disabled:
                 tokens.primary
             case .default, .hovered, .focused, .selected:
-                hovered ? tokens.primary.opacity(0.88) : tokens.primary
+                hovered ? tokens.primary.opacity(0.90) : tokens.primary
             }
         }
     }

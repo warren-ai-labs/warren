@@ -251,24 +251,83 @@ extension WarrenDesktopRoot {
     }
 
     /// One line on what a pane's Session is doing: the question it is waiting
-    /// on, else the command it runs, else its state.
+    /// on, else a concise humanized command, else its state or working folder.
     static func paneActivityLine(_ session: WarrenDesktopSession) -> String {
         if let reason = session.agentStatus?.attention?.reason
             .trimmingCharacters(in: .whitespacesAndNewlines), !reason.isEmpty {
             return reason
         }
-        // The raw command line, not the command label: for an Agent the label
-        // is the Agent's own name, which the icon beside the line already says.
-        let command = session.runtimeCommandLine.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !command.isEmpty { return command }
+        let command = compactCommandLine(session.runtimeCommandLine)
+        if !command.isEmpty {
+            let trimmedTitle = session.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            if command.caseInsensitiveCompare(trimmedTitle) == .orderedSame {
+                return compactPath(session.workingDirectory)
+            }
+            return command
+        }
         switch session.activity {
         case .working: return "Working"
         case .blocked: return "Waiting for you"
         case .failed: return "Failed"
         case .ready: return "Ready"
         case .exited: return "Exited"
-        case nil: return session.workingDirectory
+        case nil: return compactPath(session.workingDirectory)
         }
+    }
+
+    /// Formats a raw command line for compact secondary text: strips leading
+    /// executable directories (e.g. `/Applications/Xcode.app/.../git status`
+    /// becomes `git status`), skips `/usr/bin/env`, and drops bare login-shell
+    /// flags (`fish -il` -> `fish`).
+    static func compactCommandLine(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        var parts = trimmed.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !parts.isEmpty else { return "" }
+
+        var executable = basename(ofExecutable: parts[0])
+        parts.removeFirst()
+
+        if executable == "env", let next = parts.first, !next.hasPrefix("-"), !next.contains("=") {
+            executable = basename(ofExecutable: next)
+            parts.removeFirst()
+        }
+
+        let interactiveShells: Set<String> = ["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "csh", "nu"]
+        if interactiveShells.contains(executable.lowercased()) {
+            let shellFlags: Set<String> = ["-i", "-l", "-il", "-li", "--login", "--interactive"]
+            if parts.allSatisfy({ shellFlags.contains($0) }) {
+                return executable
+            }
+        }
+
+        if parts.isEmpty {
+            return executable
+        }
+        return ([executable] + parts).joined(separator: " ")
+    }
+
+    /// Abbreviates the current user's home directory to `~` for clean display.
+    static func compactPath(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        if trimmed == home {
+            return "~"
+        }
+        if !home.isEmpty, trimmed.hasPrefix(home + "/") {
+            return "~" + trimmed.dropFirst(home.count)
+        }
+        return trimmed
+    }
+
+    private static func basename(ofExecutable token: String) -> String {
+        let stripped = token.hasPrefix("-") && !token.contains("/")
+            ? String(token.dropFirst())
+            : token
+        guard stripped.contains("/") else { return stripped }
+        let last = URL(fileURLWithPath: stripped).lastPathComponent
+        return last.isEmpty ? stripped : last
     }
 
     /// The moves that bring a scope's Tab order back in line with its layout.

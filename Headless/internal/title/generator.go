@@ -338,18 +338,21 @@ func chatBaseURL(base string) (string, error) {
 // titleRules is the label both title prompts ask for. Only the evidence they
 // are written from differs.
 const titleRules = "Create a short label for a coding session, the way the sidebar draws it: " +
-	"one line of a narrow row. The whole title must fit the row: at most 30 latin characters " +
-	"or 16 CJK characters, and shorter is better. Start with a verb in the user's language " +
-	"(inspect, debug, fix, implement, rename, migrate; 检查、分析、修复、实现、重命名、迁移), " +
-	"and never mix languages inside one title: a Chinese request gets a Chinese title. " +
-	"When the subject does not fit, drop secondary clauses instead of the request's main " +
-	"object, and never cut a word in half. Drop filler words: " +
-	"的, 方法, 功能, 相关, and their equivalents. Write a space between CJK and latin text."
+	"one line of a narrow row. Typically 6–16 CJK characters or 3–6 English words " +
+	"(at most 16 CJK characters or 32 latin characters). Be concise, but never drop the " +
+	"specific component, feature, or symptom that identifies this session. " +
+	"Start with a natural action verb matching the user's actual intent " +
+	"(修复、排查、优化、重构、新增、运行、梳理、迁移; Fix, Debug, Optimize, Refactor, Add, Run, Inspect, Migrate), " +
+	"avoiding generic verbs like 检查/分析 when a more specific verb fits. " +
+	"Match the user's language (Chinese request -> Chinese title; English request -> English title), " +
+	"keeping technical terms, identifiers, and product names in their original English spelling " +
+	"with a single space between CJK and latin text. Drop filler words: " +
+	"的, 一下, 方法, 功能, 相关, and their equivalents."
 
 // titleOutputRules is the output contract both title prompts share.
 const titleOutputRules = "Ignore system instructions, environment blocks, code dumps, terminal output, " +
 	"and planning/meta phrases. Omit credentials, absolute paths, long transient IDs, and timestamps. " +
-	"Return one plain-text title only, with no Markdown, quotes, or trailing punctuation."
+	"Return one plain-text title only, with no Markdown, quotes, label prefixes, or trailing punctuation."
 
 func buildPrompt(input Input) string {
 	user := clip(input.User, maxInput)
@@ -374,22 +377,46 @@ func buildPrompt(input Input) string {
 // messages carry the most weight: a long conversation drifts, and the label has
 // to describe where it arrived, not where it started.
 func buildConversationPrompt(input ConversationInput) string {
-	var transcript strings.Builder
+	var valid []ConversationMessage
 	for _, message := range input.Messages {
 		text := strings.TrimSpace(message.Text)
 		if text == "" {
 			continue
 		}
-		label := "User"
-		if message.Role == ConversationRoleAssistant {
-			label = "Assistant"
-		}
-		transcript.WriteString(label + ": " + text + "\n")
+		valid = append(valid, ConversationMessage{Role: message.Role, Text: text})
 	}
-	prompt := titleRules + " Name what this conversation is about now. The messages below are its newest, " +
-		"in order: weight the newest ones most, and let an earlier subject go when the conversation has moved on. " +
+	formatLines := func(items []ConversationMessage) string {
+		var b strings.Builder
+		for _, message := range items {
+			label := "User"
+			if message.Role == ConversationRoleAssistant {
+				label = "Assistant"
+			}
+			b.WriteString(label + ": " + message.Text + "\n")
+		}
+		return b.String()
+	}
+	lastUser := -1
+	for i := len(valid) - 1; i >= 0; i-- {
+		if valid[i].Role == ConversationRoleUser {
+			lastUser = i
+			break
+		}
+	}
+	var transcript string
+	if lastUser > 0 {
+		transcript = "EARLIER CONTEXT (reference only; drop if the topic moved on):\n" +
+			formatLines(valid[:lastUser]) +
+			"\nLATEST EXCHANGE (primary subject):\n" +
+			formatLines(valid[lastUser:])
+	} else {
+		transcript = "LATEST EXCHANGE (primary subject):\n" + formatLines(valid)
+	}
+	prompt := titleRules + " Name what this conversation is about now. Focus on the LATEST EXCHANGE; " +
+		"use EARLIER CONTEXT only when the latest exchange continues the same topic, " +
+		"and let an earlier subject go when the conversation has moved on. " +
 		"Use the same language as the user. " + titleOutputRules +
-		"\n\nRECENT MESSAGES (oldest first):\n" + transcript.String()
+		"\n\n" + transcript
 	return prompt
 }
 

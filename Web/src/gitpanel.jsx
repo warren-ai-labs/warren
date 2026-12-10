@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { KubaiIcon } from "./kubai-icons.jsx";
 import {
   normalizeGitPanel,
   relativeTime,
@@ -23,46 +24,20 @@ function changeKey(change, commit = "") {
 
 function GitActionIcon({ kind }) {
   if (kind === "refresh") {
-    return (
-      <svg className="git-action-icon" viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M13 5V2.5M13 2.5h-2.5M13 2.5A5.5 5.5 0 1 0 13.2 9" />
-      </svg>
-    );
+    return <KubaiIcon name="rotate-cw" className="git-action-icon" />;
   }
   if (kind === "pull") {
-    return (
-      <svg className="git-action-icon" viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M8 2v10M4.5 8.5 8 12l3.5-3.5" />
-      </svg>
-    );
+    return <KubaiIcon name="arrow-down" className="git-action-icon" />;
   }
-  return (
-    <svg className="git-action-icon" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M8 14V4M4.5 7.5 8 4l3.5 3.5" />
-    </svg>
-  );
+  return <KubaiIcon name="arrow-up" className="git-action-icon" />;
 }
 
 function PullRequestIcon() {
-  return (
-    <svg className="git-pane-icon" viewBox="0 0 16 16" aria-hidden="true">
-      <circle cx="4" cy="4" r="1.5" />
-      <circle cx="4" cy="12" r="1.5" />
-      <circle cx="12" cy="12" r="1.5" />
-      <path d="M4 5.5v5M5.5 4H8a4 4 0 0 1 4 4v2.5" />
-    </svg>
-  );
+  return <KubaiIcon name="git-pull-request" className="git-pane-icon" />;
 }
 
 function BranchIcon() {
-  return (
-    <svg className="git-pane-icon" viewBox="0 0 16 16" aria-hidden="true">
-      <circle cx="4" cy="4" r="1.5" />
-      <circle cx="4" cy="12" r="1.5" />
-      <circle cx="12" cy="6" r="1.5" />
-      <path d="M4 5.5v5M4 5.5c2.5.4 4.5 1.8 5.2 4.1M12 7.5v.2a2.2 2.2 0 0 1-2.2 2.2" />
-    </svg>
-  );
+  return <KubaiIcon name="git-branch" className="git-pane-icon" />;
 }
 
 function ChangeRow({ change, commit = "", selected, onOpenFile }) {

@@ -22,8 +22,6 @@ public enum WarrenDesktopCommand {
     /// underneath Settings, so the composition root uses this to return
     /// keyboard focus and force a repaint of the terminal.
     public static let settingsDismissed = Notification.Name("WarrenDesktopCommand.settingsDismissed")
-    /// Posted to switch the active workspace to Embedded Editor mode.
-    public static let openEmbeddedEditor = Notification.Name("WarrenDesktopCommand.openEmbeddedEditor")
     /// Posted with a `WarrenDesktopReviewFileRequest` to show one changed
     /// file's diff on the right sidebar's Changes page. The Conversation pane
     /// raises it when a changed-file card is clicked.

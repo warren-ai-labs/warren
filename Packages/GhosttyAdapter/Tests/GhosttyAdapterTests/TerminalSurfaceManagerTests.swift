@@ -1549,6 +1549,54 @@ final class TerminalSurfaceManagerTests: XCTestCase {
         )
     }
 
+    func testColdRecoveryInsertSurvivesReconcileBeforeHostCommit() async throws {
+        _ = NSApplication.shared
+        let manager = TerminalSurfaceManager(warmLimit: 2)
+        let host = TerminalHostContainerView(
+            frame: NSRect(x: 0, y: 0, width: 800, height: 600)
+        )
+        let window = NSWindow(
+            contentRect: host.frame,
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.contentView = host
+        defer {
+            manager.shutdown()
+            window.orderOut(nil as Any?)
+        }
+
+        // Simulate an empty workspace (or prior tab) where the visible session
+        // set does not yet contain the newly created session.
+        manager.activateMultiple(sessionIDs: [])
+        try await Task.sleep(for: .milliseconds(40))
+
+        // Cold attach inserts the surface with recoveryGated: true before
+        // SwiftUI mounts the new tab's host or updates activeVisibleSessions.
+        let created = makeSurface()
+        manager.insert(created, recoveryGated: true)
+        manager.beginRecovery(for: created.id)
+
+        // Allow the reconciliation scheduled by `insert` to run while the new
+        // session is still absent from `activeHostBoxes` and `requestedActiveSessionIDs`.
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertTrue(
+            manager.surface(for: created.id) === created,
+            "a recovering cold surface must not be disposed before SwiftUI commits its host"
+        )
+
+        // Once SwiftUI commits the host and visible session set, the same
+        // surface becomes active and ready for recovery.
+        manager.activateMultiple(sessionIDs: [created.id])
+        submit(created.id, to: manager, host: host)
+        try await waitUntil {
+            manager.isReadyForRecovery(created.id)
+                && created.mountedTerminalView?.superview === host
+        }
+        XCTAssertTrue(manager.surface(for: created.id) === created)
+    }
+
     private func waitUntil(
         timeout: TimeInterval = 5,
         _ condition: @escaping @MainActor () -> Bool

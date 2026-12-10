@@ -4,8 +4,8 @@ import CoreGraphics
 /// by both clients. Keep these values in one place so semantic frame contracts
 /// can change a token instead of chasing literals through view code.
 public enum WarrenLayoutMetrics {
-    // Superset workspace sidebar state.
-    public static let sidebarExpandedWidth: CGFloat = 300
+    // T3 Code sidebar width (16rem = 256pt).
+    public static let sidebarExpandedWidth: CGFloat = 256
     /// A collapsed sidebar renders no rail at all: the content card moves to
     /// the window inset and the sidebar is reached by peeking from the edge.
     public static let sidebarCollapsedWidth: CGFloat = 0
@@ -64,16 +64,12 @@ public enum WarrenLayoutMetrics {
         )
     }
 
-    /// The Inspector beside the terminal: a single column, so its floor is
-    /// narrower than the editor region's, and it opens as the smaller side.
-    public static let inspectorMinimumWidth: CGFloat = 320
-    public static let inspectorSplitDefaultRatio: Double = 0.62
+    /// The Inspector beside the terminal: T3 `--thread-details-panel-width` (280pt).
+    public static let inspectorMinimumWidth: CGFloat = 280
+    public static let inspectorSplitDefaultRatio: Double = 0.72
 
-    // Superset chrome and pane measurements.
-    /// The only chrome row above the Terminal: tabs on the leading side, the
-    /// panels and "+" buttons on the trailing side. The presets that used to
-    /// be a second row live behind "+", so one compact row is enough.
-    public static let tabBarHeight: CGFloat = 32
+    // T3 Code `--workspace-topbar-height` (52pt) and tab chip height (28pt).
+    public static let tabBarHeight: CGFloat = 52
     /// The window is a dark backdrop with cards on it: the sidebar, the tab
     /// capsule, and every pane. This is the backdrop's inset from the window
     /// edge and the gutter between neighbouring cards, resolved through the
@@ -85,7 +81,7 @@ public enum WarrenLayoutMetrics {
     /// "+" buttons, sit inside the 32pt row with a 3pt inner padding.
     public static let tabCapsulePadding: CGFloat = 3
     public static let tabCapsuleRadius: CGFloat = 9
-    public static let tabPillHeight: CGFloat = 24
+    public static let tabPillHeight: CGFloat = 28
     public static let tabPillRadius: CGFloat = 7
     /// The lone pane's title. The design caps the title capsule at 360pt; long
     /// Session names earn a little more room, so the title alone may take 345 —
@@ -130,7 +126,7 @@ public enum WarrenLayoutMetrics {
     public static let tabGroupIconHotLift: CGFloat = 6
     public static let tabGroupIconHotScale: CGFloat = 1.18
     /// The control shelf that drops below the group pill.
-    public static let tabGroupShelfWidth: CGFloat = 340
+    public static let tabGroupShelfWidth: CGFloat = 264
     /// The gap between the bottom of the tab bar and the shelf.
     public static let tabGroupShelfGap: CGFloat = 4
     /// Compact action controls used by popovers and dense chrome rows.
@@ -189,24 +185,20 @@ public enum WarrenLayoutMetrics {
     public static let macTrafficLightInset: CGFloat = 80
     public static let sidebarHeaderRowHeight: CGFloat = 32
 
-    // Command palette, as the Workbench dialog spec draws it: the dialog
-    // family's surface at 600 wide with no title block, the menu spec's rows,
-    // and a key-hint bar along the bottom.
-    public static let commandPaletteWidth: CGFloat = 600
+    // Command palette, matching T3 Code `max-w-xl` (576pt), `p-2` (8pt),
+    // `sm:min-h-7` (28pt) rows, and key-hint bar along the bottom.
+    public static let commandPaletteWidth: CGFloat = 576
     public static let commandPaletteResultsMaxHeight: CGFloat = 480
     public static let commandPaletteInputHorizontalPadding: CGFloat = 16
-    public static let commandPaletteResultsPadding: CGFloat = 4
+    public static let commandPaletteResultsPadding: CGFloat = 8
     public static let commandPaletteItemHorizontalPadding: CGFloat = 8
     /// The palette is the one dialog without a title, so its input is the
     /// heading: 44 high with 15pt text.
     public static let commandInputHeight: CGFloat = 44
     /// The key-hint bar under the results.
     public static let commandPaletteFooterHeight: CGFloat = 32
-    /// Command-palette results are one line each, at the menu spec's row
-    /// height. The row carries a title, its ancestry, and the field that
-    /// explains the match side by side, so a second line buys nothing and
-    /// costs the number of results a user can see at once.
-    public static let commandPaletteRowHeight: CGFloat = 30
+    /// Command-palette results are one line each (`sm:min-h-7` = 28pt).
+    public static let commandPaletteRowHeight: CGFloat = 28
 
     // Presentation surface geometry. Business surfaces use a documented width
     // instead of inheriting arbitrary frame values from individual screens.
@@ -214,8 +206,8 @@ public enum WarrenLayoutMetrics {
     public static let compactDialogWidth: CGFloat = 320
     public static let standardDialogWidth: CGFloat = 340
 #else
-    public static let compactDialogWidth: CGFloat = 400
-    public static let standardDialogWidth: CGFloat = 480
+    public static let compactDialogWidth: CGFloat = 448
+    public static let standardDialogWidth: CGFloat = 512
 #endif
 
     /// Returns the width Superset's resize policy would display for a drag.
@@ -254,6 +246,8 @@ public enum WarrenSpacing {
 /// the eye reads one shell rather than a stack of differently rounded boxes.
 public enum WarrenRadius {
     public static let xs: CGFloat = 4
+    /// T3 Code `rounded-md` (6pt) for sidebar feed cards, drawer headers, and compact chrome buttons.
+    public static let sm: CGFloat = 6
     public static let row: CGFloat = 7
     public static let small: CGFloat = 7
     public static let medium: CGFloat = 8

@@ -32,6 +32,9 @@ struct WarrenSettingsPalette {
     let controlBorder: Color
     let controlSelected: Color
     let controlSelectedBorder: Color
+    let segmentedTrack: Color
+    let segmentedSelected: Color
+    let segmentedBorder: Color
 
     let field: Color
     let fieldBorder: Color
@@ -62,67 +65,64 @@ struct WarrenSettingsPalette {
         colorScheme == .light ? .light : .dark
     }
 
-    /// Every value is derived from the shared tokens, so Settings cannot drift
-    /// from the app it lives in. The design asks for exactly that: the page's
-    /// own palette was a second definition of the same greys.
+    /// Every value is derived from `WarrenDesktopT3Theme` so Settings shares the
+    /// exact same neutral ladder, sidebar ground, and accent as the main window.
     static let dark = Self.make(from: .dark, isLight: false)
     static let light = Self.make(from: .light, isLight: true)
 
     static func make(from tokens: WarrenColorTokens, isLight: Bool) -> Self {
-        let ink = tokens.foreground
+        let t3 = WarrenDesktopT3Theme(colorScheme: isLight ? .light : .dark)
+        let fg = t3.foreground
+        let muted = t3.secondaryLabel
+        let faint = t3.faintLabel
+        let primary = t3.primary
+        let danger = t3.failedTint
+        let controlFill: Color = isLight ? .white : Color.white.opacity(0.035)
+        let controlSelected: Color = isLight ? t3.segmentedTrack : Color.white.opacity(0.12)
+        let controlSelectedBorder: Color = isLight ? t3.controlBorder : Color.white.opacity(0.16)
         return Self(
-            windowBackdrop: tokens.windowBackdrop,
-            card: tokens.background,
-            cardBorder: tokens.border,
-            box: tokens.chromeSurface,
-            boxBorder: tokens.border,
-            rowDivider: ink.opacity(0.06),
-            ink: ink,
-            // The design's #D4D4D4 body ink on #EDEDED, as a share of the ink so
-            // it steps the same way in the light appearance.
-            inkBody: ink.opacity(isLight ? 1 : 0.89),
-            inkQuiet: tokens.sidebarTextBase,
-            // The sidebar's section tier, from the same base: faded from
-            // `mutedForeground` it fell to 2.6:1 on paper, while the sidebar's
-            // ladder keeps it near 3.1:1 in both appearances.
-            inkFaint: tokens.sidebarTextBase.opacity(WarrenSidebarTextWeight.section),
-            meta: tokens.mutedForeground.opacity(0.72),
-            icon: tokens.mutedForeground,
-            hover: tokens.fillHover,
-            selected: tokens.fillSelected,
-            controlFill: tokens.chromeSurface,
-            controlBorder: tokens.border,
-            // A wash over the control rather than the control's own fill, so
-            // a selected segment or a hovered inline button is a visible step
-            // above the box instead of the same grey with a hairline.
-            controlSelected: tokens.fillSelected,
-            controlSelectedBorder: tokens.ring,
-            field: tokens.inputSurface,
-            fieldBorder: tokens.border,
-            // Keyboard focus is the one accent ring everywhere in the app; the
-            // passive `ring` grey nearly vanished against paper.
-            fieldFocusBorder: tokens.focusRing,
-            fieldErrorBorder: tokens.destructive.opacity(0.6),
-            // The primary is the inverted ink in both appearances.
-            primaryFill: ink,
-            primaryText: tokens.background,
-            secondaryFill: tokens.inputSurface,
-            secondaryBorder: tokens.border,
-            secondaryText: ink.opacity(isLight ? 1 : 0.89),
-            plainText: tokens.mutedForeground,
-            dangerText: tokens.destructive,
-            errorText: tokens.destructive,
-            success: tokens.success,
-            warning: tokens.warning,
-            info: tokens.info,
-            focusRing: tokens.focusRing,
-            // Off has to read as a control, not as a hole in the card: a
-            // visible track and a knob nearly as bright as the on state's.
-            switchOffTrack: ink.opacity(isLight ? 0.14 : 0.16),
-            switchOffBorder: ink.opacity(isLight ? 0.20 : 0.22),
-            switchOffKnob: isLight ? tokens.background : ink.opacity(0.78),
-            switchOnTrack: ink,
-            switchOnKnob: tokens.background
+            windowBackdrop: t3.canvasBackground,
+            card: t3.canvasBackground,
+            cardBorder: t3.hairline,
+            box: isLight ? .white : Color.white.opacity(0.025),
+            boxBorder: isLight ? Color.black.opacity(0.07) : Color.white.opacity(0.06),
+            rowDivider: isLight ? Color.black.opacity(0.06) : Color.white.opacity(0.05),
+            ink: fg,
+            inkBody: fg,
+            inkQuiet: muted,
+            inkFaint: faint,
+            meta: muted,
+            icon: muted,
+            hover: isLight ? Color.black.opacity(0.04) : Color.white.opacity(0.04),
+            selected: isLight ? Color.black.opacity(0.07) : t3.rowActive,
+            controlFill: controlFill,
+            controlBorder: t3.controlBorder,
+            controlSelected: controlSelected,
+            controlSelectedBorder: controlSelectedBorder,
+            segmentedTrack: t3.segmentedTrack,
+            segmentedSelected: t3.segmentedSelected,
+            segmentedBorder: t3.segmentedBorder,
+            field: controlFill,
+            fieldBorder: t3.controlBorder,
+            fieldFocusBorder: primary,
+            fieldErrorBorder: danger.opacity(0.65),
+            primaryFill: primary,
+            primaryText: .white,
+            secondaryFill: controlFill,
+            secondaryBorder: t3.controlBorder,
+            secondaryText: fg,
+            plainText: muted,
+            dangerText: danger,
+            errorText: danger,
+            success: t3.doneTint,
+            warning: t3.warningTint,
+            info: t3.workingTint,
+            focusRing: primary,
+            switchOffTrack: t3.controlBorder,
+            switchOffBorder: .clear,
+            switchOffKnob: isLight ? .white : muted,
+            switchOnTrack: primary,
+            switchOnKnob: isLight ? .white : t3.canvasBackground
         )
     }
 }
@@ -254,30 +254,23 @@ struct WarrenSettingsGroup<Content: View>: View {
         let palette = WarrenSettingsPalette.resolved(for: colorScheme)
         VStack(alignment: .leading, spacing: 0) {
             if let title {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    // A step above row text, so a group reads as a section
-                    // heading rather than as one more caption among the rows.
+                HStack(alignment: .center, spacing: 8) {
                     Text(title)
-                        .font(WarrenTypography.settingsGroupTitle)
-                        .foregroundStyle(palette.inkBody)
+                        .font(WarrenTypography.ui(size: 12.5, weight: .medium))
+                        .foregroundStyle(palette.meta)
                     Spacer(minLength: 8)
                     if let accessory {
                         Text(accessory)
-                            .font(WarrenTypography.settingsMeta)
-                            .foregroundStyle(palette.meta)
+                            .font(WarrenTypography.ui(size: 11.5, weight: .regular))
+                            .foregroundStyle(palette.inkFaint)
                             .multilineTextAlignment(.trailing)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, WarrenSpacing.medium)
+                .padding(.bottom, 8)
             }
 
             VStack(alignment: .leading, spacing: 0) {
                 content
-                // A group's explanation belongs to the group, inside its box
-                // and on the line its rows use. Under the box it was the one
-                // grey line in the page that started somewhere else, and it
-                // read as a caption for whatever happened to follow it.
                 if let footnote {
                     Text(footnote)
                         .font(WarrenTypography.settingsMeta)
@@ -285,15 +278,15 @@ struct WarrenSettingsGroup<Content: View>: View {
                         .foregroundStyle(palette.meta)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: WarrenSettingsMetrics.readingWidth, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 14)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 12)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(palette.box)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .strokeBorder(palette.boxBorder, lineWidth: 1)
             }
         }
@@ -358,26 +351,24 @@ struct WarrenSettingsRow<Control: View>: View {
 
     var body: some View {
         let palette = WarrenSettingsPalette.resolved(for: colorScheme)
-        HStack(alignment: .center, spacing: 16) {
+        HStack(alignment: .center, spacing: 24) {
             if let leading {
                 leading
             }
 
-            // A settings row is read as a label and its answer: the title at
-            // body size, the description one step down and quiet. At 13 and
-            // 11.5 the two were close enough in weight to read as one run of
-            // text with a line break in it.
-            VStack(alignment: .leading, spacing: WarrenSpacing.xs) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(WarrenTypography.settingsBodyEmphasis)
-                    .foregroundStyle(palette.inkBody)
+                    .font(WarrenTypography.ui(size: 13, weight: .medium))
+                    .lineSpacing(2)
+                    .foregroundStyle(palette.ink)
+                    .frame(minHeight: 18, alignment: .leading)
                 if !description.isEmpty {
                     Text(description)
-                        .font(WarrenTypography.settingsMeta)
-                        .lineSpacing(2)
+                        .font(WarrenTypography.ui(size: 12, weight: .regular))
+                        .lineSpacing(3)
                         .foregroundStyle(palette.meta)
                         .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 520, alignment: .leading)
+                        .frame(maxWidth: 480, minHeight: 16, alignment: .leading)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -386,12 +377,8 @@ struct WarrenSettingsRow<Control: View>: View {
 
             control
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        // Superset's settings rows are 16 all round around a 14/12 pair; at
-        // half that vertical inset the page read as a dense list rather than a
-        // set of settings.
-        .frame(minHeight: 56)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
         // Disabled rows stay readable: at 0.42 the Launch Commands list's
         // unavailable preset could not be read at all. The switch keeps its
         // own state visible, and the row says why by being visibly quieter.
@@ -457,11 +444,6 @@ struct WarrenSettingsSwitchStyle: ToggleStyle {
             ZStack(alignment: configuration.isOn ? .trailing : .leading) {
                 Capsule()
                     .fill(configuration.isOn ? palette.switchOnTrack : palette.switchOffTrack)
-                    .overlay {
-                        if !configuration.isOn {
-                            Capsule().strokeBorder(palette.switchOffBorder, lineWidth: 1)
-                        }
-                    }
                     .frame(width: 30, height: 18)
                 Circle()
                     .fill(configuration.isOn ? palette.switchOnKnob : palette.switchOffKnob)
@@ -501,12 +483,8 @@ struct WarrenSettingsSegmented<Value: Hashable>: View {
             }
         }
         .padding(2)
-        .background(palette.controlFill)
-        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .strokeBorder(palette.controlBorder, lineWidth: 1)
-        }
+        .background(palette.segmentedTrack)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         // The selection moves at once: the spec keeps a segmented control
         // still, with no plate sliding between segments.
         .accessibilityIdentifier(accessibilityID ?? "")
@@ -518,20 +496,22 @@ struct WarrenSettingsSegmented<Value: Hashable>: View {
             selection = value
         } label: {
             Text(label)
-                .font(WarrenTypography.caption)
+                .font(WarrenTypography.ui(size: 12, weight: .medium))
                 .foregroundStyle(isSelected ? palette.ink : palette.inkQuiet)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 10)
-                .frame(height: 28)
+                .frame(height: 24)
                 .background {
                     if isSelected {
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(palette.controlSelected)
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(palette.segmentedSelected)
                     }
                 }
                 .overlay {
                     if isSelected {
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .strokeBorder(palette.controlSelectedBorder, lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(palette.segmentedBorder, lineWidth: 1)
                     }
                 }
                 .contentShape(Rectangle())
@@ -573,29 +553,27 @@ struct WarrenSettingsPicker<Value: Hashable>: View {
         Button {
             isPresented.toggle()
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Text(value)
                     .font(monospaced
-                        ? .system(size: 12, design: .monospaced)
-                        : .system(size: 12.5))
+                        ? .system(size: 12.5, design: .monospaced)
+                        : WarrenTypography.ui(size: 14, weight: .regular))
                     .foregroundStyle(palette.inkBody)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(palette.inkFaint)
+                WarrenDesktopLucideGlyph(kind: .chevronDown, size: 14, lineWidth: 1.75)
+                    .foregroundStyle(palette.inkQuiet.opacity(0.7))
             }
-            .padding(.leading, 10)
-            .padding(.trailing, 8)
+            .padding(.leading, 12)
+            .padding(.trailing, 10)
             .frame(minWidth: minWidth, maxWidth: maxWidth, minHeight: 32)
             .background(palette.controlFill)
-            .clipShape(RoundedRectangle(cornerRadius: WarrenRadius.small, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: WarrenRadius.small, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(isFocused ? palette.focusRing : palette.controlBorder, lineWidth: 1)
             }
-            .shadow(color: isFocused ? palette.focusRing.opacity(0.55) : .clear, radius: 3)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -767,7 +745,7 @@ struct WarrenSettingsStepper: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
+            WarrenKubaiIcon(systemName: symbol)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(palette.inkQuiet)
                 .frame(width: 28, height: 32)
@@ -812,12 +790,11 @@ struct WarrenSettingsTextField: View {
                         .onTapGesture { isFocused = true }
                 }
                 .background(palette.field)
-                .clipShape(RoundedRectangle(cornerRadius: WarrenRadius.small, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: WarrenRadius.small, style: .continuous)
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
                         .strokeBorder(borderColor(palette), lineWidth: 1)
                 }
-                .shadow(color: isFocused ? palette.focusRing.opacity(0.55) : .clear, radius: 3)
 
             if let errorMessage {
                 Text(errorMessage)
@@ -837,7 +814,7 @@ struct WarrenSettingsTextField: View {
     private func field(palette: WarrenSettingsPalette) -> some View {
         let font: Font = monospaced
             ? .system(size: 12, design: .monospaced)
-            : .system(size: 12.5)
+            : WarrenTypography.ui(size: 13, weight: .regular)
         Group {
             if isSecure {
                 SecureField(placeholder, text: $text)
@@ -908,24 +885,14 @@ enum WarrenSettingsButtonKind {
 struct WarrenSettingsButtonStyle: ButtonStyle {
     let kind: WarrenSettingsButtonKind
 
-    @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {
-        switch kind {
-        case .primary:
-            WarrenPrimaryButtonStyle().makeBody(configuration: configuration)
-        case .secondary:
-            WarrenSecondaryButtonStyle().makeBody(configuration: configuration)
-        case .danger:
-            WarrenDestructiveButtonStyle().makeBody(configuration: configuration)
-        case .plain:
-            WarrenSettingsPlainButtonBody(configuration: configuration)
-        }
+        WarrenSettingsT3ButtonBody(kind: kind, configuration: configuration)
     }
 }
 
-/// A text-only action: quiet ink, a wash on hover, a deeper wash while
-/// pressed, and the accent ring while it holds keyboard focus.
-private struct WarrenSettingsPlainButtonBody: View {
+/// T3 Code-aligned Settings button (`h-8`, `rounded-lg`, crisp outline/primary/ghost).
+private struct WarrenSettingsT3ButtonBody: View {
+    let kind: WarrenSettingsButtonKind
     let configuration: ButtonStyleConfiguration
 
     @Environment(\.colorScheme) private var colorScheme
@@ -935,29 +902,68 @@ private struct WarrenSettingsPlainButtonBody: View {
 
     var body: some View {
         let palette = WarrenSettingsPalette.resolved(for: colorScheme)
-        let tokens = WarrenColorTokens.resolved(for: colorScheme)
-        let shape = RoundedRectangle(cornerRadius: WarrenRadius.small, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: kind == .primary ? WarrenRadius.sm : 7, style: .continuous)
         let hot = hovering && isEnabled
+        let pressed = configuration.isPressed && isEnabled
+
         configuration.label
-            .font(WarrenTypography.body)
-            .foregroundStyle(hot ? palette.ink : palette.plainText)
-            .padding(.horizontal, 8)
-            .frame(minHeight: WarrenLayoutMetrics.compactControlHeight)
+            .font(WarrenTypography.ui(size: 13, weight: .medium))
+            .foregroundStyle(foreground(palette: palette, hot: hot))
+            .padding(.horizontal, kind == .plain ? 8 : 12)
+            .frame(minHeight: 32)
             .background {
-                shape.fill(
-                    configuration.isPressed && isEnabled
-                        ? tokens.fillSelected
-                        : (hot ? tokens.fillHover : .clear)
-                )
+                shape.fill(background(palette: palette, hot: hot, pressed: pressed))
             }
+            .overlay(alignment: .top) {
+                if kind == .primary, !(isFocused && isEnabled) {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.16))
+                        .frame(height: 1)
+                        .allowsHitTesting(false)
+                }
+            }
+            .clipShape(shape)
             .overlay {
                 if isFocused, isEnabled {
-                    shape.strokeBorder(tokens.focusRing, lineWidth: 1)
+                    shape.strokeBorder(palette.focusRing, lineWidth: 1)
+                } else if let border = borderColor(palette: palette, hot: hot) {
+                    shape.strokeBorder(border, lineWidth: 1)
                 }
             }
             .contentShape(shape)
-            .opacity(isEnabled ? 1 : 0.42)
+            .opacity(isEnabled ? 1 : (kind == .primary ? 0.50 : 0.45))
             .onHover { hovering = $0 }
+    }
+
+    private func foreground(palette: WarrenSettingsPalette, hot: Bool) -> Color {
+        switch kind {
+        case .primary: palette.primaryText
+        case .secondary: palette.ink
+        case .danger: palette.dangerText
+        case .plain: hot ? palette.ink : palette.plainText
+        }
+    }
+
+    private func background(palette: WarrenSettingsPalette, hot: Bool, pressed: Bool) -> Color {
+        switch kind {
+        case .primary:
+            return pressed ? palette.primaryFill.opacity(0.85) : (hot ? palette.primaryFill.opacity(0.90) : palette.primaryFill)
+        case .secondary:
+            return pressed ? palette.selected : (hot ? palette.hover : palette.secondaryFill)
+        case .danger:
+            return pressed ? palette.dangerText.opacity(0.18) : (hot ? palette.dangerText.opacity(0.12) : palette.secondaryFill)
+        case .plain:
+            return pressed ? palette.selected : (hot ? palette.hover : .clear)
+        }
+    }
+
+    private func borderColor(palette: WarrenSettingsPalette, hot: Bool) -> Color? {
+        switch kind {
+        case .primary: nil
+        case .secondary: palette.secondaryBorder
+        case .danger: hot ? palette.dangerText.opacity(0.45) : palette.secondaryBorder
+        case .plain: nil
+        }
     }
 }
 
@@ -974,7 +980,7 @@ struct WarrenSettingsInlineButton: View {
     var body: some View {
         let palette = WarrenSettingsPalette.resolved(for: colorScheme)
         Button(action: action) {
-            Image(systemName: systemImage)
+            WarrenKubaiIcon(systemName: systemImage)
                 .font(.system(size: 12, weight: .regular))
                 .foregroundStyle(hovering || isActive ? palette.ink : palette.inkQuiet)
                 .frame(width: 22, height: 22)

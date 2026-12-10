@@ -117,17 +117,17 @@ struct WarrenDesktopSplitDropOverlay: View {
 
         ZStack {
             RoundedRectangle(cornerRadius: WarrenRadius.base)
-                .fill(tokens.info.opacity(0.2))
+                .fill(tokens.primary.opacity(0.2))
             RoundedRectangle(cornerRadius: WarrenRadius.base)
-                .stroke(tokens.info.opacity(0.8), lineWidth: 2)
+                .stroke(tokens.primary.opacity(0.6), lineWidth: 2)
 
             HStack(spacing: WarrenSpacing.xs) {
-                Image(systemName: iconName)
+                WarrenKubaiIcon(systemName: iconName)
                     .font(.system(size: 13, weight: .semibold))
                 Text(labelText)
                     .font(WarrenTypography.captionEmphasis)
             }
-            .foregroundStyle(tokens.info)
+            .foregroundStyle(tokens.primary)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .background(tokens.background.opacity(0.85))

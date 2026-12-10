@@ -93,6 +93,30 @@ final class WarrenDesktopPaneGroupControlTests: XCTestCase {
             activity: .working
         )
         XCTAssertEqual(WarrenDesktopRoot<EmptyView>.paneActivityLine(working), "Working")
+
+        let gitInXcode = WarrenDesktopSession(
+            id: TerminalSessionID(),
+            workspaceID: WorkspaceID(),
+            title: "Shell",
+            kind: .shell,
+            runtimeCommandLine: "/Applications/Xcode.app/Contents/Developer/usr/bin/git diff --stat"
+        )
+        XCTAssertEqual(WarrenDesktopRoot<EmptyView>.paneActivityLine(gitInXcode), "git diff --stat")
+
+        let fishShell = WarrenDesktopSession(
+            id: TerminalSessionID(),
+            workspaceID: WorkspaceID(),
+            title: "fish",
+            kind: .shell,
+            runtimeCommandLine: "/opt/homebrew/bin/fish -il",
+            workingDirectory: "/tmp/h2n"
+        )
+        XCTAssertEqual(WarrenDesktopRoot<EmptyView>.paneActivityLine(fishShell), "/tmp/h2n")
+
+        XCTAssertEqual(
+            WarrenDesktopRoot<EmptyView>.compactCommandLine("/usr/bin/env python3 server.py"),
+            "python3 server.py"
+        )
     }
 }
 

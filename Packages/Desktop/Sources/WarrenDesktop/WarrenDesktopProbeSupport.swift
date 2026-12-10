@@ -1,4 +1,5 @@
 import SwiftUI
+import WarrenDomain
 
 /// Test-only environment switch used by the non-visual semantic UI probe.
 ///
@@ -10,9 +11,20 @@ private struct WarrenForceHoverKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+/// Optional session ID to render in hovered state during offscreen `UIShot`
+/// captures without hovering every card simultaneously.
+private struct WarrenForcedHoverSessionIDKey: EnvironmentKey {
+    static let defaultValue: TerminalSessionID? = nil
+}
+
 public extension EnvironmentValues {
     var warrenForceHover: Bool {
         get { self[WarrenForceHoverKey.self] }
         set { self[WarrenForceHoverKey.self] = newValue }
+    }
+
+    var warrenForcedHoverSessionID: TerminalSessionID? {
+        get { self[WarrenForcedHoverSessionIDKey.self] }
+        set { self[WarrenForcedHoverSessionIDKey.self] = newValue }
     }
 }

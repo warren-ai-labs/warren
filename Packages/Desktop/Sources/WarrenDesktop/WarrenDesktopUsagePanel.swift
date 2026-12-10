@@ -173,18 +173,16 @@ public struct WarrenDesktopUsagePanel: View {
     // MARK: - Overview
 
     private var overviewContent: some View {
-        // One spacing step between cards, not two. The previous xlarge gap put as
-        // much air between two cards as inside one, and left the calendar hint
-        // floating in it, belonging to neither neighbour.
-        VStack(alignment: .leading, spacing: WarrenSpacing.standard) {
+        VStack(alignment: .leading, spacing: 28) {
             summaryGrid
             completenessNotice
+            hairlineDivider
             compositionCard
+            hairlineDivider
             heatmapCard(subtitle: heatmapSubtitle)
-                // Its readout can overhang the card's edge onto the bars below.
+                // Its readout can overhang the section's edge onto the bars below.
                 .zIndex(1)
-            // Under the calendar: the same days, read as amounts rather than
-            // shades, and selecting a day here is the calendar's own selection.
+            hairlineDivider
             WarrenDesktopUsageBarsView(
                 days: stats.days,
                 fromDay: stats.fromDay,
@@ -193,31 +191,31 @@ public struct WarrenDesktopUsagePanel: View {
                 selectedDay: heatmapSelection,
                 filterNote: activeFilterLabel.map { _ in "All Agents and models" }
             )
+            hairlineDivider
             breakdowns(providers: stats.providers, models: stats.models, projects: stats.projects)
             footnote
         }
     }
 
-    /// Where the range's tokens and its money went, which are not the same shape.
-    ///
-    /// The Overview used to show four totals and no composition at all, so the
-    /// obvious question after "$1,480 this year" -- on what -- had no answer
-    /// without opening a single day.
+    private var hairlineDivider: some View {
+        Rectangle()
+            .fill(tokens.border)
+            .frame(height: WarrenSpacing.hairline)
+    }
+
     private var compositionCard: some View {
         let buckets = activeFilteredBuckets
         let cost = activeFilteredCost
-        return VStack(alignment: .leading, spacing: WarrenSpacing.standard) {
-            // No subtitle: the two bars are labelled "Tokens" and "Cost", so a line
-            // saying it is a token mix with each class's share of cost only repeats
-            // what the rows already say. The filter, when there is one, is the
-            // exception -- that is a fact the card cannot show otherwise.
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: WarrenSpacing.xs) {
                 Text("Composition")
-                    .font(WarrenTypography.settingsBodyEmphasis)
-                    .foregroundStyle(tokens.foreground)
+                    .font(WarrenTypography.ui(size: 11.5, weight: .medium))
+                    .textCase(.uppercase)
+                    .tracking(0.6)
+                    .foregroundStyle(tokens.mutedForeground)
                 if let activeFilterLabel {
                     Text("· \(activeFilterLabel)")
-                        .font(WarrenTypography.settingsMeta)
+                        .font(WarrenTypography.ui(size: 11.5, weight: .regular))
                         .foregroundStyle(tokens.mutedForeground)
                 }
             }
@@ -230,15 +228,6 @@ public struct WarrenDesktopUsagePanel: View {
                 bucketLegend(buckets, cost: cost)
             }
         }
-        .padding(WarrenSpacing.standard)
-        .background(
-            RoundedRectangle(cornerRadius: WarrenRadius.large, style: .continuous)
-                .fill(tokens.cardSurface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: WarrenRadius.large, style: .continuous)
-                .strokeBorder(tokens.border, lineWidth: WarrenSpacing.hairline)
-        )
         .accessibilityIdentifier("usage.composition")
     }
 
@@ -309,7 +298,7 @@ public struct WarrenDesktopUsagePanel: View {
                                         onLoad(range.days, selectedDay, false)
                                     }
                                 } label: {
-                                    Image(systemName: "chevron.left")
+                                    WarrenKubaiIcon(systemName: "chevron.left")
                                         .font(.system(size: 9, weight: .regular))
                                         .frame(width: 20, height: 20)
                                         .background(tokens.border.opacity(0.18))
@@ -328,7 +317,7 @@ public struct WarrenDesktopUsagePanel: View {
                                         onLoad(range.days, selectedDay, false)
                                     }
                                 } label: {
-                                    Image(systemName: "chevron.right")
+                                    WarrenKubaiIcon(systemName: "chevron.right")
                                         .font(.system(size: 9, weight: .regular))
                                         .frame(width: 20, height: 20)
                                         .background(tokens.border.opacity(0.18))
@@ -358,7 +347,7 @@ public struct WarrenDesktopUsagePanel: View {
                     } label: {
                         HStack(spacing: 2) {
                             Text("Latest")
-                            Image(systemName: "xmark")
+                            WarrenKubaiIcon(systemName: "xmark")
                                 .font(.system(size: 9, weight: .medium))
                         }
                     }
@@ -523,12 +512,12 @@ public struct WarrenDesktopUsagePanel: View {
 
             // Agent filter
             HStack(spacing: 4) {
-                Image(systemName: "person.2")
+                WarrenKubaiIcon(systemName: "person.2")
                     .font(.system(size: 11, weight: .regular))
                 Text(selectedAgentFilter.flatMap { key in scopedProviders.first { $0.key == key }?.displayName } ?? "All Agents")
                     .font(WarrenTypography.settingsGroupLabel)
                     .lineLimit(1)
-                Image(systemName: "chevron.down")
+                WarrenKubaiIcon(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .regular))
             }
             .padding(.horizontal, 8)
@@ -548,12 +537,12 @@ public struct WarrenDesktopUsagePanel: View {
 
             // Model filter
             HStack(spacing: 4) {
-                Image(systemName: "cpu")
+                WarrenKubaiIcon(systemName: "cpu")
                     .font(.system(size: 11, weight: .regular))
                 Text(selectedModelFilter.flatMap { key in scopedModels.first { $0.key == key }?.displayName } ?? "All Models")
                     .font(WarrenTypography.settingsGroupLabel)
                     .lineLimit(1)
-                Image(systemName: "chevron.down")
+                WarrenKubaiIcon(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .regular))
             }
             .padding(.horizontal, 8)
@@ -576,7 +565,7 @@ public struct WarrenDesktopUsagePanel: View {
                     }
                 } label: {
                     HStack(spacing: 2) {
-                        Image(systemName: "xmark.circle")
+                        WarrenKubaiIcon(systemName: "xmark.circle")
                             .font(.system(size: 11, weight: .regular))
                         Text("Reset")
                             .font(WarrenTypography.settingsMeta)
@@ -649,12 +638,14 @@ public struct WarrenDesktopUsagePanel: View {
     }
 
     private func heatmapCard(subtitle: String?) -> some View {
-        VStack(alignment: .leading, spacing: WarrenSpacing.standard) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: WarrenSpacing.xxs) {
-                    Text("Activity Calendar")
-                        .font(WarrenTypography.settingsBodyEmphasis)
-                        .foregroundStyle(tokens.foreground)
+                    Text("Activity")
+                        .font(WarrenTypography.ui(size: 11.5, weight: .medium))
+                        .textCase(.uppercase)
+                        .tracking(0.6)
+                        .foregroundStyle(tokens.mutedForeground)
                     if let subtitle {
                         Text(subtitle)
                             .font(WarrenTypography.settingsMeta)
@@ -665,7 +656,7 @@ public struct WarrenDesktopUsagePanel: View {
                 Spacer(minLength: WarrenSpacing.standard)
                 if stats.fromDay.isEmpty == false {
                     Text("\(WarrenUsageFormatting.dayLabel(stats.fromDay)) – \(WarrenUsageFormatting.dayLabel(stats.toDay))")
-                        .font(WarrenTypography.settingsMeta)
+                        .font(WarrenTypography.ui(size: 11.5, weight: .regular))
                         .foregroundStyle(tokens.mutedForeground)
                         .lineLimit(1)
                 }
@@ -676,15 +667,6 @@ public struct WarrenDesktopUsagePanel: View {
                 selectedDay: heatmapSelection
             )
         }
-        .padding(WarrenSpacing.standard)
-        .background(
-            RoundedRectangle(cornerRadius: WarrenRadius.large, style: .continuous)
-                .fill(tokens.cardSurface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: WarrenRadius.large, style: .continuous)
-                .strokeBorder(tokens.border, lineWidth: WarrenSpacing.hairline)
-        )
     }
 
     private var heatmapSelection: Binding<String?> {
@@ -708,124 +690,88 @@ public struct WarrenDesktopUsagePanel: View {
     private var summaryGrid: some View {
         let buckets = activeFilteredBuckets
         let cost = activeFilteredCost
-
         let activeDays = stats.days.filter { $0.buckets.total > 0 }.count
-        // Four equal columns where they fit, two by two where they do not. Four
-        // forced into a narrow column scaled the amounts down and still cut the
-        // uppercase labels and subtitles short.
-        return LazyVGrid(
-            columns: flexibleColumns(isWide ? 4 : 2),
-            alignment: .leading,
-            spacing: WarrenSpacing.standard
-        ) {
-            metricCard(
+
+        let items: [(label: String, value: String, subtitle: String)] = [
+            (
                 "Estimated Spend",
                 WarrenUsageFormatting.money(cost),
-                // The average divides by the calls the amount actually covers.
-                // Dividing by every call understates it by exactly the share of
-                // spend the panel already says it is missing.
-                subtitle: cost.usdPerPricedCall.map {
-                    "\(WarrenUsageFormatting.money($0)) per priced call"
-                } ?? "No call in this range could be priced",
-                icon: "dollarsign.circle",
-                accent: tokens.highlight,
-                emphasize: true,
-                tinted: true
-            )
-            // Second, and at the same size: tokens are measured while cost is
-            // derived from them, so the count is not a footnote to the amount.
-            // Calls and cache hit rate follow because both are read off these two.
-            metricCard(
+                cost.usdPerPricedCall.map {
+                    "\(WarrenUsageFormatting.money($0)) / priced call"
+                } ?? "No priced calls"
+            ),
+            (
                 "Total Tokens",
                 WarrenUsageFormatting.tokens(buckets.total),
-                subtitle: "\(WarrenUsageFormatting.tokens(buckets.freshInput)) fresh · \(WarrenUsageFormatting.tokens(buckets.output)) output",
-                icon: "sparkles",
-                accent: tokens.mutedForeground,
-                // Size but no tint: a peer of spend in rank, while the accent and
-                // the tinted border stay spend's alone.
-                emphasize: true
-            )
-            metricCard(
+                "\(WarrenUsageFormatting.tokens(buckets.freshInput)) fresh · \(WarrenUsageFormatting.tokens(buckets.output)) out"
+            ),
+            (
                 "Model Calls",
                 WarrenUsageFormatting.exact(cost.calls),
-                // Activity belongs with the call count, not with the token total
-                // where it used to sit: "active days" says nothing about tokens.
-                subtitle: activeFilterLabel.map { "In the \($0) filter" }
-                    ?? "over \(activeDays) active \(activeDays == 1 ? "day" : "days")",
-                icon: "waveform.path.ecg",
-                accent: tokens.mutedForeground
-            )
-            metricCard(
+                activeFilterLabel.map { "In \($0)" }
+                    ?? "\(activeDays) active \(activeDays == 1 ? "day" : "days")"
+            ),
+            (
                 "Cache Hit Rate",
                 buckets.cacheHitRate.map(WarrenUsageFormatting.percent) ?? "—",
-                subtitle: "\(WarrenUsageFormatting.tokens(buckets.cacheRead)) read · \(WarrenUsageFormatting.tokens(buckets.cacheWrite)) written",
-                icon: "bolt.shield",
-                accent: tokens.mutedForeground
-            )
+                "\(WarrenUsageFormatting.tokens(buckets.cacheRead)) read · \(WarrenUsageFormatting.tokens(buckets.cacheWrite)) write"
+            ),
+        ]
+
+        return Group {
+            if isWide {
+                HStack(alignment: .top, spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                        if index > 0 {
+                            Rectangle()
+                                .fill(tokens.border)
+                                .frame(width: WarrenSpacing.hairline)
+                                .padding(.vertical, 2)
+                                .padding(.horizontal, 18)
+                        }
+                        metricCell(item.label, item.value, subtitle: item.subtitle)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            } else {
+                LazyVGrid(
+                    columns: flexibleColumns(2),
+                    alignment: .leading,
+                    spacing: 20
+                ) {
+                    ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                        metricCell(item.label, item.value, subtitle: item.subtitle)
+                    }
+                }
+            }
         }
     }
 
-    /// One summary figure.
-    ///
-    /// - Parameter emphasize: ranks the card as one of the two measurements this
-    ///   panel reports, spend and tokens, which get the larger type. Colour is a
-    ///   separate matter: only spend is tinted. When all four cards were tinted,
-    ///   the four semantic colours were spent here and could no longer mean fresh
-    ///   input, cache write, cache read, and output in the composition below.
-    private func metricCard(
+    private func metricCell(
         _ label: String,
         _ value: String,
-        subtitle: String? = nil,
-        icon: String,
-        accent: Color,
-        emphasize: Bool = false,
-        tinted: Bool = false
+        subtitle: String
     ) -> some View {
-        VStack(alignment: .leading, spacing: WarrenSpacing.compact) {
-            HStack(spacing: WarrenSpacing.small) {
-                Image(systemName: icon)
-                    .font(.system(size: 12, weight: .regular))
-                    .foregroundStyle(tinted ? accent : tokens.mutedForeground)
-                    .frame(width: 16)
-                Text(label)
-                    .font(WarrenTypography.settingsGroupLabel)
-                    .textCase(.uppercase)
-                    .tracking(0.6)
-                    .foregroundStyle(tokens.mutedForeground)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                Spacer(minLength: 0)
-            }
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label)
+                .font(WarrenTypography.ui(size: 11.5, weight: .medium))
+                .foregroundStyle(tokens.mutedForeground)
+                .lineLimit(1)
 
             Text(value)
-                .font(.system(size: emphasize ? 30 : 24, weight: .regular))
-                .foregroundStyle(tinted ? accent : tokens.foreground)
-                .monospacedDigit()
+                .font(WarrenTypography.ui(size: 26, weight: .medium).monospacedDigit())
+                .foregroundStyle(tokens.foreground)
                 .warrenNumericTransition(value: value)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.75)
 
-            if let subtitle {
-                Text(subtitle)
-                    .font(WarrenTypography.settingsMeta)
-                    .foregroundStyle(tokens.mutedForeground)
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text(subtitle)
+                .font(WarrenTypography.ui(size: 11.5, weight: .regular).monospacedDigit())
+                .foregroundStyle(tokens.mutedForeground)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
-        .padding(WarrenSpacing.standard)
-        .background(
-            RoundedRectangle(cornerRadius: WarrenRadius.large, style: .continuous)
-                .fill(tokens.cardSurface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: WarrenRadius.large, style: .continuous)
-                .strokeBorder(
-                    tinted ? accent.opacity(0.28) : tokens.border,
-                    lineWidth: WarrenSpacing.hairline
-                )
-        )
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The four bucket colors, in the order the bars and legend always use them.
@@ -873,22 +819,24 @@ public struct WarrenDesktopUsagePanel: View {
 
     private func barRow(_ label: String, parts: [(Int64, Color)]) -> some View {
         let total = max(parts.reduce(0) { $0 + $1.0 }, 1)
-        return HStack(spacing: WarrenSpacing.small) {
+        return HStack(spacing: 10) {
             Text(label)
-                .font(WarrenTypography.settingsGroupLabel)
+                .font(WarrenTypography.ui(size: 11.5, weight: .regular))
                 .foregroundStyle(tokens.mutedForeground)
-                .frame(width: 44, alignment: .trailing)
+                .frame(width: 44, alignment: .leading)
             GeometryReader { geometry in
-                HStack(spacing: 0) {
+                HStack(spacing: 1) {
                     ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
-                        Rectangle()
-                            .fill(part.1)
-                            .frame(width: geometry.size.width * CGFloat(part.0) / CGFloat(total))
+                        if part.0 > 0 {
+                            Rectangle()
+                                .fill(part.1.opacity(0.82))
+                                .frame(width: max(geometry.size.width * CGFloat(part.0) / CGFloat(total), 2))
+                        }
                     }
                 }
             }
-            .frame(height: 8)
-            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .frame(height: 6)
+            .clipShape(Capsule())
         }
         .accessibilityHidden(true)
     }
@@ -964,18 +912,13 @@ public struct WarrenDesktopUsagePanel: View {
             // print rather than competing with them.
             HStack(spacing: WarrenSpacing.xs) {
                 if let costShare {
-                    Text(WarrenUsageFormatting.percent(costShare))
-                        .foregroundStyle(color)
-                    Text("cost")
-                        .foregroundStyle(tokens.mutedForeground.opacity(0.7))
+                    Text("\(WarrenUsageFormatting.percent(costShare)) cost")
+                        .foregroundStyle(tokens.mutedForeground)
                 }
-                Text(WarrenUsageFormatting.percent(tokenShare))
-                    .foregroundStyle(tokens.mutedForeground)
-                Text("tok")
-                    .foregroundStyle(tokens.mutedForeground.opacity(0.7))
+                Text("\(WarrenUsageFormatting.percent(tokenShare)) tok")
+                    .foregroundStyle(tokens.mutedForeground.opacity(0.75))
             }
-            .font(WarrenTypography.settingsGroupLabel)
-            .monospacedDigit()
+            .font(WarrenTypography.ui(size: 11.5, weight: .regular).monospacedDigit())
             .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1081,34 +1024,28 @@ public struct WarrenDesktopUsagePanel: View {
         // suggests they explain the money.
         let total = groups.map(\.cost.nanoUSD).reduce(0, +)
         let visible = Array(groups.prefix(breakdownRowLimit))
-        return VStack(alignment: .leading, spacing: WarrenSpacing.compact) {
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: WarrenSpacing.xs) {
-                Image(systemName: icon)
-                    .font(.system(size: 11, weight: .regular))
-                    .foregroundStyle(tokens.mutedForeground)
                 Text(title)
-                    .font(WarrenTypography.settingsGroupLabel)
+                    .font(WarrenTypography.ui(size: 11.5, weight: .medium))
                     .textCase(.uppercase)
                     .tracking(0.6)
                     .foregroundStyle(tokens.mutedForeground)
                 Spacer()
                 if !groups.isEmpty {
                     Text("\(groups.count)")
-                        .font(WarrenTypography.settingsMeta)
+                        .font(WarrenTypography.ui(size: 11.5, weight: .regular).monospacedDigit())
                         .foregroundStyle(tokens.mutedForeground)
-                        .monospacedDigit()
                 }
             }
-            .padding(.bottom, WarrenSpacing.xxs)
 
             if groups.isEmpty {
-                Text("No activity recorded")
+                Text("No activity")
                     .font(WarrenTypography.settingsSupporting)
                     .foregroundStyle(tokens.mutedForeground)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.vertical, WarrenSpacing.large)
+                    .padding(.vertical, WarrenSpacing.medium)
             } else {
-                VStack(spacing: WarrenSpacing.small) {
+                VStack(spacing: 6) {
                     ForEach(Array(visible.enumerated()), id: \.element.id) { index, group in
                         groupRow(
                             group,
@@ -1121,26 +1058,14 @@ public struct WarrenDesktopUsagePanel: View {
                 }
                 if groups.count > breakdownRowLimit {
                     Text("+\(groups.count - breakdownRowLimit) more")
-                        .font(WarrenTypography.settingsGroupLabel)
+                        .font(WarrenTypography.ui(size: 11.5, weight: .regular))
                         .foregroundStyle(tokens.mutedForeground)
-                        .padding(.top, WarrenSpacing.xxs)
+                        .padding(.top, 2)
                 }
             }
-            // Pushes short cards to the height of the tallest one, so the three
-            // sit on one baseline instead of stair-stepping by 300pt when one
-            // dimension happens to have more rows than another.
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .padding(WarrenSpacing.standard)
-        .background(
-            RoundedRectangle(cornerRadius: WarrenRadius.large, style: .continuous)
-                .fill(tokens.cardSurface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: WarrenRadius.large, style: .continuous)
-                .strokeBorder(tokens.border, lineWidth: WarrenSpacing.hairline)
-        )
     }
 
     private func groupRow(
@@ -1150,83 +1075,59 @@ public struct WarrenDesktopUsagePanel: View {
         isSelected: Bool = false,
         onSelect: (() -> Void)? = nil
     ) -> some View {
-        // The share is of the card's total, and so is the fill width. Scaling the
-        // fill to the largest row instead made the leading row full-width whatever
-        // its share was, so a row reading "72.1% of spend" was drawn at 100%.
         let share = total > 0 ? Double(group.cost.nanoUSD) / Double(total) : nil
-        let rowColor = rankColor(rank)
 
-        return VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: WarrenSpacing.small) {
-                Circle()
-                    .fill(rowColor)
-                    .frame(width: 6, height: 6)
-
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
                 Text(group.displayName)
-                    .font(WarrenTypography.settingsSupporting)
-                    // The wash and the ring already say "chosen"; the label
-                    // only steps up rather than changing hue.
-                    .foregroundStyle(isSelected ? tokens.foreground : tokens.ink2)
+                    .font(WarrenTypography.ui(size: 12.5, weight: isSelected ? .medium : .regular))
+                    .foregroundStyle(tokens.foreground)
                     .lineLimit(1)
                     .truncationMode(.middle)
 
                 Spacer(minLength: WarrenSpacing.xs)
 
-                // The amount is the row's figure; the name gives way first.
                 Text(WarrenUsageFormatting.money(group.cost))
-                    .font(WarrenTypography.settingsBody)
+                    .font(WarrenTypography.ui(size: 12.5, weight: .medium).monospacedDigit())
                     .foregroundStyle(tokens.foreground)
-                    .monospacedDigit()
                     .fixedSize()
             }
 
+            GeometryReader { geometry in
+                let ratio = CGFloat(share ?? 0)
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(tokens.border.opacity(0.65))
+                    Capsule()
+                        .fill(tokens.foreground.opacity(isSelected ? 0.85 : 0.42))
+                        .frame(width: max(geometry.size.width * ratio, ratio > 0 ? 3 : 0))
+                }
+            }
+            .frame(height: 3)
+
             HStack(spacing: WarrenSpacing.xs) {
                 if let share {
-                    Text("\(WarrenUsageFormatting.percent(share)) of spend")
+                    Text(WarrenUsageFormatting.percent(share))
                         .monospacedDigit()
                 }
                 if group.buckets.total > 0 {
                     if share != nil {
                         Text("·")
                     }
-                    Text("\(WarrenUsageFormatting.tokens(group.buckets.total)) tokens")
+                    Text("\(WarrenUsageFormatting.tokens(group.buckets.total)) tok")
                         .monospacedDigit()
                 }
             }
-            .font(WarrenTypography.settingsGroupLabel)
+            .font(WarrenTypography.ui(size: 11, weight: .regular))
             .foregroundStyle(tokens.mutedForeground)
             .lineLimit(1)
         }
-        .padding(.horizontal, WarrenSpacing.compact)
-        .padding(.vertical, WarrenSpacing.xs)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // The magnitude is the row's own filled width rather than a separate bar
-        // beneath it. A 4pt bar spanning the row read as a rule under the label,
-        // not as a quantity, and it cost a third line of height per row.
         .background(
-            GeometryReader { geometry in
-                let ratio = CGFloat(share ?? 0)
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(tokens.muted.opacity(0.20))
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [rowColor.opacity(0.30), rowColor.opacity(0.12)],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: max(geometry.size.width * ratio, ratio > 0 ? 3 : 0))
-                }
-            }
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: WarrenRadius.small, style: .continuous)
-                .strokeBorder(
-                    isSelected ? tokens.ring : Color.clear,
-                    lineWidth: WarrenSpacing.hairline
-                )
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(isSelected ? tokens.fillSelected : Color.clear)
         )
         .contentShape(Rectangle())
         .onTapGesture {
@@ -1241,42 +1142,19 @@ public struct WarrenDesktopUsagePanel: View {
         )
     }
 
-    /// Says what the amounts are missing, next to the amounts themselves.
-    ///
-    /// This used to live in the footnote under the whole panel, where a person
-    /// reading a "≥" prefix had no way to know what the prefix was about without
-    /// scrolling past the breakdowns to find out.
     @ViewBuilder
     private var completenessNotice: some View {
         if let reason = WarrenUsageFormatting.incompleteReason(stats.cost) {
-            HStack(alignment: .top, spacing: WarrenSpacing.small) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 12, weight: .regular))
-                    .foregroundStyle(tokens.warning)
-                // Two lines: what the mark means, and what is missing. The third
-                // line used to explain that tokens are measured and cost derived,
-                // which is true of every figure on the panel and so belongs to none
-                // of them in particular.
-                VStack(alignment: .leading, spacing: WarrenSpacing.xxs) {
-                    Text("Amounts marked ≥ are lower bounds")
-                        .font(WarrenTypography.settingsBodyEmphasis)
-                        .foregroundStyle(tokens.foreground)
-                    Text(reason)
-                        .font(WarrenTypography.settingsMeta)
-                        .foregroundStyle(tokens.mutedForeground)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                WarrenKubaiIcon(systemName: "info.circle")
+                    .font(.system(size: 11.5, weight: .regular))
+                    .foregroundStyle(tokens.mutedForeground)
+                Text("Amounts marked ≥ are lower bounds · \(reason)")
+                    .font(WarrenTypography.ui(size: 11.5, weight: .regular))
+                    .foregroundStyle(tokens.mutedForeground)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .padding(WarrenSpacing.compact)
-            .background(
-                RoundedRectangle(cornerRadius: WarrenRadius.medium, style: .continuous)
-                    .fill(tokens.warning.opacity(0.10))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: WarrenRadius.medium, style: .continuous)
-                    .strokeBorder(tokens.warning.opacity(0.30), lineWidth: WarrenSpacing.hairline)
-            )
             .accessibilityIdentifier("usage.incomplete")
         }
     }
@@ -1314,7 +1192,7 @@ public struct WarrenDesktopUsagePanel: View {
 
     private func placeholder(_ text: String) -> some View {
         HStack(spacing: WarrenSpacing.compact) {
-            Image(systemName: "chart.bar.xaxis")
+            WarrenKubaiIcon(systemName: "chart.bar.xaxis")
                 .font(.system(size: 14, weight: .regular))
                 .foregroundStyle(tokens.mutedForeground)
                 .accessibilityHidden(true)

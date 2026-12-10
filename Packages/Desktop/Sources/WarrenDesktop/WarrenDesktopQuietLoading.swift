@@ -221,7 +221,7 @@ struct WarrenDesktopUpdateHUD: View {
                 .fill(tokens.fillHover)
                 .frame(width: 36, height: 36)
                 .overlay {
-                    Image(systemName: "arrow.triangle.2.circlepath")
+                    WarrenKubaiIcon(systemName: "arrow.triangle.2.circlepath")
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(tokens.ink4)
                 }

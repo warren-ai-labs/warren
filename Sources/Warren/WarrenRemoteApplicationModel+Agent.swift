@@ -2811,6 +2811,11 @@ extension WarrenRemoteApplicationModel {
             drainConversationQueue(sessionID)
             let previousActivity = lastObservedActivityBySessionID[sessionID]
             lastObservedActivityBySessionID[sessionID] = status.activity
+            if status.activity == .working || status.activity == .blocked {
+                observedWorkingAgentSessionIDs.insert(sessionID)
+            } else if status.activity == .exited {
+                observedWorkingAgentSessionIDs.remove(sessionID)
+            }
             if status.activity == .ready, previousActivity != .ready {
                 activityUpdatedAtBySessionID[sessionID] = Date()
             }
@@ -3941,15 +3946,39 @@ extension WarrenRemoteApplicationModel {
         )
         let rosterObservationDate = Date()
         var nextLastObservedActivityBySessionID = lastObservedActivityBySessionID
+        var nextObservedWorkingAgentSessionIDs = observedWorkingAgentSessionIDs
         var nextActivityUpdatedAtBySessionID = activityUpdatedAtBySessionID
         var nextAcknowledgments = activityAcknowledgments
         var acknowledgmentsChanged = false
         let sessions = remoteSessions.map { value, id, workspaceID in
-            let candidateStatus = Self.resolvedAgentStatus(
-                rosterStatus: value.agentStatus,
-                liveStatus: agentStatusBySessionID[id]
-            )
+            let sessionKind = TerminalSessionKind(rawValue: value.kind) ?? .custom
+            let sessionAgentProvider = value.agentProvider.flatMap(TerminalSessionKind.init(rawValue:))
+            let presentedKind = SessionTitle.presentedKind(sessionKind, agentProvider: sessionAgentProvider)
+            let isAgent = presentedKind != .shell && presentedKind != .custom && presentedKind != .browser
+            if !isAgent {
+                agentStatusBySessionID.removeValue(forKey: id)
+                nextObservedWorkingAgentSessionIDs.remove(id)
+            }
+            let candidateStatus: AgentStatus? = isAgent
+                ? Self.resolvedAgentStatus(
+                    rosterStatus: value.agentStatus,
+                    liveStatus: agentStatusBySessionID[id]
+                )
+                : nil
             let candidateActivity = candidateStatus?.activity
+            if isAgent {
+                if candidateActivity == .working || candidateActivity == .blocked {
+                    nextObservedWorkingAgentSessionIDs.insert(id)
+                } else if candidateActivity == nil || candidateActivity == .exited {
+                    nextObservedWorkingAgentSessionIDs.remove(id)
+                }
+            }
+            let turnCompleted = (value.agentTurn?.id ?? 0) > 0
+                && value.agentTurn?.status == "completed"
+            let hasCompletedAgentTurn = isAgent && (
+                turnCompleted
+                || (candidateActivity == .ready && nextObservedWorkingAgentSessionIDs.contains(id))
+            )
             let previousActivity = nextLastObservedActivityBySessionID[id]
                 ?? previousProjectionSessions[id]?.activity
             let hadPreviousObservation = nextLastObservedActivityBySessionID[id] != nil
@@ -3989,10 +4018,11 @@ extension WarrenRemoteApplicationModel {
                 title: value.title,
                 customTitle: value.customTitle,
                 pinned: value.pinned ?? false,
-                kind: TerminalSessionKind(rawValue: value.kind) ?? .custom,
-                agentProvider: value.agentProvider.flatMap(TerminalSessionKind.init(rawValue:)),
+                kind: sessionKind,
+                agentProvider: sessionAgentProvider,
                 state: value.lifecycle == "running" ? .attached : .exited,
                 agentStatus: candidateStatus,
+                hasCompletedAgentTurn: hasCompletedAgentTurn,
                 activityUpdatedAt: nextActivityUpdatedAtBySessionID[id],
                 createdAt: Self.parseISO8601Date(value.createdAt),
                 runtimeProcess: value.process ?? value.command ?? "",
@@ -4031,6 +4061,9 @@ extension WarrenRemoteApplicationModel {
         let liveSessionIDs = Set(remoteSessions.map(\.1))
         lastObservedActivityBySessionID = nextLastObservedActivityBySessionID.filter {
             liveSessionIDs.contains($0.key)
+        }
+        observedWorkingAgentSessionIDs = nextObservedWorkingAgentSessionIDs.filter {
+            liveSessionIDs.contains($0)
         }
         activityUpdatedAtBySessionID = nextActivityUpdatedAtBySessionID.filter {
             liveSessionIDs.contains($0.key)

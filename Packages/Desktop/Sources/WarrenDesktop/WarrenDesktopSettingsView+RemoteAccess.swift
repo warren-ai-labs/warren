@@ -12,7 +12,7 @@ import WarrenDesignSystem
 /// code stays on the Host and the paired devices hold their own tokens.
 extension WarrenDesktopSettingsView {
     func remoteAccessSection(palette: WarrenSettingsPalette) -> some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 32) {
             WarrenSettingsGroup("Connection") {
                 remoteAccessStatusRow(palette: palette)
 
@@ -84,7 +84,7 @@ extension WarrenDesktopSettingsView {
                         title: remoteAccess.devices == 1 ? "1 device" : "\(remoteAccess.devices) devices",
                         subtitle: "Each one authenticates with its own token on the Host.",
                         leading: {
-                            Image(systemName: "iphone")
+                            WarrenKubaiIcon(systemName: "iphone")
                                 .font(.system(size: 14))
                                 .foregroundStyle(palette.inkQuiet)
                                 .frame(width: 18)
@@ -311,7 +311,7 @@ extension WarrenDesktopSettingsView {
                     } label: {
                         let copied = copyFeedback.confirms(Self.remoteShareCopySource)
                         HStack(spacing: 6) {
-                            Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.system(size: 11))
+                            WarrenKubaiIcon(systemName: copied ? "checkmark" : "doc.on.doc").font(.system(size: 11))
                             Text(copied ? "Copied" : "Copy App Link")
                         }
                     }
@@ -322,7 +322,7 @@ extension WarrenDesktopSettingsView {
                         } label: {
                             let copied = copyFeedback.confirms(Self.remoteShareWebCopySource)
                             HStack(spacing: 6) {
-                                Image(systemName: copied ? "checkmark" : "globe").font(.system(size: 11))
+                                WarrenKubaiIcon(systemName: copied ? "checkmark" : "globe").font(.system(size: 11))
                                 Text(copied ? "Copied" : "Copy Web Link")
                             }
                         }

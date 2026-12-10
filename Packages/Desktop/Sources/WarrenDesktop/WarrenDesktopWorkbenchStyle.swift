@@ -189,7 +189,169 @@ enum WarrenDesktopSidebarMetrics {
 
     static let headerTrafficRowHeight: CGFloat = 30
     static let headerHostRowHeight: CGFloat = 44
-    static let footerHeight: CGFloat = 40
+    static let topBarHeight: CGFloat = 52
+    static let footerHeight: CGFloat = 38
+}
+
+/// Exact T3 Code surface, ink, and interaction tokens used by the full-bleed
+/// sidebar and top bar so dark mode layers `#0A0A0A` sidebar over `#000000`
+/// canvas and light mode layers `#FAFAFA` sidebar over `#FCFCFC` canvas.
+struct WarrenDesktopT3Theme {
+    let colorScheme: ColorScheme
+
+    var canvasBackground: Color {
+        colorScheme == .dark ? Color(warrenHex: 0x0000_00) : Color(warrenHex: 0xFCFC_FC)
+    }
+
+    var sidebarBackground: Color {
+        colorScheme == .dark ? Color(warrenHex: 0x0A0A_0A) : Color(warrenHex: 0xFAFA_FA)
+    }
+
+    var terminalBackground: Color {
+        colorScheme == .dark ? Color(warrenHex: 0x0000_00) : Color(warrenHex: 0xFCFC_FC)
+    }
+
+    var hairline: Color {
+        colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.08)
+    }
+
+    var foreground: Color {
+        colorScheme == .dark ? Color(warrenHex: 0xF5F5_F5) : Color(warrenHex: 0x1818_1B)
+    }
+
+    var recededTitle: Color {
+        colorScheme == .dark
+            ? Color(warrenHex: 0xF5F5_F5).opacity(0.75)
+            : Color(warrenHex: 0x1818_1B).opacity(0.75)
+    }
+
+    var mutedLabel: Color {
+        colorScheme == .dark ? Color(warrenHex: 0xC4C4_C8) : Color(warrenHex: 0x5252_5B)
+    }
+
+    var secondaryLabel: Color {
+        colorScheme == .dark ? Color(warrenHex: 0xA3A3_A3) : Color(warrenHex: 0x7171_7A)
+    }
+
+    var iconIdle: Color {
+        colorScheme == .dark ? Color(warrenHex: 0xA3A3_A3) : Color(warrenHex: 0x7171_7A)
+    }
+
+    var rowHover: Color {
+        colorScheme == .dark ? Color(warrenHex: 0x1111_11) : Color.black.opacity(0.04)
+    }
+
+    var rowActive: Color {
+        colorScheme == .dark ? Color(warrenHex: 0x1717_17) : Color.white
+    }
+
+    var rowRecede: Color {
+        .clear
+    }
+
+    var rowActiveBorder: Color {
+        colorScheme == .dark ? .clear : Color.black.opacity(0.08)
+    }
+
+    /// T3 `--success-foreground`: Tailwind `emerald-400` / `emerald-700`.
+    var doneTint: Color {
+        colorScheme == .dark ? Color(warrenHex: 0x34D3_99) : Color(warrenHex: 0x0478_57)
+    }
+
+    /// T3 `--info-foreground`: Tailwind `blue-400` / `blue-700`.
+    var workingTint: Color {
+        colorScheme == .dark ? Color(warrenHex: 0x60A5_FA) : Color(warrenHex: 0x1D4E_D8)
+    }
+
+    /// T3 `--error-foreground`: Tailwind `red-400` / `red-700`.
+    var failedTint: Color {
+        colorScheme == .dark ? Color(warrenHex: 0xF871_71) : Color(warrenHex: 0xB91C_1C)
+    }
+
+    /// Whisper-quiet desaturated tints for single-icon session status marks in
+    /// the sidebar feed — legible at a glance without neon saturation.
+    var quietDoneTint: Color {
+        colorScheme == .dark ? Color(warrenHex: 0x6F9E_87).opacity(0.82) : Color(warrenHex: 0x3D7A_5E).opacity(0.78)
+    }
+
+    var quietWorkingTint: Color {
+        colorScheme == .dark ? Color(warrenHex: 0x7E9B_BD).opacity(0.88) : Color(warrenHex: 0x4A6D_96).opacity(0.82)
+    }
+
+    var quietWaitingTint: Color {
+        colorScheme == .dark ? Color(warrenHex: 0xBFA2_70).opacity(0.85) : Color(warrenHex: 0x9C75_36).opacity(0.82)
+    }
+
+    var quietFailedTint: Color {
+        colorScheme == .dark ? Color(warrenHex: 0xC47B_7B).opacity(0.88) : Color(warrenHex: 0xA84A_4A).opacity(0.84)
+    }
+
+    var settledBadgeFill: Color {
+        colorScheme == .dark ? Color.white.opacity(0.07) : Color.black.opacity(0.06)
+    }
+
+    var settledBadgeText: Color {
+        colorScheme == .dark ? Color(warrenHex: 0x7A7A_80) : Color(warrenHex: 0x7171_7A)
+    }
+
+    /// T3 `--primary`: brand accent blue for active toggles, primary actions, and focus rings.
+    var primary: Color {
+        colorScheme == .dark ? Color(warrenHex: 0x346B_F1) : Color(warrenHex: 0x1B4E_D8)
+    }
+
+    /// T3 warning amber.
+    var warningTint: Color {
+        colorScheme == .dark ? Color(warrenHex: 0xFBBF_24) : Color(warrenHex: 0xD977_06)
+    }
+
+    /// Quietest neutral text tier (`neutral-500` / `zinc-400`).
+    var faintLabel: Color {
+        colorScheme == .dark ? Color(warrenHex: 0x7373_73) : Color(warrenHex: 0xA1A1_AA)
+    }
+
+    /// Secondary sidebar nav items and group headings (`secondaryLabel` × 0.80 over `#0A0A0A` ≈ `#848484`–`#868686`).
+    var sidebarSecondaryLabel: Color {
+        colorScheme == .dark ? secondaryLabel.opacity(0.81) : secondaryLabel
+    }
+
+    var sidebarHeadingLabel: Color {
+        colorScheme == .dark ? secondaryLabel.opacity(0.80) : secondaryLabel
+    }
+
+    /// Settings grouped card surface (`bg-card/40` over `#000000` -> `#070707`, white in light).
+    var settingsCardFill: Color {
+        colorScheme == .dark ? Color(warrenHex: 0x0707_07) : .white
+    }
+
+    /// Settings card hairline (`#131313` over `#070707` in dark, `black/8%` in light).
+    var settingsCardBorder: Color {
+        colorScheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.08)
+    }
+
+    /// Settings internal row divider (`#111111` over `#070707` in dark, `black/6%` in light).
+    var settingsRowDivider: Color {
+        colorScheme == .dark ? Color.white.opacity(0.04) : Color.black.opacity(0.06)
+    }
+
+    /// Segmented control track (`input/40` `#0B0B0B` in dark, `#F4F4F5` in light).
+    var segmentedTrack: Color {
+        colorScheme == .dark ? Color(warrenHex: 0x0B0B_0B) : Color(warrenHex: 0xF4F4_F5)
+    }
+
+    /// Segmented control active pill (`input/72` `#141414` in dark, white in light).
+    var segmentedSelected: Color {
+        colorScheme == .dark ? Color(warrenHex: 0x1414_14) : .white
+    }
+
+    /// Segmented control hairline border.
+    var segmentedBorder: Color {
+        colorScheme == .dark ? Color.white.opacity(0.08) : Color(warrenHex: 0xD4D4_D8)
+    }
+
+    /// Light-mode control border (`zinc-300`), dark-mode subtle hairline.
+    var controlBorder: Color {
+        colorScheme == .dark ? Color.white.opacity(0.11) : Color(warrenHex: 0xD4D4_D8)
+    }
 }
 
 extension WarrenColorTokens {
@@ -261,8 +423,8 @@ enum WarrenDesktopTreeTypography {
     /// its tiers apart. Projects and Tasks are the rows a person reads first,
     /// so their names take Avenir Next. Only Latin runs change; a Chinese run
     /// keeps the system face, as Avenir Next has no CJK glyphs.
-    static let groupName = Font.custom("AvenirNext-Medium", size: groupNameSize)
-    static let groupNameWide = Font.system(size: groupNameWideSize, weight: .medium)
+    static var groupName: Font { WarrenTypography.ui(size: groupNameSize, weight: .medium) }
+    static var groupNameWide: Font { WarrenTypography.ui(size: groupNameWideSize, weight: .medium) }
     /// A Session's title, the group name's size in regular weight.
     ///
     /// It used to be 13 against an 11.5 second line: a 1.13× step, which the eye
@@ -270,53 +432,29 @@ enum WarrenDesktopTreeTypography {
     /// name. 13.5 against 11 is 1.23×, and weight still separates a group name
     /// from a title at the same size. Regular, not medium: a column of medium
     /// titles read heavier than the project names above them.
-    static let sessionTitle = Font.system(size: 13.5, weight: .regular)
-    static let sessionTitleWide = Font.system(size: 13, weight: .regular)
+    static var sessionTitle: Font { WarrenTypography.ui(size: 13.5, weight: .regular) }
+    static var sessionTitleWide: Font { WarrenTypography.ui(size: 13, weight: .regular) }
     /// A branch name: proportional, like every other label in the tree.
-    ///
-    /// Monospaced was a mistake here. The ref is not code anyone reads
-    /// character by character, and in a column of proportional text a cell of
-    /// fixed-width glyphs read as an import - while costing about a seventh of
-    /// the row's width, which is what pushed long names into losing their tail.
-    /// Medium weight, because the name heads the Sessions under it and the line
-    /// above is the previous block's activity line at the same ink.
-    ///
-    /// Set in Avenir Next Condensed: it belongs to the project name's family,
-    /// so the two read as one block, and its narrower glyphs leave long refs
-    /// more of their letters.
-    static let branchName = WarrenTypography.branchName
-    static let branchNameWide = Font.system(size: 11, weight: .medium)
+    static var branchName: Font { WarrenTypography.branchName }
+    static var branchNameWide: Font { WarrenTypography.ui(size: 11, weight: .medium) }
     /// The project a Task's worktree belongs to, ahead of its branch.
-    static let worktreeProjectName = Font.system(size: 11.5, weight: .medium)
+    static var worktreeProjectName: Font { WarrenTypography.ui(size: 11.5, weight: .medium) }
     /// "N idle worktrees" and "N inactive projects".
-    ///
-    /// Both in Avenir Next, the branch names' family, in italic: the row is a
-    /// note about the rows it folds, not one more name, and the slant says so
-    /// without another shade of grey. The count is upright and tabular.
-    static let foldedCount = Font.custom("AvenirNext-Italic", size: 12)
-    static let foldedCountNumber = Font.custom("AvenirNext-Medium", size: 12).monospacedDigit()
-    static let inactiveProjectName = Font.system(size: 11.5, weight: .regular)
+    static var foldedCount: Font { WarrenTypography.ui(size: 12, weight: .regular).italic() }
+    static var foldedCountNumber: Font { WarrenTypography.ui(size: 12, weight: .medium).monospacedDigit() }
+    static var inactiveProjectName: Font { WarrenTypography.ui(size: 11.5, weight: .regular) }
     /// Times and counts: SF Mono, so a column of them lines up. One step under
     /// the second line, and large enough to stay legible on `t4`.
     static let age = Font.system(size: 11, weight: .regular, design: .monospaced)
     /// The Projects / Tasks tabs, and the count after each.
-    ///
-    /// Seravek, a humanist sans: Avenir's geometric capitals stood apart from
-    /// the lowercase in a mixed-case word like "Projects", and Seravek's do
-    /// not. The count keeps the family with tabular digits, so a changing
-    /// number does not shift the tab beside it.
-    ///
-    /// Regular and medium, not medium and bold: the tabs sit above every row,
-    /// and a bold heading there took the eye before the list did. Ink and the
-    /// underline already mark the selected tab.
-    static let tabTitle = Font.custom("Seravek", size: 14)
-    static let tabTitleSelected = Font.custom("Seravek-Medium", size: 14)
-    static let tabCount = Font.custom("Seravek", size: 12).monospacedDigit()
+    static var tabTitle: Font { WarrenTypography.ui(size: 13.5, weight: .regular) }
+    static var tabTitleSelected: Font { WarrenTypography.ui(size: 13.5, weight: .medium) }
+    static var tabCount: Font { WarrenTypography.ui(size: 12, weight: .regular).monospacedDigit() }
     /// The `⌘T` hint on the Task worktree a new Session opens in.
     static let keyHint = Font.system(size: 11, weight: .medium, design: .monospaced)
     /// A section heading where one remains: the multi-Host "Projects · Hosts".
-    static let sectionTitle = Font.system(size: 11.5, weight: .semibold)
-    static let sectionCount = Font.system(size: 11, weight: .medium).monospacedDigit()
+    static var sectionTitle: Font { WarrenTypography.ui(size: 11.5, weight: .semibold) }
+    static var sectionCount: Font { WarrenTypography.ui(size: 11, weight: .medium).monospacedDigit() }
 
     /// A project or task name drawn script by script, so a Chinese name and an
     /// English one share one optical size on their rows.
@@ -492,7 +630,7 @@ struct WarrenDesktopTreeChevron: View {
 
     var body: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
-        Image(systemName: "chevron.down")
+        WarrenKubaiIcon(systemName: "chevron.down")
             .font(.system(size: 8, weight: .bold))
             .foregroundStyle(color ?? tokens.treeChevron)
             .rotationEffect(.degrees(isExpanded ? 0 : -90))
@@ -731,22 +869,94 @@ struct WarrenDesktopProjectAvatar: View {
     /// Whether the tile carries the name's initial. A tile too small to read
     /// it is a solid swatch of the project's colour instead.
     var showsInitial = true
+    /// How many letters to render in the monogram (`1` for compact tree tiles,
+    /// `2` for feed badges like `PN` or `T3`).
+    var monogramLength: Int = 1
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.warrenWindowMaterial) private var windowMaterial
 
     var body: some View {
-        let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
-        let tint = Self.tint(for: identity, in: tokens)
-        Text(showsInitial ? String(name.prefix(1)).uppercased() : "")
-            .font(.system(size: size * 0.56, weight: .bold))
+        let tint = Self.t3Tint(for: identity, colorScheme: colorScheme)
+        let label = showsInitial ? Self.monogram(for: name, length: monogramLength) : ""
+        let fontRatio: CGFloat = label.count > 1 ? 0.46 : 0.58
+        Text(label)
+            .font(.system(size: size * fontRatio, weight: .bold, design: .monospaced))
             .foregroundStyle(tint)
             .frame(width: size, height: size)
             .background(
-                tint.opacity(showsInitial ? (colorScheme == .dark ? 0.18 : 0.14) : 0.55),
-                in: RoundedRectangle(cornerRadius: cornerRadius ?? size * 5 / 18, style: .continuous)
+                tint.opacity(showsInitial ? (colorScheme == .dark ? 0.16 : 0.13) : 0.55),
+                in: RoundedRectangle(cornerRadius: cornerRadius ?? size * 0.25, style: .continuous)
             )
             .accessibilityHidden(true)
+    }
+
+    static func monogram(for name: String, length: Int) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        if length <= 1 {
+            return String(trimmed.prefix(1)).uppercased()
+        }
+        let segments = trimmed
+            .split { $0 == " " || $0 == "-" || $0 == "_" || $0 == "." || $0 == "/" }
+            .filter { !$0.isEmpty }
+        if segments.count >= 2 {
+            let first = String(segments[0].prefix(1))
+            let second = String(segments[1].prefix(1))
+            return (first + second).uppercased()
+        }
+        let chars = Array(trimmed)
+        if chars.count <= 2 {
+            return trimmed.uppercased()
+        }
+        // Prefer letter + digit (e.g. "t3code" -> "T3") or camelCase boundary
+        // (e.g. "postPlan" -> "PP").
+        if chars[1].isNumber {
+            return String(chars.prefix(2)).uppercased()
+        }
+        if let upper = chars.dropFirst().first(where: { $0.isUppercase }) {
+            return "\(chars[0])\(upper)".uppercased()
+        }
+        return String(chars.prefix(2)).uppercased()
+    }
+
+    /// T3 Code's vivid Tailwind `-400` (dark) / `-600` (light) project icon palette,
+    /// indexed by a stable hash of the project's identity.
+    static func t3Tint(for identity: String, colorScheme: ColorScheme) -> Color {
+        let darkPalette: [UInt32] = [
+            0x34D3_99, // emerald-400
+            0xA78B_FA, // violet-400
+            0x60A5_FA, // blue-400
+            0xFB71_85, // rose-400
+            0xFBBF_24, // amber-400
+            0x22D3_EE, // cyan-400
+            0xFB92_3C, // orange-400
+            0xE879_F9, // fuchsia-400
+            0x2DD4_BF, // teal-400
+            0x38BD_F8, // sky-400
+            0x818C_F8, // indigo-400
+            0xF472_B6, // pink-400
+            0xA3E6_35, // lime-400
+            0xF871_71, // red-400
+        ]
+        let lightPalette: [UInt32] = [
+            0x0596_69, // emerald-600
+            0x7C3A_ED, // violet-600
+            0x2563_EB, // blue-600
+            0xE11D_48, // rose-600
+            0xD977_06, // amber-600
+            0x0891_B2, // cyan-600
+            0xEA58_0C, // orange-600
+            0xC026_D3, // fuchsia-600
+            0x0D94_88, // teal-600
+            0x0284_C7, // sky-600
+            0x4F46_E5, // indigo-600
+            0xDB27_77, // pink-600
+            0x65A3_0D, // lime-600
+            0xDC26_26, // red-600
+        ]
+        let hexes = colorScheme == .dark ? darkPalette : lightPalette
+        return Color(warrenHex: hexes[stableIndex(for: identity, count: hexes.count)])
     }
 
     /// The identity palette indexed by a stable hash of the project's ID, so a
@@ -767,16 +977,12 @@ struct WarrenDesktopProjectAvatar: View {
     }
 }
 
-/// A Session's app icon: its brand's mark in white on a tile of the brand's
-/// colour, the badge every Session wears in the tree, on its Tab, and in its
-/// pane header.
-///
-/// Every badge is the same tile whatever it holds, so a row of mixed Agents
-/// and programs reads as one row of app icons.
+/// A Session's display icon: a crisp vector brand/program glyph used across
+/// the sidebar, top split bar, tabs, pane headers, folded rail, command
+/// palette, presets, and settings.
 public struct WarrenDesktopSessionKindBadge: View {
     let icon: WarrenDesktopAppIcon
     var size: CGFloat = WarrenDesktopSidebarMetrics.sessionIconSize
-    @Environment(\.displayScale) private var displayScale
 
     init(icon: WarrenDesktopAppIcon, size: CGFloat = WarrenDesktopSidebarMetrics.sessionIconSize) {
         self.icon = icon
@@ -791,42 +997,10 @@ public struct WarrenDesktopSessionKindBadge: View {
         self.init(icon: WarrenDesktopAppIcon.resolve(session), size: size)
     }
 
-    /// The mark's share of the tile. Simple Icons and LobeHub marks both fill
-    /// their 24pt canvas edge to edge, so one ratio sizes them alike.
-    static let glyphRatio: CGFloat = 0.62
-    static let cornerRatio: CGFloat = 0.27
-
     public var body: some View {
-        let shape = RoundedRectangle(cornerRadius: size * Self.cornerRatio, style: .continuous)
-        shape
-            .fill(icon.tileColor)
-            .overlay { glyph }
-            // Keeps a near-black tile's edge on the dark card. One device
-            // pixel: 0.5pt is a pixel on Retina but a blurred half pixel at 1x.
-            .overlay { shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 1 / displayScale) }
+        WarrenDesktopAppIconGlyph(icon: icon, size: size)
             .frame(width: size, height: size)
             .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private var glyph: some View {
-        let side = size * Self.glyphRatio
-        if let name = icon.resourceName,
-           let image = WarrenPresetIconCache.shared.image(named: name, template: icon.drawsWhiteGlyph) {
-            Image(nsImage: image)
-                .resizable()
-                .scaledToFit()
-                .foregroundStyle(Color.white)
-                .frame(width: side, height: side)
-        } else if case .browser = icon {
-            Image(systemName: "globe")
-                .font(.system(size: size * 0.56, weight: .semibold))
-                .foregroundStyle(Color.white)
-        } else {
-            Text(String(icon.displayName.prefix(1)).uppercased())
-                .font(.system(size: size * 0.52, weight: .bold))
-                .foregroundStyle(Color.white)
-        }
     }
 }
 
@@ -917,7 +1091,7 @@ struct WarrenDesktopTaskGlyph: View {
     var color: Color
 
     var body: some View {
-        Image(systemName: "flag")
+        WarrenKubaiIcon(systemName: "flag")
             .font(.system(size: size, weight: .medium))
             .foregroundStyle(color)
             .accessibilityHidden(true)

@@ -2,9 +2,11 @@ package server
 
 import (
 	"context"
+	"os"
 	"sync"
 	"testing"
 
+	"github.com/abcdlsj/warren/Headless/internal/agent"
 	"github.com/abcdlsj/warren/Headless/internal/api"
 )
 
@@ -559,5 +561,85 @@ func TestACPAgentProviderRegistrationAndHandle(t *testing.T) {
 		Session:   api.Session{ID: "sess-acp-3", Kind: "pi", RuntimeKind: runtimeKindACP},
 	}); err == nil {
 		t.Fatal("ACP handle was created for a provider without an ACP server")
+	}
+}
+
+func TestShellOverlayRevertsToShellOnCLIExit(t *testing.T) {
+	t.Setenv("WARREN_DATA_DIR", t.TempDir())
+	state := newStateWithSession(t, "shell-overlay-exit", "runtime-shell-overlay-exit")
+	session := state.Snapshot().Sessions[0]
+	session.Kind = "shell"
+	if err := state.Update(func(value *api.State) error { value.Sessions[0] = session; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	provider := &lifecycleTestProvider{kind: "claude", key: "claude-overlay", ready: true}
+	service := &Service{Store: state, AgentProviders: NewAgentProviderRegistry(provider)}
+	ctx := context.Background()
+
+	// Launching claude inside a shell writes a binding and promotes AgentProvider.
+	if err := agent.WriteBinding(agent.BindPath(session.ID), agent.Binding{
+		Provider:       "claude",
+		SessionID:      "claude-turn-1",
+		TranscriptPath: "/tmp/claude-turn-1.jsonl",
+	}); err != nil {
+		t.Fatalf("write binding: %v", err)
+	}
+	if _, err := service.ensureAgent(ctx, session); err != nil {
+		t.Fatalf("ensureAgent promote: %v", err)
+	}
+	promoted, ok := service.Session(session.ID)
+	if !ok || promoted.AgentProvider != "claude" {
+		t.Fatalf("after promote: agentProvider = %q, want claude", promoted.AgentProvider)
+	}
+
+	// Exiting claude writes SessionEnd (exited) -> next ensure reverts to shell
+	// and removes stale bind/state files so restart stays shell.
+	if err := agent.WriteAgentState(agent.StatePath(session.ID), "claude-turn-1", api.AgentStatus{
+		Activity: api.AgentActivityExited,
+	}); err != nil {
+		t.Fatalf("write exited state: %v", err)
+	}
+	if _, err := service.ensureAgent(ctx, promoted); err != nil {
+		t.Fatalf("ensureAgent revert: %v", err)
+	}
+	reverted, ok := service.Session(session.ID)
+	if !ok || reverted.Kind != "shell" || reverted.AgentProvider != "" {
+		t.Fatalf("after exit: kind=%q agentProvider=%q, want shell / empty", reverted.Kind, reverted.AgentProvider)
+	}
+	if status := service.agentStatus(session.ID); status.Activity != "" {
+		t.Fatalf("after exit: agentStatus = %#v, want empty", status)
+	}
+	if _, err := os.Stat(agent.BindPath(session.ID)); !os.IsNotExist(err) {
+		t.Fatalf("bind file still exists after exit: err=%v", err)
+	}
+
+	// A second reconcile (simulating daemon/app restart) keeps it a shell.
+	if _, err := service.ensureAgent(ctx, reverted); err != nil {
+		t.Fatalf("ensureAgent after restart: %v", err)
+	}
+	stillShell, _ := service.Session(session.ID)
+	if stillShell.AgentProvider != "" {
+		t.Fatalf("after restart: agentProvider = %q, want empty", stillShell.AgentProvider)
+	}
+
+	// Starting claude again promotes back to claude.
+	if err := agent.WriteBinding(agent.BindPath(session.ID), agent.Binding{
+		Provider:       "claude",
+		SessionID:      "claude-turn-2",
+		TranscriptPath: "/tmp/claude-turn-2.jsonl",
+	}); err != nil {
+		t.Fatalf("write second binding: %v", err)
+	}
+	if err := agent.WriteAgentState(agent.StatePath(session.ID), "claude-turn-2", api.AgentStatus{
+		Activity: api.AgentActivityReady,
+	}); err != nil {
+		t.Fatalf("write ready state: %v", err)
+	}
+	if _, err := service.ensureAgent(ctx, stillShell); err != nil {
+		t.Fatalf("ensureAgent re-promote: %v", err)
+	}
+	repromoted, _ := service.Session(session.ID)
+	if repromoted.AgentProvider != "claude" {
+		t.Fatalf("after re-promote: agentProvider = %q, want claude", repromoted.AgentProvider)
 	}
 }

@@ -60,7 +60,7 @@ public extension WarrenPalette {
     /// caller stay appearance-blind.
     var chromeSurface: WarrenRGB {
         switch appearance {
-        case .dark: background.mixed(with: foreground, 0.045)
+        case .dark: background.mixed(with: foreground, 0.030)
         case .light: background.mixed(with: recess, 0.62)
         }
     }
@@ -69,7 +69,7 @@ public extension WarrenPalette {
     /// covers a card rather than sitting on the window.
     var peekSurface: WarrenRGB {
         switch appearance {
-        case .dark: background.mixed(with: foreground, 0.02)
+        case .dark: background.mixed(with: foreground, 0.020)
         case .light: background
         }
     }
@@ -77,15 +77,15 @@ public extension WarrenPalette {
     /// Text fields and other editable wells, which recede instead of lifting.
     var inputSurface: WarrenRGB {
         switch appearance {
-        case .dark: background.mixed(with: foreground, 0.03)
+        case .dark: background.mixed(with: foreground, 0.020)
         case .light: background.mixed(with: recess, 0.10)
         }
     }
 
-    /// Menus, popovers, dialogs: the surface that floats highest.
+    /// Menus, popovers, dialogs: the surface that floats highest (`#111111` in dark).
     var popoverSurface: WarrenRGB {
         switch appearance {
-        case .dark: background.mixed(with: foreground, 0.065)
+        case .dark: background.mixed(with: foreground, 0.046)
         case .light: background
         }
     }
@@ -94,47 +94,47 @@ public extension WarrenPalette {
     /// segmented control's track).
     var mutedSurface: WarrenRGB {
         switch appearance {
-        case .dark: background.mixed(with: foreground, 0.075)
+        case .dark: background.mixed(with: foreground, 0.046)
         case .light: recess
         }
     }
 
-    /// The hairline around a card on the window backdrop.
+    /// The hairline around a card on the window backdrop (≈ white 8% over `#000000`).
     var border: WarrenRGB {
         switch appearance {
-        case .dark: background.mixed(with: foreground, 0.085)
+        case .dark: background.mixed(with: foreground, 0.060)
         case .light: recess.mixed(with: foreground, 0.045)
         }
     }
 
-    /// The control boundary: one step louder than `border`, still neutral.
+    /// The control boundary: one step louder than `border` (≈ white 11% over `#000000`).
     var ring: WarrenRGB {
         switch appearance {
-        case .dark: background.mixed(with: foreground, 0.20)
+        case .dark: background.mixed(with: foreground, 0.095)
         case .light: recess.mixed(with: foreground, 0.13)
         }
     }
 
     /// Secondary ink: a selected workspace's title, a live Session's name.
     var ink2: WarrenRGB { background.mixed(with: foreground, 0.89) }
-    /// Supporting ink: quiet labels and descriptions.
+    /// Supporting ink: quiet labels and descriptions (`#A3A3A3` T3 neutral-400 in dark).
     ///
     /// Paper takes one more step than Ember. The same fraction that clears AA
     /// on a near-black ground lands just under it on white, because contrast is
     /// measured against the ground and paper's ground is the bright end.
     var ink3: WarrenRGB {
         switch appearance {
-        case .dark: background.mixed(with: foreground, 0.585)
+        case .dark: background.mixed(with: foreground, 0.657)
         case .light: background.mixed(with: foreground, 0.62)
         }
     }
-    /// Metadata ink: the quietest tier that is still read as text.
+    /// Metadata ink: the quietest tier that is still read as text (`#737373` T3 neutral-500 in dark).
     ///
     /// Paper steps closer to its ink so keycaps and quiet metadata clear the
     /// 3:1 legibility floor on white instead of fading out as on a dark ground.
     var ink4: WarrenRGB {
         switch appearance {
-        case .dark: background.mixed(with: foreground, 0.365)
+        case .dark: background.mixed(with: foreground, 0.45)
         case .light: background.mixed(with: foreground, 0.50)
         }
     }
@@ -149,7 +149,7 @@ public extension WarrenPalette {
     var sidebarTextBase: WarrenRGB {
         switch appearance {
         case .dark: background.mixed(with: foreground, 0.72)
-        case .light: background.mixed(with: foreground, 0.86)
+        case .light: background.mixed(with: foreground, 0.88)
         }
     }
 
@@ -168,18 +168,19 @@ public extension WarrenPalette {
 // MARK: - Authored themes
 
 public extension WarrenPalette {
-    /// The Workbench spec's neutral dark: #0B0B0B cards on a black window.
+    /// The Workbench spec's neutral dark: `#060606` cards on a `#000000` canvas,
+    /// `#F5F5F5` T3 neutral-100 ink.
     static let neutralDark = WarrenPalette(
         appearance: .dark,
-        background: .hex(0x0B0B_0B),
-        foreground: .hex(0xEDED_ED),
+        background: .hex(0x0606_06),
+        foreground: .hex(0xF5F5_F5),
         recess: .hex(0x0000_00),
         highlight: .hex(0xE078_50),
         destructive: .hex(0xCC44_44),
         success: .hex(0x7EC6_99),
         warning: .hex(0xE5C0_7B),
-        info: .hex(0x61AF_EF),
-        link: .hex(0x7EC0_F5),
+        info: .hex(0x6D92_F5),
+        link: .hex(0x346B_F1),
         amber: .hex(0xF59E_0B),
         // The one low-saturation identity palette: Host sections and split
         // groups both index it, so the two features cannot drift into
@@ -213,14 +214,14 @@ public extension WarrenPalette {
     static let emberPaper = WarrenPalette(
         appearance: .light,
         background: .hex(0xFFFF_FF),
-        foreground: .hex(0x1C19_17),
+        foreground: .hex(0x1414_16),
         recess: .hex(0xEBE7_E3),
         highlight: .hex(0xB752_2C),
         destructive: .hex(0xB326_1E),
         success: .hex(0x2F7D_51),
         warning: .hex(0x8A5A_00),
-        info: .hex(0x1C6F_B8),
-        link: .hex(0x1B6E_C2),
+        info: .hex(0x3A63_DB),
+        link: .hex(0x1B4E_D8),
         amber: .hex(0x8A5A_00),
         identityTints: [
             .hex(0x2F6E_90),

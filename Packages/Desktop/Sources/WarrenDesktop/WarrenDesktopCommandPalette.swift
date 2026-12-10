@@ -139,9 +139,8 @@ struct WarrenDesktopCommandPalette: View {
             footer(palette: palette)
         }
         .frame(width: width)
-        // The dialog family's surface and radius: the palette is the one
-        // dialog without a title block, not a menu.
-        .warrenPresentationSurface(role: .commandSurface, cornerRadius: WarrenRadius.large)
+        // The dialog family's glass surface and 16pt radius (`rounded-2xl`).
+        .warrenPresentationSurface(role: .commandSurface)
         .onExitCommand(perform: onDismiss)
         .onChange(of: projection) { newProjection in
             rebuildIndex(for: newProjection)
@@ -209,7 +208,9 @@ struct WarrenDesktopCommandPalette: View {
             WarrenOverflowFadeScrollView(
                 .vertical,
                 fadeLength: WarrenLayoutMetrics.sidebarScrollFadeLength,
-                surface: tokens.popoverSurface
+                surface: colorScheme == .dark
+                    ? Color.black.opacity(0.80)
+                    : Color(warrenHex: 0xFCFC_FC).opacity(0.82)
             ) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(rows) { row in
@@ -241,7 +242,7 @@ struct WarrenDesktopCommandPalette: View {
 
     private func inputRow(palette: WarrenDesktopMenuPalette) -> some View {
         HStack(spacing: WarrenSpacing.medium) {
-            Image(systemName: "magnifyingglass")
+            WarrenKubaiIcon(systemName: "magnifyingglass")
                 .font(.system(size: 15, weight: .regular))
                 .foregroundStyle(palette.icon)
                 .frame(width: 18, height: 18)
@@ -398,7 +399,7 @@ struct WarrenDesktopCommandPalette: View {
                 }
 
                 if row.status == .pinned {
-                    Image(systemName: "pin.fill")
+                    WarrenKubaiIcon(systemName: "pin.fill")
                         .font(.system(size: 9, weight: .regular))
                         .foregroundStyle(palette.secondaryGlyph)
                         .accessibilityHidden(true)
@@ -434,7 +435,7 @@ struct WarrenDesktopCommandPalette: View {
             // The same app icon the Session wears in the tree and on its Tab.
             WarrenDesktopSessionKindBadge(kind: kind, size: WarrenDesktopMenuMetrics.iconSize)
         } else {
-            Image(systemName: row.kind.systemImage)
+            WarrenKubaiIcon(systemName: row.kind.systemImage)
                 .font(.system(size: 13, weight: .regular))
                 .foregroundStyle(isSelected ? palette.iconHover : palette.icon)
                 .accessibilityHidden(true)

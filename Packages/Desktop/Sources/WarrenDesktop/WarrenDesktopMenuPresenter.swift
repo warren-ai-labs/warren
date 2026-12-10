@@ -29,6 +29,9 @@ final class WarrenDesktopMenuCenter: ObservableObject {
         let id = UUID()
         let content: Content
         let anchor: CGPoint
+        /// Full frame of the anchor control when known, so `.auto` flipping
+        /// above clears the control instead of overlapping it.
+        var anchorRect: CGRect? = nil
         let title: String?
         let width: CGFloat
         let edge: WarrenDesktopMenuEdge
@@ -40,6 +43,9 @@ final class WarrenDesktopMenuCenter: ObservableObject {
     }
 
     @Published var request: Request?
+    /// Weak reference to the overlay's host NSView so presenters convert their
+    /// live AppKit frame directly into the menu layer's coordinate space.
+    weak var coordinateView: NSView?
 
     func present(
         _ actions: [WarrenDesktopContextMenuAction],
@@ -60,6 +66,7 @@ final class WarrenDesktopMenuCenter: ObservableObject {
     func presentPanel(
         _ panel: AnyView,
         at anchor: CGPoint,
+        anchorRect: CGRect? = nil,
         width: CGFloat,
         title: String? = nil,
         edge: WarrenDesktopMenuEdge = .auto,
@@ -68,6 +75,7 @@ final class WarrenDesktopMenuCenter: ObservableObject {
         let request = Request(
             content: .panel(panel),
             anchor: anchor,
+            anchorRect: anchorRect,
             title: title,
             width: width,
             edge: edge,
@@ -170,21 +178,25 @@ struct WarrenDesktopMenuPanelBindingModifier<Panel: View>: ViewModifier {
                 value: WarrenDesktopMenuPanelContentKey.live(presentedID, in: center, panel: panel)
             )
             .background {
-                // The anchor is read when the panel opens, as the tap-opened
-                // modifiers read theirs. Tracking the frame instead ran a
-                // callback and a state write on every frame a scroll moved the
-                // view, and every sidebar Session row carries one of these.
-                GeometryReader { geo in
-                    let _ = frameReader.read = { geo.frame(in: .global) }
-                    Color.clear
+                // Live AppKit anchor (scroll-accurate) with GeometryReader fallback.
+                WarrenDesktopNSViewAnchor { view in
+                    frameReader.view = view
+                }
+                .overlay {
+                    GeometryReader { geo in
+                        let _ = frameReader.fallbackRead = { geo.frame(in: .global) }
+                        Color.clear
+                    }
                 }
             }
             .onChange(of: isPresented) { presented in
                 guard let center else { return }
                 if presented {
+                    let resolved = frameReader.read(in: center.coordinateView)
                     presentedID = center.presentPanel(
                         AnyView(panel()),
-                        at: anchorPoint(for: frameReader.read?() ?? .zero),
+                        at: anchorPoint(for: resolved.frame, pointer: resolved.pointer),
+                        anchorRect: resolved.frame,
                         width: width,
                         edge: edge,
                         isPassive: isPassive
@@ -198,21 +210,85 @@ struct WarrenDesktopMenuPanelBindingModifier<Panel: View>: ViewModifier {
             }
     }
 
-    private func anchorPoint(for frame: CGRect) -> CGPoint {
+    private func anchorPoint(for frame: CGRect, pointer: CGPoint?) -> CGPoint {
+        var x = frame.minX
+        if isPassive, let pointer, frame.width > width {
+            x = min(max(pointer.x - width / 2, frame.minX), frame.maxX - width)
+        }
         switch edge {
         case .above:
-            CGPoint(x: frame.minX, y: frame.minY - WarrenDesktopMenuMetrics.anchorGap)
+            return CGPoint(x: x, y: frame.minY - WarrenDesktopMenuMetrics.anchorGap)
         case .below, .auto:
-            CGPoint(x: frame.minX, y: frame.maxY + WarrenDesktopMenuMetrics.anchorGap)
+            return CGPoint(x: x, y: frame.maxY + WarrenDesktopMenuMetrics.anchorGap)
         }
     }
 }
 
-/// Reads a view's current frame on demand. It publishes nothing, so pointing
-/// it at the latest geometry during an update invalidates no view.
+/// Reads a view's live AppKit frame on demand (converting directly into the
+/// menu overlay's coordinate space so scrolling never leaves a stale anchor),
+/// falling back to `GeometryReader` when not yet attached to a window.
 @MainActor
 final class WarrenDesktopFrameReader {
-    var read: (() -> CGRect)?
+    weak var view: NSView?
+    var fallbackRead: (() -> CGRect)?
+
+    func read(in coordinateView: NSView?) -> (frame: CGRect, pointer: CGPoint?) {
+        if let view, let window = view.window {
+            let validCoordinateView: NSView? = {
+                guard let coordinateView,
+                      coordinateView.window === window,
+                      !coordinateView.bounds.isEmpty else { return nil }
+                return coordinateView
+            }()
+            let target = validCoordinateView ?? window.contentView
+            if let target {
+                let converted = target.convert(view.bounds, from: view)
+                let frame = Self.topLeftRect(converted, in: target)
+                let windowPoint = window.mouseLocationOutsideOfEventStream
+                let localPointer = target.convert(windowPoint, from: nil)
+                let pointer = Self.topLeftPoint(localPointer, in: target)
+                return (frame, pointer)
+            }
+        }
+        return (fallbackRead?() ?? .zero, nil)
+    }
+
+    static func topLeftRect(_ rect: NSRect, in view: NSView) -> CGRect {
+        if view.isFlipped {
+            return rect
+        }
+        return CGRect(
+            x: rect.minX,
+            y: view.bounds.height - rect.maxY,
+            width: rect.width,
+            height: rect.height
+        )
+    }
+
+    static func topLeftPoint(_ point: NSPoint, in view: NSView) -> CGPoint {
+        if view.isFlipped {
+            return point
+        }
+        return CGPoint(x: point.x, y: view.bounds.height - point.y)
+    }
+}
+
+private struct WarrenDesktopNSViewAnchor: NSViewRepresentable {
+    let onAttach: (NSView) -> Void
+
+    func makeNSView(context: Context) -> PassiveAnchorView {
+        let view = PassiveAnchorView()
+        onAttach(view)
+        return view
+    }
+
+    func updateNSView(_ nsView: PassiveAnchorView, context: Context) {
+        onAttach(nsView)
+    }
+
+    final class PassiveAnchorView: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
 }
 
 struct WarrenDesktopMenuPanelButtonModifier<Panel: View>: ViewModifier {
@@ -226,13 +302,14 @@ struct WarrenDesktopMenuPanelButtonModifier<Panel: View>: ViewModifier {
 
     func body(content: Content) -> some View {
         Button {
-            let frame = frameReader.read?() ?? .zero
+            let frame = frameReader.read(in: center?.coordinateView).frame
             presentedID = center?.presentPanel(
                 AnyView(panel()),
                 at: CGPoint(
                     x: frame.minX,
                     y: frame.maxY + WarrenDesktopMenuMetrics.anchorGap
                 ),
+                anchorRect: frame,
                 width: width,
                 title: title
             )
@@ -241,9 +318,14 @@ struct WarrenDesktopMenuPanelButtonModifier<Panel: View>: ViewModifier {
         }
         .buttonStyle(.plain)
         .background {
-            GeometryReader { geo in
-                let _ = frameReader.read = { geo.frame(in: .global) }
-                Color.clear
+            WarrenDesktopNSViewAnchor { view in
+                frameReader.view = view
+            }
+            .overlay {
+                GeometryReader { geo in
+                    let _ = frameReader.fallbackRead = { geo.frame(in: .global) }
+                    Color.clear
+                }
             }
         }
         .preference(
@@ -297,7 +379,7 @@ struct WarrenDesktopMenuButtonModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         Button {
-            let frame = frameReader.read?() ?? .zero
+            let frame = frameReader.read(in: center?.coordinateView).frame
             center?.present(
                 actions,
                 at: CGPoint(
@@ -311,9 +393,14 @@ struct WarrenDesktopMenuButtonModifier: ViewModifier {
         }
         .buttonStyle(.plain)
         .background {
-            GeometryReader { geo in
-                let _ = frameReader.read = { geo.frame(in: .global) }
-                Color.clear
+            WarrenDesktopNSViewAnchor { view in
+                frameReader.view = view
+            }
+            .overlay {
+                GeometryReader { geo in
+                    let _ = frameReader.fallbackRead = { geo.frame(in: .global) }
+                    Color.clear
+                }
             }
         }
     }
@@ -328,12 +415,27 @@ struct WarrenDesktopContextMenuModifier: ViewModifier {
         content.overlay {
             if !actions.isEmpty, let center {
                 GeometryReader { geo in
-                    WarrenDesktopRightClickCatcher { local in
-                        let origin = geo.frame(in: .global).origin
-                        center.present(
-                            actions,
-                            at: CGPoint(x: origin.x + local.x, y: origin.y + local.y)
-                        )
+                    WarrenDesktopRightClickCatcher { local, windowPoint, window in
+                        let anchor: CGPoint
+                        if let window {
+                            let validCoordinateView: NSView? = {
+                                guard let cv = center.coordinateView,
+                                      cv.window === window,
+                                      !cv.bounds.isEmpty else { return nil }
+                                return cv
+                            }()
+                            if let target = validCoordinateView ?? window.contentView {
+                                let converted = target.convert(windowPoint, from: nil)
+                                anchor = WarrenDesktopFrameReader.topLeftPoint(converted, in: target)
+                            } else {
+                                let origin = geo.frame(in: .global).origin
+                                anchor = CGPoint(x: origin.x + local.x, y: origin.y + local.y)
+                            }
+                        } else {
+                            let origin = geo.frame(in: .global).origin
+                            anchor = CGPoint(x: origin.x + local.x, y: origin.y + local.y)
+                        }
+                        center.present(actions, at: anchor)
                     }
                 }
                 .allowsHitTesting(true)
@@ -352,7 +454,17 @@ struct WarrenDesktopMenuOverlayModifier: ViewModifier {
             // The transition belongs on the layer, the view that is inserted
             // and removed; on a view inside it nothing ever runs. The animation
             // is keyed here because the presenters set the request bare.
+            //
+            // The coordinate anchor must always span the full overlay bounds
+            // even while `center.request == nil`; otherwise an empty ZStack
+            // shrinks it to 0x0 at the window's center and the first open
+            // converts every anchor into bogus coordinates.
             ZStack {
+                WarrenDesktopNSViewAnchor { view in
+                    center.coordinateView = view
+                }
+                .allowsHitTesting(false)
+
                 if let request = center.request {
                     WarrenDesktopMenuLayer(request: request, livePanel: livePanels[request.id]) {
                         center.dismiss()
@@ -367,6 +479,8 @@ struct WarrenDesktopMenuOverlayModifier: ViewModifier {
                     ))
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea()
             .animation(
                 WarrenDesktopPopMotion.animation(reduceMotion: reduceMotion),
                 value: center.request?.id
@@ -389,7 +503,7 @@ public enum WarrenDesktopMenuEdge: Sendable {
 /// underneath: it never hit-tests, it only watches the window's events and
 /// keeps the ones inside its own frame.
 struct WarrenDesktopRightClickCatcher: NSViewRepresentable {
-    let onRightClick: (CGPoint) -> Void
+    let onRightClick: (CGPoint, NSPoint, NSWindow?) -> Void
 
     func makeNSView(context: Context) -> CatcherView {
         let view = CatcherView()
@@ -406,7 +520,7 @@ struct WarrenDesktopRightClickCatcher: NSViewRepresentable {
     }
 
     final class CatcherView: NSView {
-        var onRightClick: ((CGPoint) -> Void)?
+        var onRightClick: ((CGPoint, NSPoint, NSWindow?) -> Void)?
 
         private var monitor: Any?
 
@@ -423,7 +537,7 @@ struct WarrenDesktopRightClickCatcher: NSViewRepresentable {
                     ? local
                     : CGPoint(x: local.x, y: self.bounds.height - local.y)
                 guard self.bounds.contains(local) else { return event }
-                self.onRightClick?(point)
+                self.onRightClick?(point, event.locationInWindow, window)
                 return nil
             }
         }
@@ -471,7 +585,10 @@ struct WarrenDesktopMenuLayer: View {
                         )
                     case .panel(let opened):
                         (livePanel ?? opened)
-                            .warrenMenuSurface(width: request.width)
+                            .warrenMenuSurface(
+                                width: request.width,
+                                shadowY: request.edge == .above ? -8 : 12
+                            )
                             // A panel's content rarely holds focus (the
                             // terminal keeps it), so its own Escape handling
                             // never fires; the layer closes it instead.
@@ -491,6 +608,7 @@ struct WarrenDesktopMenuLayer: View {
                         Color.clear.preference(key: WarrenDesktopMenuSizeKey.self, value: menuGeo.size)
                     }
                 }
+                .opacity(size == .zero ? 0 : 1)
                 .offset(x: placed.x, y: placed.y)
                 .allowsHitTesting(!request.isPassive)
             }
@@ -529,7 +647,8 @@ struct WarrenDesktopMenuLayer: View {
         case .auto:
             y = request.anchor.y
             if y + height > available.height - Self.edge {
-                let above = request.anchor.y - height
+                let topEdge = request.anchorRect.map { $0.minY - WarrenDesktopMenuMetrics.anchorGap } ?? request.anchor.y
+                let above = topEdge - height
                 y = above >= Self.edge ? above : max(Self.edge, available.height - Self.edge - height)
             }
         }
@@ -624,7 +743,7 @@ struct WarrenDesktopActionMenu: View {
             hotFromKeyboard = false
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: "chevron.left")
+                WarrenKubaiIcon(systemName: "chevron.left")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(WarrenDesktopMenuPalette.resolved(for: colorScheme).secondaryGlyph)
                     .frame(width: WarrenDesktopMenuMetrics.actionSize, height: WarrenDesktopMenuMetrics.actionSize)

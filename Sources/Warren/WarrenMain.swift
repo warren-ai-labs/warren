@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import GhosttyAdapter
+import WarrenDesignSystem
 import WarrenDesktop
 import WebKit
 
@@ -118,6 +119,8 @@ private final class WarrenAppDelegate: NSObject, NSApplicationDelegate, NSWindow
         forwardTerminationSignalsToAppKit()
         // Before the first window is built, so the initial paint is already in
         // the chosen appearance rather than flashing the default one.
+        WarrenTypography.registerInterfaceFonts()
+        WarrenInterfaceFontStore.shared.reload()
         WarrenDesktopAppearance.applyStoredMode()
         WarrenDesktopDockIcon.applyStoredColorway()
         launchDaemonMenuBar()
@@ -201,10 +204,6 @@ private final class WarrenAppDelegate: NSObject, NSApplicationDelegate, NSWindow
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        // First, because it is the only cleanup here whose subject outlives the
-        // process: a server left running is reparented to launchd and nothing
-        // afterwards can tell it apart from another instance's.
-        WarrenEmbeddedEditorServerReaper.endServersOwnedByCurrentProcess()
         updateCheckTask?.cancel()
         updateDownloadTask?.cancel()
         updateInstallTask?.cancel()
@@ -610,10 +609,7 @@ private final class WarrenAppDelegate: NSObject, NSApplicationDelegate, NSWindow
             )
             source.setEventHandler {
                 NSApp.terminate(nil)
-                // A quit that stalls must not keep a server alive past us.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                    WarrenEmbeddedEditorServerReaper
-                        .endServersOwnedByCurrentProcess()
                     exit(EXIT_SUCCESS)
                 }
             }
@@ -691,23 +687,7 @@ private final class WarrenAppDelegate: NSObject, NSApplicationDelegate, NSWindow
         if !isWorkspaceWindowKey, isWorkspaceCommand(menuItem) {
             return false
         }
-        guard WarrenEmbeddedEditorFocus.contains(window?.firstResponder) else { return true }
-        if menuItem.action == #selector(selectTabNumber(_:)) {
-            return true
-        }
-        if let raw = menuItem.representedObject as? String {
-            switch raw {
-            case WarrenDesktopCommand.splitBelow.rawValue,
-                 WarrenDesktopCommand.splitRight.rawValue,
-                 WarrenDesktopCommand.closePane.rawValue,
-                 WarrenDesktopCommand.maximizePane.rawValue,
-                 WarrenDesktopCommand.otherPane.rawValue:
-                return true
-            default:
-                break
-            }
-        }
-        return menuItem.action != #selector(postCommand(_:))
+        return true
     }
 
     /// Whether the key window is the workspace window, or a sheet or popover
@@ -1189,18 +1169,6 @@ enum WarrenStandardEditMenu {
             keyEquivalent: "a"
         )
         return menu
-    }
-}
-
-enum WarrenEmbeddedEditorFocus {
-    @MainActor
-    static func contains(_ responder: NSResponder?) -> Bool {
-        var view = responder as? NSView
-        while let current = view {
-            if current is WKWebView { return true }
-            view = current.superview
-        }
-        return false
     }
 }
 

@@ -57,7 +57,7 @@ public struct WarrenDesktopStoppedBanner: View {
         // already happened, so the bar stays as small as its sentence and sits
         // over the output in the pane's corner instead of spanning it.
         HStack(spacing: 8) {
-            Image(systemName: "stop.circle")
+            WarrenKubaiIcon(systemName: "stop.circle")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(tokens.treeQuietText)
                 .accessibilityHidden(true)

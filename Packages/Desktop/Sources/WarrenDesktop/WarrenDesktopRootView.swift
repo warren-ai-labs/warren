@@ -122,14 +122,6 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
     let usageState: WarrenUsageLoadState
     let onLoadUsage: ((Int, String?, Bool) -> Void)?
     let onRebuildUsage: ((@escaping (Result<WarrenUsageRebuildSummary, Error>) -> Void) -> Void)?
-    let embeddedEditorAvailable: Bool
-    /// True while the editor region holds the keyboard.
-    ///
-    /// The region is not a pane and owns no Session (RFC 0020), so nothing in
-    /// the arrangement tree can answer this. It arrives from the host because
-    /// the region's own surface is the only thing that observes the pointer
-    /// crossing into it.
-    let editorHasKeyboardFocus: Bool
     /// Whether a browser viewer currently holds the keyboard.
     ///
     /// A viewer is a `WKWebView`, so a click inside its content moves AppKit's
@@ -146,15 +138,10 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
     /// Notifies the host when a blocking modal or Inspector field takes keyboard
     /// ownership so the terminal relinquishes focus cleanly.
     let onRelinquishTerminalFocus: () -> Void
-    let editorSurface: @MainActor (Workspace) -> AnyView
     /// The Inspector beside the terminal; nil where the host offers none. It is
     /// resolved per page, because the right sidebar's tab row owns which page is
     /// showing.
     let inspectorSurface: (@MainActor (Workspace, WarrenDesktopInspectorTab, WarrenDesktopInspectorActivity) -> AnyView)?
-    /// Asks the runtime to open one document. Warren drives this exactly once
-    /// per editor entry, to restore the Workspace's last document; every other
-    /// file selection happens inside code-server and never reaches Warren.
-    let onOpenEditorDocument: @MainActor (Workspace, WarrenDesktopEditorDocument) -> Void
     let persistenceEnabled: Bool
     let externalIDEService = WarrenDesktopExternalIDEService.live
     @State var sidebarState: WarrenDesktopSidebarState
@@ -182,27 +169,13 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
     @State var pendingDeletion: WarrenDesktopDeletionRequest?
     @State var pendingDeletionEndpointID: String?
     @State var deleteWorkspaceRemoveWorktree = false
-    /// The durable per-Workspace editor markers (RFC 0021 §6.1).
-    @State var workspaceEditorStates: [WarrenDesktopWorkspaceEditorKey: WarrenDesktopWorkspaceEditorState]
-    /// Which Workspaces currently show the editor region in this window.
-    ///
-    /// Tracks the same intent as the durable marker but is not derived from it:
-    /// the marker is what a relaunch reads, while this is what the window draws,
-    /// and a Workspace on another Endpoint keeps its marker without being here.
-    @State var editorRegionWorkspaceIDs: Set<WorkspaceID>
-    /// The Terminal's share of the central width while the editor region is up.
-    @State var terminalRatio = WarrenLayoutMetrics.editorSplitDefaultRatio
     /// One switch for every Workspace, like the sidebar: the Inspector is a
     /// way of working, not a property of one checkout.
     @AppStorage("warren.desktop.inspectorOpen") var inspectorOpen = false
     @AppStorage("warren.desktop.inspectorTerminalRatio")
     var inspectorTerminalRatio = WarrenLayoutMetrics.inspectorSplitDefaultRatio
-    /// Which page each Workspace's right sidebar last showed. The sidebar's
-    /// open switch is global, but the page is remembered per Workspace.
-    @State var rightSidebarTabs: [WorkspaceID: WarrenDesktopRightSidebarTab] = [:]
-    /// The last Inspector page a Workspace showed, so closing the editor returns
-    /// there rather than always to Changes.
-    @State var lastInspectorTabs: [WorkspaceID: WarrenDesktopInspectorTab] = [:]
+    /// Which Inspector tab each Workspace last showed.
+    @State var inspectorTabs: [WorkspaceID: WarrenDesktopInspectorTab] = [:]
     /// The value the Inspector publishes for the Changes tab's count.
     @StateObject var inspectorActivity = WarrenDesktopInspectorActivity()
     /// The external editor a plain click opens, remembered across launches.
@@ -219,6 +192,7 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
     /// The top bar's group hover, shared with the pane cards it previews.
     @StateObject var ownPaneGroupHover = WarrenDesktopPaneGroupHover()
     @StateObject var menuCenter = WarrenDesktopMenuCenter()
+    @ObservedObject var interfaceFontStore = WarrenInterfaceFontStore.shared
     /// The approval tray's rows, kept current for a panel that is already open.
     @StateObject var approvalTray = WarrenDesktopApprovalTrayStore()
     @Environment(\.warrenPaneGroupHover) var outerPaneGroupHover
@@ -270,8 +244,6 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
     @AppStorage(WarrenPreferenceKey.noticeMuted)
     var notificationsMuted = false
     @State var isNoticePopoverPresented = false
-    @AppStorage(WarrenPreferenceKey.embeddedEditorDefaultIDE)
-    var embeddedEditorDefaultIDE = false
     @AppStorage(WarrenPreferenceKey.sidebarShowTasks)
     var showsTasks = true
     @AppStorage(WarrenPreferenceKey.terminalSplitChordsEnabled)
@@ -339,7 +311,6 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
             && chromePopover == nil
             && menuCenter.request == nil
             && !isNoticePopoverPresented
-            && !editorHasKeyboardFocus
             && !browserHasKeyboardFocus
             && !inspectorHasKeyboardFocus
             && !inspectorActivity.hasKeyboardFocus
@@ -443,14 +414,10 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
         usageState: WarrenUsageLoadState = .idle,
         onLoadUsage: ((Int, String?, Bool) -> Void)? = nil,
         onRebuildUsage: ((@escaping (Result<WarrenUsageRebuildSummary, Error>) -> Void) -> Void)? = nil,
-        embeddedEditorAvailable: Bool = false,
-        editorHasKeyboardFocus: Bool = false,
         browserHasKeyboardFocus: Bool = false,
         inspectorHasKeyboardFocus: Bool = false,
         externalModalPresented: Bool = false,
         onRelinquishTerminalFocus: @escaping () -> Void = {},
-        editorSurface: @escaping @MainActor (Workspace) -> AnyView = { _ in AnyView(EmptyView()) },
-        onOpenEditorDocument: @escaping @MainActor (Workspace, WarrenDesktopEditorDocument) -> Void = { _, _ in },
         inspectorSurface: (@MainActor (Workspace, WarrenDesktopInspectorTab, WarrenDesktopInspectorActivity) -> AnyView)? = nil,
         persistenceEnabled: Bool = true,
         @ViewBuilder terminalSurface: @escaping @MainActor (WarrenDesktopTerminalContext) -> TerminalSurface
@@ -545,15 +512,10 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
         self.usageState = usageState
         self.onLoadUsage = onLoadUsage
         self.onRebuildUsage = onRebuildUsage
-        self.embeddedEditorAvailable = embeddedEditorAvailable
-            && resolvedEndpointCapabilities.canUseEmbeddedEditor
-        self.editorHasKeyboardFocus = editorHasKeyboardFocus
         self.browserHasKeyboardFocus = browserHasKeyboardFocus
         self.inspectorHasKeyboardFocus = inspectorHasKeyboardFocus
         self.externalModalPresented = externalModalPresented
         self.onRelinquishTerminalFocus = onRelinquishTerminalFocus
-        self.editorSurface = editorSurface
-        self.onOpenEditorDocument = onOpenEditorDocument
         self.inspectorSurface = inspectorSurface
         self.persistenceEnabled = persistenceEnabled
         _sidebarState = State(
@@ -566,21 +528,6 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
                 ? Self.restoredSidebarTree(scope: selectedEndpointID)
                 : WarrenDesktopSidebarTreeState()
         )
-        // A marker restored here is what brings the editor region back after a
-        // relaunch. Region membership is seeded from the markers rather than
-        // persisted separately, so there is one durable answer to "did this
-        // Workspace use the editor" and the window state follows from it.
-        let restoredEditorStates = persistenceEnabled
-            ? WarrenDesktopWorkspaceEditorStateStore.restoreMigratingLegacyContentModes(
-                scope: selectedEndpointID
-            )
-            : [:]
-        _workspaceEditorStates = State(initialValue: restoredEditorStates)
-        let markedWorkspaceIDs = Self.enabledWorkspaceIDs(
-            in: restoredEditorStates,
-            hostId: selectedEndpointID
-        )
-        _editorRegionWorkspaceIDs = State(initialValue: markedWorkspaceIDs)
         // The arrangement is Host state, so there is nothing device-local to
         // restore. A scope with no Host group renders its selected Tab alone.
         _splitTrees = State(initialValue: [:])
@@ -676,18 +623,20 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
             currentPaneID: currentPaneID
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        let t3 = WarrenDesktopT3Theme(colorScheme: colorScheme)
         ZStack(alignment: .topLeading) {
-            // The window is a dark backdrop with cards on it: the sidebar on
-            // the leading side, the tab row and the pane cards beside it. The
-            // gutters between them are the backdrop, and also the window's
-            // drag area.
-            HStack(spacing: WarrenLayoutMetrics.cardGap) {
+            // Full-bleed edge-to-edge layout matching T3 Code: sidebar and
+            // workspace fill the window flush to all four edges, separated by
+            // crisp 1pt hairlines rather than floating cards and outer gutters.
+            HStack(spacing: 0) {
                 if !sidebarState.isCollapsed {
                     sidebarView
-                        .warrenCard(fill: windowTokens.workbenchCardFill)
-                        // The handle sits inside the card's trailing edge rather
-                        // than in the gutter, so grabbing it never shifts either
-                        // column and the drag reads as moving the boundary.
+                        .overlay(alignment: .trailing) {
+                            Rectangle()
+                                .fill(t3.hairline)
+                                .frame(width: 1)
+                                .allowsHitTesting(false)
+                        }
                         .overlay(alignment: .trailing) {
                             WarrenDesktopSidebarResizeHandle(
                                 width: sidebarState.renderedWidth,
@@ -698,11 +647,10 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
                 }
                 workspaceColumn
             }
-            .padding(WarrenLayoutMetrics.windowInset)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 ZStack {
-                    windowTokens.windowBackdrop
+                    t3.canvasBackground
                     WarrenDesktopWindowDragRegion(identifier: "warren.window-backdrop")
                 }
                 .ignoresSafeArea()
@@ -728,7 +676,6 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
                     .onHover { sidebarPeek.setPointer(.edge, isInside: $0) }
                 if sidebarPeek.isPeeking {
                     sidebarPeekView
-                        .padding(WarrenLayoutMetrics.windowInset)
                         .frame(
                             maxWidth: .infinity,
                             maxHeight: .infinity,
@@ -770,19 +717,17 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
                     : WarrenLayoutMetrics.sidebarExpandedWidth + WarrenLayoutMetrics.cardGap)
                 + WarrenLayoutMetrics.windowInset * 2
                 + currentTree.windowMinimumPaneWidth
-                + (rightSidebarTab?.inspectorTab != nil
+                + (rightSidebarTab != nil
                     ? WarrenLayoutMetrics.inspectorMinimumWidth
                         + WarrenLayoutMetrics.editorSplitDividerWidth
-                    : (rightSidebarTab != nil
-                        ? WarrenLayoutMetrics.editorRegionMinimumWidth
-                            + WarrenLayoutMetrics.editorSplitDividerWidth
-                        : 0)),
+                    : 0),
             minHeight: WarrenLayoutMetrics.windowInset * 2
                 + WarrenLayoutMetrics.cardGap
                 + WarrenLayoutMetrics.tabBarHeight
                 + currentTree.windowMinimumPaneHeight
         )
         .warrenSurface()
+        .font(WarrenTypography.ui(size: 13, weight: .regular))
         .warrenUnixTextEditing()
         .environment(\.warrenTabDrag, tabDrag)
         .environmentObject(tabDrag)
@@ -796,29 +741,12 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
         .onChange(of: sidebarTree) { newState in
             if persistenceEnabled { Self.persist(newState, scope: selectedEndpointID) }
         }
-        .onChange(of: workspaceEditorStates) { newStates in
-            guard persistenceEnabled else { return }
-            WarrenDesktopWorkspaceEditorStateStore.save(newStates)
-        }
         .onAppear { approvalTray.update(approvalTrayEntries) }
         .onChange(of: approvalTrayEntries) { approvalTray.update($0) }
         .onChange(of: selectedEndpointID) { newEndpointID in
             sidebarTree = persistenceEnabled
                 ? Self.restoredSidebarTree(scope: newEndpointID)
                 : WarrenDesktopSidebarTreeState()
-            // The markers are per Endpoint, so a Host change re-derives which
-            // Workspaces have one. Nothing carries over: a path that exists on
-            // both Hosts must not inherit the other's editor state.
-            let restoredEditorStates = persistenceEnabled
-                ? WarrenDesktopWorkspaceEditorStateStore
-                    .restoreMigratingLegacyContentModes(scope: newEndpointID)
-                : [:]
-            let markedWorkspaceIDs = Self.enabledWorkspaceIDs(
-                in: restoredEditorStates,
-                hostId: newEndpointID
-            )
-            workspaceEditorStates = restoredEditorStates
-            editorRegionWorkspaceIDs = markedWorkspaceIDs
             if !endpointCapabilities.canOpenExternalIDE {
                 chromePopover = nil
             }
@@ -878,25 +806,6 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
             // A deep link names a section; the app menu's Settings item
             // posts none and opens the first one.
             openSettings(note.object as? WarrenDesktopSettingsDeepLink)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: WarrenDesktopCommand.openEmbeddedEditor)) { note in
-            guard !isUpdating else { return }
-            let request = note.object as? WarrenDesktopEmbeddedEditorRequest
-            let targetWorkspace = request.flatMap { request in
-                projection.groups.flatMap(\.workspaces).first {
-                    $0.id == request.workspaceID
-                }
-            } ?? presentation.workspace
-            if let targetWorkspace, presentation.workspace?.id != targetWorkspace.id {
-                actions(.selectWorkspace(targetWorkspace.id))
-            }
-            // The runtime has already been asked to open the document, so the
-            // marker records what is on screen rather than driving it.
-            openEditorRegion(
-                for: targetWorkspace,
-                restoringLastDocument: false,
-                recording: request?.document
-            )
         }
         .onReceive(NotificationCenter.default.publisher(for: WarrenDesktopCommand.reviewFile)) { note in
             guard !isUpdating else { return }
@@ -1117,6 +1026,8 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
             WarrenCopyFeedbackHUD()
                 .padding(.bottom, WarrenLayoutMetrics.windowInset + WarrenSpacing.medium)
         }
+        .font(WarrenTypography.ui(size: 13, weight: .regular, preference: interfaceFontStore.preference))
+        .environment(\.warrenInterfaceFont, interfaceFontStore.preference)
         .environment(\.warrenPaneGroupHover, paneGroupHover)
         .environment(\.warrenMenuCenter, menuCenter)
         .warrenMenuOverlay(menuCenter)
@@ -1361,7 +1272,7 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
                         hostPickerPopover
                             .environment(\.warrenMenuMaxHeight, geo.size.height - hostPickerTop - Self.chromePopoverBottomMargin)
                             .padding(.top, hostPickerTop)
-                            .padding(.leading, WarrenLayoutMetrics.windowInset + WarrenDesktopSidebarHostStackMetrics.panelInset)
+                            .padding(.leading, max(WarrenLayoutMetrics.windowInset, 8) + WarrenDesktopSidebarHostStackMetrics.panelInset)
                             .transition(WarrenDesktopPopMotion.transition(reduceMotion: reduceMotion))
                     }
                 }
@@ -1372,7 +1283,7 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
                         addHostPopover
                             .environment(\.warrenMenuMaxHeight, geo.size.height - addHostBottom - Self.chromePopoverBottomMargin)
                             .padding(.bottom, addHostBottom)
-                            .padding(.leading, WarrenLayoutMetrics.windowInset + WarrenDesktopSidebarHostStackMetrics.panelInset)
+                            .padding(.leading, max(WarrenLayoutMetrics.windowInset, 8) + WarrenDesktopSidebarHostStackMetrics.panelInset)
                             .transition(WarrenDesktopPopMotion.transition(edge: .bottom, reduceMotion: reduceMotion))
                     }
                 }
@@ -1387,7 +1298,7 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
                         )
                         .environment(\.warrenMenuMaxHeight, geo.size.height - Self.trailingChromePopoverTop - Self.chromePopoverBottomMargin)
                         .padding(.top, Self.trailingChromePopoverTop)
-                        .padding(.trailing, WarrenLayoutMetrics.windowInset)
+                        .padding(.trailing, max(WarrenLayoutMetrics.windowInset, 8))
                         .transition(WarrenDesktopPopMotion.transition(reduceMotion: reduceMotion))
                         .id(active)
                     }
@@ -1397,30 +1308,22 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
         }
     }
 
-    /// Where the top-right surfaces hang: under the top bar's capsule.
+    /// Where the top-right surfaces hang: under the 40pt full-bleed top bar.
     static var trailingChromePopoverTop: CGFloat {
         WarrenLayoutMetrics.windowInset
-            + WarrenLayoutMetrics.tabBarHeight
+            + WarrenDesktopSidebarMetrics.topBarHeight
             + WarrenDesktopMenuMetrics.anchorGap
     }
 
     /// How close a chrome surface may come to the window's bottom edge
     /// before it scrolls instead.
-    static var chromePopoverBottomMargin: CGFloat { WarrenLayoutMetrics.windowInset + 8 }
+    static var chromePopoverBottomMargin: CGFloat { max(WarrenLayoutMetrics.windowInset, 8) + 8 }
 
-    /// The top of the Host picker: under the sidebar's traffic-light row and
-    /// Host row, a couple of points below the Host button. With the rail
-    /// collapsed the button is in the top bar, so the surface hangs below it.
+    /// The top of the Host picker: directly below the single-row 40pt header.
     var hostPickerTop: CGFloat {
-        if sidebarState.isCollapsed {
-            return WarrenLayoutMetrics.windowInset
-                + WarrenLayoutMetrics.tabBarHeight
-                + WarrenDesktopMenuMetrics.anchorGap
-        }
-        return WarrenLayoutMetrics.windowInset
-            + WarrenDesktopSidebarMetrics.headerTrafficRowHeight
-            + WarrenDesktopSidebarMetrics.headerHostRowHeight
-            + 2
+        WarrenLayoutMetrics.windowInset
+            + WarrenDesktopSidebarMetrics.topBarHeight
+            + WarrenDesktopMenuMetrics.anchorGap
     }
 
     /// The Add SSH Host page rises from the sidebar's foot, where Hosts are
@@ -1433,21 +1336,50 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
     }
 
     var hostPanelWidth: CGFloat {
-        max(sidebarState.renderedWidth - 2 * WarrenDesktopSidebarHostStackMetrics.panelInset, 200)
+        max(
+            sidebarState.renderedWidth - 2 * WarrenDesktopSidebarHostStackMetrics.panelInset,
+            WarrenDesktopMenuMetrics.hostPickerWidth
+        )
     }
 
     var hostPickerPopover: some View {
         WarrenDesktopMenuSurface(width: hostPanelWidth) {
-            WarrenDesktopCurrentHostPanel(
-                connectionState: projection.connectionState,
-                onRetry: onRetryConnection,
-                onStop: onStopConnection,
-                onDismiss: { setChromePopover(nil) },
-                publicAccess: hostPanelPublicAccess,
-                onSettings: { openSettings() }
-            )
+            currentHostPanelContent(onDismiss: { setChromePopover(nil) })
         }
         .onExitCommand { setChromePopover(nil) }
+    }
+
+    func currentHostPanelContent(onDismiss: @escaping () -> Void) -> some View {
+        WarrenDesktopCurrentHostPanel(
+            hostIdentity: sidebarHostSummary,
+            connectionState: projection.connectionState,
+            onRetry: onRetryConnection,
+            onStop: onStopConnection,
+            onDismiss: onDismiss,
+            publicAccess: hostPanelPublicAccess,
+            onSettings: { openSettings() }
+        )
+    }
+
+    func hostsFooterPanelContent(onDismiss: @escaping () -> Void) -> some View {
+        WarrenDesktopHostsFooterPanel(
+            currentHost: sidebarCurrentHost,
+            otherHosts: sidebarOtherHosts,
+            connectionState: projection.connectionState,
+            isCheckingHosts: endpointOptions.contains { $0.probeState == .checking },
+            onSelectHost: onSelectEndpoint,
+            onRetry: onRetryConnection,
+            onStop: onStopConnection,
+            onDismiss: onDismiss,
+            onRenameHost: { id in
+                guard let endpoint = endpointOptions.first(where: { $0.id == id }) else { return }
+                onCustomizeEndpointDisplayName(endpoint)
+            },
+            onDeleteHost: requestHostDeletion,
+            sshHostPage: sshHostPage,
+            onAddHostFallback: onAddSSHHost,
+            publicAccess: hostPanelPublicAccess
+        )
     }
 
     @ViewBuilder
@@ -1518,6 +1450,7 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
             onStart: onWebStart,
             onOpenSettings: {
                 setChromePopover(nil)
+                menuCenter.dismiss()
                 openPublicAccessSettings()
             },
             onStop: onWebStop,
@@ -1676,6 +1609,9 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
                     isPickerPresented: chromePopover == .hostPicker,
                     toggle: {
                         setChromePopover(chromePopover == .hostPicker ? nil : .hostPicker)
+                    },
+                    panel: {
+                        AnyView(currentHostPanelContent(onDismiss: { menuCenter.dismiss() }))
                     }
                 )
                 : nil,
@@ -1782,6 +1718,7 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
             },
             onCommandPalette: presentCommandPalette,
             onSettings: openSettings,
+            onOpenUsage: { openSettings(WarrenDesktopSettingsDeepLink(section: .usage)) },
             onRequestRename: presentRename,
             onRequestDeletion: presentDeletion,
             activeEndpointID: selectedEndpointID,
@@ -1799,19 +1736,6 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
                 onOpenSidebarSession(reference)
             },
             onRetrySidebarHost: onRetrySidebarHost,
-            editorActivity: WarrenDesktopEditorActivityOverlay(
-                states: workspaceEditorStates
-            ),
-            // The mark is a way into the editor: land on the Workspace's
-            // Session, then put the editor page of the right sidebar on screen.
-            onOpenEditor: { workspaceID in
-                dispatch(.selectWorkspace(workspaceID))
-                if let workspace = projection.workspace(id: workspaceID) {
-                    openEditorRegion(for: workspace, restoringLastDocument: true)
-                } else {
-                    editorRegionWorkspaceIDs.insert(workspaceID)
-                }
-            },
             // A Session dropped from the tree lands in a pane exactly as a Tab
             // dropped from the strip does: the drag source resolves the pane
             // and the zone, and this performs the same split.
@@ -1828,6 +1752,12 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
             isHostPickerPresented: chromePopover == .hostPicker,
             onToggleHostPicker: {
                 setChromePopover(chromePopover == .hostPicker ? nil : .hostPicker)
+            },
+            hostPanel: {
+                AnyView(currentHostPanelContent(onDismiss: { menuCenter.dismiss() }))
+            },
+            hostsFooterPanel: {
+                AnyView(hostsFooterPanelContent(onDismiss: { menuCenter.dismiss() }))
             },
             otherHosts: sidebarOtherHosts,
             onSelectHost: onSelectEndpoint,
@@ -1858,38 +1788,27 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
             ? selectedRightSidebarTab(for: presentation.workspace)
             : nil
         return AnyView(
-            VStack(spacing: WarrenLayoutMetrics.cardGap) {
-                // The presets live behind the tab bar's "+" button, so the
-                // chrome above the Terminal is this one row. It sits above the
-                // panes so the group shelf it drops is drawn over them.
+            VStack(spacing: 0) {
+                // Full-bleed T3-aligned top bar flush above the Terminal.
                 tabBarView
                     .zIndex(1)
-                // One split whether or not the sidebar is beside the Terminal,
+                // One split whether or not the Inspector is beside the Terminal,
                 // so opening or closing it only changes widths and never
-                // re-creates the Terminal. The Inspector and the editor share
-                // this column, so the page chooses the width it is dragged by.
-                let inspectorPage = sidebarTab?.inspectorTab != nil
+                // re-creates the Terminal.
                 WarrenDesktopCentralSplit(
-                    terminalRatio: inspectorPage ? $inspectorTerminalRatio : $terminalRatio,
-                    trailingMinimumWidth: inspectorPage
-                        ? WarrenLayoutMetrics.inspectorMinimumWidth
-                        : WarrenLayoutMetrics.editorRegionMinimumWidth,
-                    defaultRatio: inspectorPage
-                        ? WarrenLayoutMetrics.inspectorSplitDefaultRatio
-                        : WarrenLayoutMetrics.editorSplitDefaultRatio,
-                    accessibilityName: inspectorPage
-                        ? "Terminal and Inspector split"
-                        : "Terminal and editor split",
+                    terminalRatio: $inspectorTerminalRatio,
+                    trailingMinimumWidth: WarrenLayoutMetrics.inspectorMinimumWidth,
+                    defaultRatio: WarrenLayoutMetrics.inspectorSplitDefaultRatio,
+                    accessibilityName: "Terminal and Inspector split",
                     terminal: terminalRegion(
                         presentation: presentation,
                         currentTree: currentTree,
                         currentPaneID: currentPaneID
                     ),
-                    editor: sidebarTab.map {
+                    editor: sidebarTab.flatMap {
                         rightSidebarRegion(
                             tab: $0,
-                            presentation: presentation,
-                            externalIDEOptions: externalIDEOptions
+                            presentation: presentation
                         )
                     }
                 )
@@ -1897,77 +1816,39 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
         )
     }
 
-    /// The right sidebar for one page: the Inspector's pages and the embedded
-    /// editor are tabs of one card.
+    /// The right sidebar hosting the Inspector (`Changes`, `History`, `Files`).
     func rightSidebarRegion(
-        tab: WarrenDesktopRightSidebarTab,
-        presentation: Presentation,
-        externalIDEOptions: [WarrenDesktopExternalIDEOption]?
+        tab: WarrenDesktopInspectorTab,
+        presentation: Presentation
     ) -> AnyView? {
-        guard let workspace = presentation.workspace else { return nil }
-        let currentIDE = externalIDEOptions.flatMap { options in
-            options.first { $0.id == externalIDEID } ?? options.first
-        }
-        let externalIDE = externalIDEOptions.map { _ in
-            WarrenDesktopRightSidebar.ExternalIDE(
-                name: currentIDE?.name,
-                icon: currentIDE?.icon,
-                canOpen: currentIDE?.isEnabled ?? false,
-                isMenuPresented: chromePopover == .externalIDE,
-                open: {
-                    if let currentIDE { openInExternalIDE(currentIDE) }
-                },
-                presentMenu: { setChromePopover(.externalIDE) },
-                chooseActions: externalIDEChooseActions(externalIDEOptions ?? [])
-            )
-        }
+        guard let workspace = presentation.workspace,
+              let inspectorSurface else { return nil }
         return AnyView(WarrenDesktopRightSidebar(
             tab: tab,
-            inspectorAvailable: inspectorSurface != nil,
-            editorAvailable: editorAvailable(for: workspace),
-            editorRunning: showsEditorRegion(for: workspace),
             changeCount: inspectorActivity.changeCount,
-            inspectorContent: { inspectorTab in
-                AnyView(
-                    inspectorSurface?(workspace, inspectorTab, inspectorActivity)
-                        ?? AnyView(EmptyView())
-                )
+            content: { inspectorTab in
+                inspectorSurface(workspace, inspectorTab, inspectorActivity)
             },
-            editorContent: { AnyView(editorSurface(workspace)) },
             onSelectTab: { selectRightSidebarTab($0, in: presentation) },
-            onOpenInspector: {
-                let target = lastInspectorTabs[workspace.id] ?? .changes
-                selectRightSidebarTab(.inspector(target), in: presentation)
-            },
-            onCloseEditor: { closeEditorRegion(for: workspace, closeSidebar: true) },
-            externalIDE: externalIDE
+            onClose: { inspectorOpen = false }
         ))
     }
 
-    /// Whether the right sidebar is open for this Workspace: the user's switch
-    /// is up and the column has something to show.
+    /// Whether the Inspector right sidebar is open for this Workspace.
     func showsRightSidebar(for workspace: Workspace?) -> Bool {
         inspectorOpen && rightSidebarAvailable(for: workspace)
     }
 
     func rightSidebarAvailable(for workspace: Workspace?) -> Bool {
-        inspectorSurface != nil || editorAvailable(for: workspace)
+        inspectorSurface != nil && workspace != nil
     }
 
-    func editorAvailable(for workspace: Workspace?) -> Bool {
-        embeddedEditorAvailable && workspace != nil
-    }
-
-    /// The page the sidebar would show, honoring what the Workspace
-    /// remembered and falling back when that page no longer exists.
+    /// The Inspector tab to show for this Workspace, remembering the last choice.
     func selectedRightSidebarTab(
         for workspace: Workspace?
-    ) -> WarrenDesktopRightSidebarTab? {
-        WarrenDesktopRightSidebarTab.resolve(
-            workspace.flatMap { rightSidebarTabs[$0.id] },
-            inspectorAvailable: inspectorSurface != nil,
-            editorAvailable: editorAvailable(for: workspace)
-        )
+    ) -> WarrenDesktopInspectorTab? {
+        guard rightSidebarAvailable(for: workspace), let workspace else { return nil }
+        return inspectorTabs[workspace.id] ?? .changes
     }
 
     /// The Editor a plain click opens: what the user last chose, else the first
@@ -1978,8 +1859,7 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
         options.contains { $0.id == externalIDEID } ? externalIDEID : options.first?.id
     }
 
-    /// The top bar's toggle and the ⌥⌘B command: one switch for the whole
-    /// sidebar, not a choice between the Inspector and the editor.
+    /// The top bar's toggle and the ⌥⌘I command: opens or closes the Inspector.
     func toggleRightSidebar(in presentation: Presentation) {
         guard let workspace = presentation.workspace,
               rightSidebarAvailable(for: workspace) else { return }
@@ -1988,26 +1868,16 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
             return
         }
         inspectorOpen = true
-        if embeddedEditorDefaultIDE, editorAvailable(for: workspace) {
-            selectRightSidebarTab(.editor, in: presentation)
-        } else if let resolved = selectedRightSidebarTab(for: workspace) {
-            selectRightSidebarTab(resolved, in: presentation)
-        }
+        let target = inspectorTabs[workspace.id] ?? .changes
+        selectRightSidebarTab(target, in: presentation)
     }
 
     func selectRightSidebarTab(
-        _ tab: WarrenDesktopRightSidebarTab,
+        _ tab: WarrenDesktopInspectorTab,
         in presentation: Presentation
     ) {
         guard let workspace = presentation.workspace else { return }
-        switch tab {
-        case .editor:
-            rightSidebarTabs[workspace.id] = .editor
-            openEditorRegion(for: workspace, restoringLastDocument: true)
-        case .inspector(let inspector):
-            lastInspectorTabs[workspace.id] = inspector
-            rightSidebarTabs[workspace.id] = .inspector(inspector)
-        }
+        inspectorTabs[workspace.id] = tab
     }
 
     /// The Terminal half of the central area.
@@ -2098,115 +1968,6 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
         )
     }
 
-    // MARK: - Embedded editor rail and region (RFC 0021)
-
-    func editorKey(for workspace: Workspace) -> WarrenDesktopWorkspaceEditorKey {
-        WarrenDesktopWorkspaceEditorKey(
-            hostId: selectedEndpointID,
-            workspaceId: workspace.id
-        )
-    }
-
-    static func enabledWorkspaceIDs(
-        in states: [WarrenDesktopWorkspaceEditorKey: WarrenDesktopWorkspaceEditorState],
-        hostId: String
-    ) -> Set<WorkspaceID> {
-        Set(
-            states
-                .filter { $0.key.hostId == hostId && $0.value.enabled }
-                .map(\.key.workspaceId)
-        )
-    }
-
-    func showsEditorRegion(for workspace: Workspace?) -> Bool {
-        guard embeddedEditorAvailable, let workspace else { return false }
-        return editorRegionWorkspaceIDs.contains(workspace.id)
-    }
-
-    /// Opens the region for a Workspace and marks it.
-    ///
-    /// `restoringLastDocument` asks the runtime to reopen the stored document, so
-    /// re-entering a Workspace lands on the file the user left rather than on
-    /// code-server's empty editor area — which cannot be collapsed below its
-    /// 220pt floor, so an empty area would otherwise occupy real width. The
-    /// terminal-link path passes `false`: that request already carries a document
-    /// of its own and is opening it directly.
-    func openEditorRegion(
-        for workspace: Workspace?,
-        restoringLastDocument: Bool,
-        recording document: WarrenDesktopEditorDocument? = nil
-    ) {
-        guard embeddedEditorAvailable, let workspace else { return }
-        // Selecting the page is what opens the sidebar as well: the terminal
-        // link path asks for the editor directly and expects it on screen.
-        rightSidebarTabs[workspace.id] = .editor
-        inspectorOpen = true
-        let key = editorKey(for: workspace)
-        var state = workspaceEditorStates[key] ?? WarrenDesktopWorkspaceEditorState(
-            hostId: key.hostId,
-            workspaceId: key.workspaceId,
-            enabled: true
-        )
-        state.enabled = true
-        if let document {
-            state.lastRelativeFile = document.relativeFile
-            state.lastLine = document.line
-            state.lastColumn = document.column
-        }
-        state.updatedAt = Date()
-        workspaceEditorStates[key] = state
-
-        editorRegionWorkspaceIDs.insert(workspace.id)
-
-        if restoringLastDocument, let relativeFile = state.lastRelativeFile {
-            onOpenEditorDocument(
-                workspace,
-                WarrenDesktopEditorDocument(
-                    relativeFile: relativeFile,
-                    line: state.lastLine,
-                    column: state.lastColumn
-                )
-            )
-        }
-    }
-
-    /// Closes the region and clears the Workspace's marker.
-    ///
-    /// One close, not two. RFC 0021 §6.1 originally kept the marker through a
-    /// close and asked for a separate `Forget Editor for Workspace`, so closing
-    /// the editor and relaunching brought it back — which reads as a bug rather
-    /// than as preserved state. Closing now means the user is done with it.
-    ///
-    /// `hostId` names the Endpoint that owned the row rather than whichever is
-    /// selected when the call happens, because a Workspace UUID alone does not
-    /// identify a marker. A deletion confirmation is already gated on the two
-    /// agreeing; passing the captured Endpoint keeps that from being the only
-    /// thing standing between this and another Host's record.
-    func closeEditorRegion(
-        for workspace: Workspace,
-        hostId: String? = nil,
-        closeSidebar: Bool = false
-    ) {
-        editorRegionWorkspaceIDs.remove(workspace.id)
-        workspaceEditorStates.removeValue(
-            forKey: WarrenDesktopWorkspaceEditorKey(
-                hostId: hostId ?? selectedEndpointID,
-                workspaceId: workspace.id
-            )
-        )
-        // Reset the Workspace's remembered right-sidebar mode back to the
-        // Inspector so reopening the sidebar lands on Changes/History/Files
-        // instead of a closed Editor.
-        if rightSidebarTabs[workspace.id]?.isEditor == true {
-            rightSidebarTabs[workspace.id] = .inspector(
-                lastInspectorTabs[workspace.id] ?? .changes
-            )
-        }
-        if closeSidebar {
-            inspectorOpen = false
-        }
-    }
-
     /// Every value `settingsOverlay` hands the page. Its closures all reach
     /// the app model or this view's state through references, so the page
     /// keeps working when it is not rebuilt; only these values can go stale.
@@ -2235,6 +1996,7 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
             initialSettingsSection: settingsDeepLinkSection,
             publicAccessPrefill: settingsPublicAccessPrefill,
             relayPrefill: settingsRelayPrefill,
+            deepLinkActivation: settingsActivation,
             hostOptions: endpointOptions,
             selectedHostID: selectedEndpointID
         )
@@ -2288,6 +2050,7 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
                 initialSettingsSection: inputs.initialSettingsSection,
                 publicAccessPrefill: inputs.publicAccessPrefill,
                 relayPrefill: inputs.relayPrefill,
+                deepLinkActivation: inputs.deepLinkActivation,
                 hostOptions: inputs.hostOptions,
                 selectedHostID: inputs.selectedHostID,
                 onSelectHost: onSelectEndpoint
@@ -2502,9 +2265,14 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
         let session = tab.sessionID.flatMap { projection.session(id: $0) }
         let workspace = tab.sessionID.flatMap { projection.workspace(for: $0) }
             ?? presentation.workspace
+        let project = workspace.flatMap { ws in
+            projection.groups.first(where: { $0.workspaces.contains(where: { $0.id == ws.id }) })?.project
+        }
         return WarrenDesktopSoloPaneIdentity.Model(
             tabID: tab.id,
             title: tabTitles[tab.id] ?? tab.title,
+            projectName: project?.name ?? "",
+            projectIdentity: project?.id.description ?? "",
             runningCommand: session.map {
                 WarrenDesktopTabTitle.sessionTitle(
                     for: $0,
@@ -2620,8 +2388,7 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
         _ request: WarrenDesktopReviewFileRequest,
         in presentation: Presentation
     ) {
-        lastInspectorTabs[request.workspaceID] = .changes
-        rightSidebarTabs[request.workspaceID] = .inspector(.changes)
+        inspectorTabs[request.workspaceID] = .changes
         inspectorOpen = true
         guard let targetWorkspace = projection.groups
             .flatMap(\.workspaces)
@@ -2829,13 +2596,7 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
                                 workspace.id,
                                 removeLocalWorktree: deleteWorkspaceRemoveWorktree
                             ))
-                            // A confirmed deletion prunes the marker. A Host
-                            // outage must not, which is why this is done here
-                            // rather than by reconciling against the roster.
-                            closeEditorRegion(
-                                for: workspace,
-                                hostId: pendingDeletionEndpointID
-                            )
+                            inspectorTabs.removeValue(forKey: workspace.id)
                             dismissDeletion()
                         },
                         isConfirmEnabled: validation.isEnabled,
@@ -2979,6 +2740,7 @@ struct WarrenDesktopSettingsInputs: Equatable {
     var initialSettingsSection: WarrenDesktopSettingsSection?
     var publicAccessPrefill: WarrenDesktopPublicAccessPrefill?
     var relayPrefill: WarrenDesktopRelayPrefill?
+    var deepLinkActivation = 0
     var hostOptions: [WarrenDesktopEndpointOption] = []
     var selectedHostID = ""
 }

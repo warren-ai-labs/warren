@@ -156,7 +156,7 @@ struct WarrenDesktopSidebarTabBar: View {
         tokens: WarrenColorTokens
     ) -> some View {
         Button(action: action.action) {
-            Image(systemName: action.image)
+            WarrenKubaiIcon(systemName: action.image)
                 .font(.system(size: size, weight: size > 11 ? .semibold : .medium))
                 .frame(width: 22, height: 22)
                 .contentShape(.rect)

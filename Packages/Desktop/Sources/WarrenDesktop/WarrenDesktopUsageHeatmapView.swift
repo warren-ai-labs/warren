@@ -146,19 +146,15 @@ struct WarrenDesktopUsageHeatmapView: View {
         HStack(spacing: WarrenSpacing.small) {
             Spacer(minLength: 0)
             Text("Less")
-                .font(WarrenTypography.settingsGroupLabel)
+                .font(WarrenTypography.ui(size: 11, weight: .regular))
                 .foregroundStyle(tokens.mutedForeground)
-            ForEach(0...WarrenUsageHeatmapBuilder.shadeCount, id: \.self) { step in
+            ForEach(0...8, id: \.self) { step in
                 RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(
-                        step == 0
-                            ? tokens.muted.opacity(0.5)
-                            : shade(for: Double(step) / Double(WarrenUsageHeatmapBuilder.shadeCount))
-                    )
+                    .fill(Self.monochromeShade(step: step, tokens: tokens))
                     .frame(width: cellSize, height: cellSize)
             }
             Text("More")
-                .font(WarrenTypography.settingsGroupLabel)
+                .font(WarrenTypography.ui(size: 11, weight: .regular))
                 .foregroundStyle(tokens.mutedForeground)
         }
     }
@@ -167,10 +163,19 @@ struct WarrenDesktopUsageHeatmapView: View {
         cellsByPosition[week * 7 + weekday]
     }
 
-    private func shade(for intensity: Double) -> Color {
-        // Opacity ramp on one hue: a multi-hue scale would imply categories
-        // where this is a single continuous quantity.
-        tokens.highlight.opacity(0.25 + 0.75 * intensity)
+    /// 9-level monochrome opacity ramp (step 0 = empty, steps 1...8 = active).
+    static func monochromeShade(step: Int, tokens: WarrenColorTokens) -> Color {
+        let levels: [Double] = [0.05, 0.14, 0.24, 0.35, 0.46, 0.58, 0.70, 0.82, 0.94]
+        let clamped = min(max(step, 0), levels.count - 1)
+        return tokens.foreground.opacity(levels[clamped])
+    }
+
+    static func monochromeShade(intensity: Double?, tokens: WarrenColorTokens) -> Color {
+        guard let intensity else {
+            return monochromeShade(step: 0, tokens: tokens)
+        }
+        let step = 1 + Int((min(max(intensity, 0), 1) * 7.0).rounded())
+        return monochromeShade(step: step, tokens: tokens)
     }
 
     private func weekdayName(_ row: Int) -> String {
@@ -215,10 +220,7 @@ private struct WarrenDesktopUsageHeatmapCellView: View {
     }
 
     private var fill: Color {
-        guard let intensity = cell.intensity else {
-            return colorScheme == .light ? tokens.muted : tokens.muted.opacity(0.5)
-        }
-        return tokens.highlight.opacity(0.25 + 0.75 * intensity)
+        WarrenDesktopUsageHeatmapView.monochromeShade(intensity: cell.intensity, tokens: tokens)
     }
 
     private var borderColor: Color {

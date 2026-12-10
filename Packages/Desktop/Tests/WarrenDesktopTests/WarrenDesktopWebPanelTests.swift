@@ -506,6 +506,10 @@ final class WarrenDesktopWebPanelTests: XCTestCase {
         hostingView.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
 
+        try recorder.perform(.press, on: "settings.access.tab.Self-hosted Relay")
+        hostingView.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+
         let snapshot = recorder.snapshot()
         XCTAssertNotNil(snapshot.node(id: "settings.relay.connection"))
         XCTAssertNotNil(snapshot.node(id: "settings.relay.join-url"))

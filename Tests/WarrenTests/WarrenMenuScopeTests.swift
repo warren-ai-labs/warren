@@ -39,7 +39,6 @@ final class WarrenMenuScopeTests: XCTestCase {
     func testAppLevelCommandsKeepWorkingInEveryWindow() {
         let appLevel: [Notification.Name] = [
             WarrenDesktopCommand.openSettings,
-            WarrenDesktopCommand.openEmbeddedEditor,
             Notification.Name("Web.copyLocalURL"),
             Notification.Name("Web.copySecureURL"),
         ]

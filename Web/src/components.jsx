@@ -1,4 +1,5 @@
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { KubaiIcon } from "./kubai-icons.jsx";
 import { webAssetURL } from "./runtime.js";
 import { terminalSearchSummary } from "./terminal.js";
 import { terminalTabTitle } from "./title.js";
@@ -36,72 +37,31 @@ function connectionClassName(base, connection) {
   ].filter(Boolean).join(" ");
 }
 
-const terminalIcon = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-    <rect x="3" y="4" width="18" height="16" rx="2" />
-    <path d="m7 9 3 3-3 3m5 0h5" />
-  </svg>
-);
+// Normal online state stays quiet: only render the connection dot when
+// disconnected/connecting or settling so color is reserved for non-normal state.
+function showsConnectionDot(connection) {
+  return !connection.online || connection.presentation === connectionSettling;
+}
 
-const agentChatIcon = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4.2A2.5 2.5 0 0 1 4 12.5z" />
-    <path d="M8 8h8M8 11h5" />
-  </svg>
-);
+const terminalIcon = <KubaiIcon name="terminal" />;
 
-const folderIcon = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-    <path d="M3 7h7l2 2h9v10H3z" />
-    <path d="M3 7V5h7l2 2" />
-  </svg>
-);
+const agentChatIcon = <KubaiIcon name="message-square" />;
 
-const pinIcon = (
-  <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
-    <path d="M15 3v6l2 2v2h-4v7l-1 1-1-1v-7H7v-2l2-2V3h6z" />
-  </svg>
-);
+const folderIcon = <KubaiIcon name="folder" />;
 
-const mergeIcon = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <circle cx="6" cy="6" r="2.4" />
-    <circle cx="18" cy="18" r="2.4" />
-    <path d="M8.4 6H12a4 4 0 0 1 4 4v5.6" />
-  </svg>
-);
+const pinIcon = <KubaiIcon name="pin" />;
 
-const moreIcon = (
-  <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
-    <circle cx="5" cy="12" r="1.7" />
-    <circle cx="12" cy="12" r="1.7" />
-    <circle cx="19" cy="12" r="1.7" />
-  </svg>
-);
+const mergeIcon = <KubaiIcon name="git-pull-request" />;
 
-const MenuIcon = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-    <path d="M4 7h16M4 12h16M4 17h16" />
-  </svg>
-);
+const moreIcon = <KubaiIcon name="more-horizontal" />;
+
+const MenuIcon = <KubaiIcon name="list" />;
 
 // The Desktop's disclosure mark: a small chevron pointing down while open,
 // turned a quarter to the left while folded.
-const ChevronDownSmallIcon = (
-  <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M3 4.5 6 7.5 9 4.5" />
-  </svg>
-);
+const ChevronDownSmallIcon = <KubaiIcon name="chevron-down" />;
 
-const GitIcon = (
-  <svg className="git-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <circle cx="4" cy="4" r="1.6" />
-    <circle cx="4" cy="12" r="1.6" />
-    <circle cx="12" cy="6" r="1.6" />
-    <path d="M4 5.6v4.8M4 5.6c2.5.4 4.5 1.8 5.2 4.1" />
-    <path d="M12 7.6v.2a2.2 2.2 0 0 1-2.2 2.2" />
-  </svg>
-);
+const GitIcon = <KubaiIcon name="git-branch" className="git-icon" />;
 
 function useBuildVariant() {
   // The Vite dev server is always a preview build. In production the daemon
@@ -473,6 +433,8 @@ function SidebarSessionRow({ session, workspace, active, acknowledgedLifecycle, 
   // tier so the rows that want something stand out of a long list.
   const live = Boolean(mark && mark !== "exited");
   const lineTone = { attention: "ask", danger: "fail", live: "work" }[summary.tone] || (live ? "lively" : "rest");
+  const title = terminalTabTitle(session, workspace);
+  const cjkRe = /[\u1100-\u115F\u2E80-\u2FDF\u2FF0-\u2FFF\u3000-\u303F\u3041-\u30FF\u3100-\u312F\u3130-\u318F\u31A0-\u31BF\u3400-\u4DBF\u4E00-\u9FFF\uA960-\uA97F\uAC00-\uD7FF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/;
   return (
     <button
       type="button"
@@ -486,8 +448,15 @@ function SidebarSessionRow({ session, workspace, active, acknowledgedLifecycle, 
         <SessionStatusDot session={session} />
       </span>
       <span className="session-row-text">
-        <span className="session-row-title">{terminalTabTitle(session, workspace)}</span>
-        {summary.text && <span className={`session-row-summary ${lineTone}`}>{summary.text}</span>}
+        <span className="session-row-title" data-cjk={cjkRe.test(title) ? "true" : undefined}>{title}</span>
+        {summary.text && (
+          <span
+            className={`session-row-summary ${lineTone}`}
+            data-cjk={cjkRe.test(summary.text) ? "true" : undefined}
+          >
+            {summary.text}
+          </span>
+        )}
       </span>
     </button>
   );
@@ -661,7 +630,7 @@ function SidebarView({
       <div className={connectionClassName("host-identity", connection)}>
         <span className="host-tile" aria-hidden="true">
           {monogram(hostName || "Warren").toLowerCase()}
-          <span className="connection-dot" />
+          {showsConnectionDot(connection) && <span className="connection-dot" />}
         </span>
         <span className="host-text">
           <span className="host-name">{hostName || "Warren"}</span>
@@ -966,17 +935,9 @@ function TopBarView({
   );
 }
 
-const backChevron = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M15 5l-7 7 7 7" />
-  </svg>
-);
+const backChevron = <KubaiIcon name="chevron-left" />;
 
-const rowChevron = (
-  <svg className="inbox-row-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M6 3.5 10.5 8 6 12.5" />
-  </svg>
-);
+const rowChevron = <KubaiIcon name="chevron-right" className="inbox-row-chevron" />;
 
 /// The phone's home: every Session on the Host, by what it asks of you or by
 /// Project. Tapping a row pushes that Session's full-screen view over it.
@@ -1024,7 +985,7 @@ export function MobileInbox({
         <span className={connectionClassName("inbox-host", connection)} data-tooltip={connection.message}>
           <span className="inbox-host-tile" aria-hidden="true">
             {monogram(hostName || "Warren")}
-            <span className="connection-dot" />
+            {showsConnectionDot(connection) && <span className="connection-dot" />}
           </span>
           <span className="inbox-host-text">
             <span className="inbox-host-name">{hostName || "Warren"}</span>
@@ -1167,7 +1128,7 @@ export function MobileShell({
                 return current ? terminalTabTitle(current, workspace || {}) : (workspace?.branch || workspace?.name || "Session");
               })()}
               <span className={connectionClassName("mobile-connection", connection)} aria-label={connection.message}>
-                <span className="connection-dot" />
+                {showsConnectionDot(connection) && <span className="connection-dot" />}
               </span>
             </span>
             <span className="mobile-session-place">
@@ -1192,7 +1153,7 @@ export function MobileShell({
             )}
           </div>
           <span className={connectionClassName("mobile-connection", connection)} aria-label={connection.message}>
-            <span className="connection-dot" />
+            {showsConnectionDot(connection) && <span className="connection-dot" />}
           </span>
         </div>
         )}
@@ -1376,12 +1337,7 @@ export function ContextMenu({ menu, onClose }) {
   );
 }
 
-const shareIcon = (
-  <svg className="share-glyph" viewBox="0 0 16 16" aria-hidden="true">
-    <path d="M8 1.5v8.5M5 4.5l3-3 3 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M5.5 7H4a1 1 0 0 0-1 1v5.5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-1.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-  </svg>
-);
+const shareIcon = <KubaiIcon name="external-link" className="share-glyph" />;
 
 /// The whole screen when this browser holds no working link to a Host.
 ///
@@ -1487,6 +1443,16 @@ export function InstallHint({ onDismiss, inline = false }) {
   );
 }
 
+function EmptyStageTray({ children }) {
+  return (
+    <div className="empty-tray" aria-hidden="true">
+      <span className="empty-tray-ghost empty-tray-ghost-left" />
+      <span className="empty-tray-ghost empty-tray-ghost-right" />
+      <span className="empty-tray-front">{children}</span>
+    </div>
+  );
+}
+
 export function EmptyTerminal({
   activeWorkspace,
   activeSession,
@@ -1527,6 +1493,7 @@ export function EmptyTerminal({
   } else if (activeWorkspace && tabCount) {
     content = (
       <div className="empty-state">
+        <EmptyStageTray>{terminalIcon}</EmptyStageTray>
         <div className="empty-title">Select a session</div>
         <p className="empty-hint">Choose a session from the sidebar to open it.</p>
       </div>
@@ -1534,7 +1501,7 @@ export function EmptyTerminal({
   } else if (activeWorkspace) {
     content = (
       <div className="empty-state">
-        {terminalIcon}
+        <EmptyStageTray>{terminalIcon}</EmptyStageTray>
         <div className="empty-title">No sessions here yet</div>
         <p className="empty-hint">Start a shell or an Agent from + in the toolbar.</p>
         <button type="button" className="empty-action" onClick={onNewSession}>New session</button>
@@ -1543,7 +1510,7 @@ export function EmptyTerminal({
   } else {
     content = (
       <div className="empty-state">
-        {folderIcon}
+        <EmptyStageTray>{folderIcon}</EmptyStageTray>
         <div className="empty-title">{projectCount ? "Select a workspace" : "No projects on this host"}</div>
         <p className="empty-hint">
           {projectCount
@@ -2522,24 +2489,31 @@ export function SettingsPage({
                   <h2>Appearance</h2>
                   <p>Choose Ember Dark, Ember Paper Light, or follow your system preference.</p>
                 </header>
-                <div className="settings-theme-options" role="radiogroup" aria-label="Appearance">
-                  {[
-                    ["system", "System", "Follow your OS appearance automatically"],
-                    ["dark", "Dark", "Ember neutral dark"],
-                    ["light", "Light", "Ember Paper warm light"],
-                  ].map(([value, label, hint]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      role="radio"
-                      aria-checked={themePreference === value}
-                      className={`settings-theme-option${themePreference === value ? " active" : ""}`}
-                      onClick={() => onThemePreferenceChange?.(value)}
-                    >
-                      <span>{label}</span>
-                      <small>{hint}</small>
-                    </button>
-                  ))}
+                <div className="settings-card">
+                  <div className="settings-row">
+                    <div className="settings-row-copy">
+                      <strong>Color scheme</strong>
+                      <small>System follows your OS appearance automatically. Dark uses Ember neutral dark; Light uses Ember Paper warm light.</small>
+                    </div>
+                    <div className="settings-theme-options" role="radiogroup" aria-label="Appearance">
+                      {[
+                        ["system", "System"],
+                        ["dark", "Dark"],
+                        ["light", "Light"],
+                      ].map(([value, label]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          role="radio"
+                          aria-checked={themePreference === value}
+                          className={`settings-theme-option${themePreference === value ? " active" : ""}`}
+                          onClick={() => onThemePreferenceChange?.(value)}
+                        >
+                          <span>{label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </section>
             ) : activeSection === "font" ? (
@@ -2833,36 +2807,19 @@ export function SettingsPage({
 }
 
 function AppearanceIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
-      <circle cx="8" cy="8" r="5.5" />
-      <path d="M8 2.5a5.5 5.5 0 0 0 0 11Z" fill="currentColor" stroke="none" />
-    </svg>
-  );
+  return <KubaiIcon name="palette" size={15} />;
 }
 
 function SparkleIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden="true">
-      <path d="M8 2.2 9.4 6.6 13.8 8 9.4 9.4 8 13.8 6.6 9.4 2.2 8 6.6 6.6Z" />
-    </svg>
-  );
+  return <KubaiIcon name="sparkles" size={15} />;
 }
 
 function PresetIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-      <path d="M2 4.5h8v1H2v-1zm0 3h8v1H2v-1zm0 3h5v1H2v-1zm10.2-4.2l1.8 1.7-1.8 1.7-.7-.7 1.1-1-1.1-1 .7-.7z" fill="currentColor"/>
-    </svg>
-  );
+  return <KubaiIcon name="zap" size={15} />;
 }
 
 function BellIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-      <path d="M8 1.8a3.2 3.2 0 0 0-3.2 3.2v2.1c0 .9-.25 1.77-.72 2.53L3.2 11h9.6l-.88-1.37a4.7 4.7 0 0 1-.72-2.53V5A3.2 3.2 0 0 0 8 1.8Zm-1.35 10.5a1.4 1.4 0 0 0 2.7 0h-2.7Z" fill="currentColor" />
-    </svg>
-  );
+  return <KubaiIcon name="bell" size={15} />;
 }
 
 /**
@@ -3133,78 +3090,37 @@ function highestMark(sessions, acknowledgments) {
 }
 
 function PlusIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      <path d="M12 5v14M5 12h14" />
-    </svg>
-  );
+  return <KubaiIcon name="plus" />;
 }
 
 function BackIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      <path d="M19 12H5m6-7-7 7 7 7" />
-    </svg>
-  );
+  return <KubaiIcon name="chevron-left" />;
 }
 
 function BranchIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      <circle cx="6" cy="6" r="2.5" />
-      <circle cx="6" cy="18" r="2.5" />
-      <circle cx="18" cy="6" r="2.5" />
-      <path d="M6 8.5v7M8.5 6h7" />
-    </svg>
-  );
+  return <KubaiIcon name="git-branch" />;
 }
 
 function TitleIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      <path d="M4 7V4h16v3M9 20h6M12 4v16" />
-    </svg>
-  );
+  return <KubaiIcon name="file-text" />;
 }
 
 function SettingsIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21H9.6v-.1A1.7 1.7 0 0 0 8.5 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3V9.6h.1A1.7 1.7 0 0 0 4.6 8.5a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3h4v.1A1.7 1.7 0 0 0 15.5 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.16.38.38.72.68 1 .3.28.69.42 1.1.4h.1v4h-.1A1.7 1.7 0 0 0 19.4 15Z" />
-    </svg>
-  );
+  return <KubaiIcon name="settings" />;
 }
 
 function SearchIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      <circle cx="11" cy="11" r="6" />
-      <path d="m16 16 4 4" />
-    </svg>
-  );
+  return <KubaiIcon name="search" />;
 }
 
 function ChevronUpIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      <path d="m6 15 6-6 6 6" />
-    </svg>
-  );
+  return <KubaiIcon name="chevron-up" />;
 }
 
 function ChevronDownIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      <path d="m6 9 6 6 6-6" />
-    </svg>
-  );
+  return <KubaiIcon name="chevron-down" />;
 }
 
 function CloseIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      <path d="M6 6l12 12M18 6 6 18" />
-    </svg>
-  );
+  return <KubaiIcon name="x" />;
 }

@@ -19,73 +19,145 @@ extension WarrenDesktopSettingsView {
     static let serverRelayDeployGuide = URL(string: "https://github.com/warren-ai-labs/warren/blob/main/RelayService/README.md")!
 
     func accessSection(palette: WarrenSettingsPalette) -> some View {
-        VStack(alignment: .leading, spacing: 28) {
-            Text("Not sure? Turn on Serverless relay. Use Server relay only if you run your own server "
-                + "and want steadier, lower-latency sessions. Both can be on.")
-                .font(WarrenTypography.settingsMeta)
-                .foregroundStyle(palette.meta)
-                .fixedSize(horizontal: false, vertical: true)
-                // A paragraph, not a rule: at the page's full width this ran a
-                // 150-character line, which no one reads.
-                .frame(maxWidth: WarrenSettingsMetrics.readingWidth, alignment: .leading)
-                .padding(.leading, 10)
-                .overlay(alignment: .leading) {
-                    Rectangle().fill(palette.controlBorder).frame(width: 2)
+        VStack(alignment: .leading, spacing: 20) {
+            accessStatusStrip(palette: palette)
+
+            WarrenSettingsSegmented(
+                options: AccessTab.allCases.map { ($0, $0.rawValue) },
+                selection: $accessTab,
+                accessibilityID: "settings.access.tabs"
+            )
+
+            switch accessTab {
+            case .serverless:
+                VStack(alignment: .leading, spacing: 20) {
+                    accessHeading(
+                        "Serverless relay",
+                        tag: "Recommended",
+                        detail: "End-to-end encrypted through a relay that cannot read your traffic. The official relay needs no setup.",
+                        guide: Self.serverlessRelayDeployGuide,
+                        guideLabel: "Run your own",
+                        palette: palette
+                    )
+                    remoteAccessSection(palette: palette)
                 }
 
-            VStack(alignment: .leading, spacing: 28) {
-                accessGroupLabel("From anywhere", palette: palette)
+            case .serverRelay:
+                VStack(alignment: .leading, spacing: 20) {
+                    accessHeading(
+                        "Server relay",
+                        detail: "A Relay you run on your own server for steadier sessions and lower latency.",
+                        guide: Self.serverRelayDeployGuide,
+                        guideLabel: "Deploy guide",
+                        palette: palette
+                    )
+                    relaySection(palette: palette)
 
-                accessHeading(
-                    "Serverless relay",
-                    tag: "Recommended",
-                    detail: "End-to-end encrypted through a relay that cannot read your traffic. "
-                        + "The official relay needs no setup.",
-                    guide: Self.serverlessRelayDeployGuide,
-                    guideLabel: "Run your own",
-                    palette: palette
-                )
-                remoteAccessSection(palette: palette)
-
-                accessHeading(
-                    "Server relay",
-                    detail: "A Relay you run on your own server, for steadier sessions and lower latency. "
-                        + "There is no official one.",
-                    guide: Self.serverRelayDeployGuide,
-                    guideLabel: "Deploy guide",
-                    palette: palette
-                )
-                relaySection(palette: palette)
-
-                accessHeading(
-                    "Public Web link",
-                    detail: "Anyone with the link opens this Host's Web UI. Works through Server relay only.",
-                    palette: palette
-                )
-                .padding(.leading, 14)
-                if relaySettings.isEnrolled {
-                    publicAccessSection(palette: palette)
-                        .padding(.leading, 14)
-                } else {
-                    Text("Set up Server relay first.")
-                        .font(WarrenTypography.settingsMeta)
-                        .foregroundStyle(palette.meta)
-                        .padding(.leading, 14)
-                        .accessibilityIdentifier("settings.public-access.needs-relay")
+                    accessHeading(
+                        "Public Web link",
+                        detail: "Anyone with the link opens this Host's Web UI. Works through Server relay only.",
+                        palette: palette
+                    )
+                    if relaySettings.isEnrolled {
+                        publicAccessSection(palette: palette)
+                    } else {
+                        WarrenSettingsGroup {
+                            WarrenSettingsEmptyRow(text: "Set up Server relay above to enable a Public Web link.")
+                                .accessibilityIdentifier("settings.public-access.needs-relay")
+                        }
+                    }
                 }
-            }
 
-            VStack(alignment: .leading, spacing: 28) {
-                accessGroupLabel("On this network", palette: palette)
-
-                accessHeading(
-                    "Pair on this network",
-                    detail: "Pair an iPhone on the same Wi‑Fi with a PIN. No relay involved.",
-                    palette: palette
-                )
-                lanPairingSection(palette: palette)
+            case .lan:
+                VStack(alignment: .leading, spacing: 20) {
+                    accessHeading(
+                        "Pair on this network",
+                        detail: "Pair an iPhone on the same Wi‑Fi with a temporary PIN. No relay involved.",
+                        palette: palette
+                    )
+                    lanPairingSection(palette: palette)
+                }
             }
         }
+    }
+
+    /// Compact summary row showing which access paths are currently active.
+    /// Clicking any pill jumps directly to that tab.
+    func accessStatusStrip(palette: WarrenSettingsPalette) -> some View {
+        HStack(spacing: 8) {
+            accessStatusPill(
+                tab: .serverless,
+                title: "Serverless",
+                status: remoteAccess.enabled ? "On" : "Off",
+                isActive: remoteAccess.enabled,
+                palette: palette
+            )
+            accessStatusPill(
+                tab: .serverRelay,
+                title: "Relay",
+                status: relaySettings.isEnrolled ? (relaySettings.enabled ? "Connected" : "Paused") : "Off",
+                isActive: relaySettings.isEnrolled && relaySettings.enabled,
+                palette: palette
+            )
+            accessStatusPill(
+                tab: .lan,
+                title: "LAN PIN",
+                status: lanPairingIsOpen(at: Date()) ? "Open" : "Closed",
+                isActive: lanPairingIsOpen(at: Date()),
+                palette: palette
+            )
+        }
+    }
+
+    func accessStatusPill(
+        tab: AccessTab,
+        title: String,
+        status: String,
+        isActive: Bool,
+        palette: WarrenSettingsPalette
+    ) -> some View {
+        let isSelected = accessTab == tab
+        return Button {
+            accessTab = tab
+        } label: {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(isActive ? palette.success : palette.inkFaint.opacity(0.45))
+                    .frame(width: 6, height: 6)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(WarrenTypography.ui(size: 12, weight: .medium))
+                        .foregroundStyle(isSelected ? palette.ink : palette.inkBody)
+                    Text(status)
+                        .font(WarrenTypography.ui(size: 11, weight: .regular))
+                        .foregroundStyle(palette.meta)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isSelected ? palette.selected : palette.box)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(isSelected ? palette.controlSelectedBorder : palette.boxBorder, lineWidth: 1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title): \(status)")
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .warrenSemanticElement(
+            id: "settings.access.tab.\(tab.rawValue)",
+            role: .button,
+            label: tab.rawValue,
+            value: status,
+            isSelected: isSelected,
+            action: { accessTab = tab }
+        )
     }
 
     func accessGroupLabel(_ title: String, palette: WarrenSettingsPalette) -> some View {
@@ -134,7 +206,7 @@ extension WarrenDesktopSettingsView {
                 Link(destination: guide) {
                     HStack(spacing: 2) {
                         Text(guideLabel)
-                        Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold))
+                        WarrenKubaiIcon(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold))
                     }
                     .font(WarrenTypography.caption)
                     .foregroundStyle(palette.inkBody)

@@ -190,7 +190,7 @@ struct WarrenDesktopPresetBar: View {
             .padding(.trailing, WarrenDesktopMenuMetrics.rowHorizontalPadding - 2)
         } else if let workspace {
             HStack(spacing: 4) {
-                Image(systemName: "folder")
+                WarrenKubaiIcon(systemName: "folder")
                     .font(.system(size: 9.5, weight: .medium))
                 Text(workspace.name)
                     .lineLimit(1)
@@ -237,9 +237,9 @@ struct WarrenDesktopPresetBar: View {
         }
         return Button(action: action) {
             HStack(spacing: WarrenDesktopMenuMetrics.iconSpacing) {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 11, weight: .medium))
-                    .frame(width: WarrenDesktopMenuMetrics.iconSize, height: WarrenDesktopMenuMetrics.iconSize)
+                WarrenKubaiIcon(systemName: "slider.horizontal.3")
+                    .font(.system(size: 12, weight: .regular))
+                    .frame(width: WarrenDesktopMenuMetrics.glyphSlot, height: WarrenDesktopMenuMetrics.glyphSlot)
                 Text("Launch commands…")
                     .font(WarrenTypography.popoverItem)
                 Spacer(minLength: 0)
@@ -294,9 +294,10 @@ struct WarrenDesktopPresetBar: View {
                 // draws a loading row.
                 if isPending {
                     WarrenLoadingIndicator(size: 12, accessibilityLabel: "Starting \(preset.title)")
-                        .frame(width: WarrenDesktopMenuMetrics.iconSize, height: WarrenDesktopMenuMetrics.iconSize)
+                        .frame(width: WarrenDesktopMenuMetrics.glyphSlot, height: WarrenDesktopMenuMetrics.glyphSlot)
                 } else {
                     WarrenDesktopSessionKindBadge(kind: preset.request.kind, size: WarrenDesktopMenuMetrics.iconSize)
+                        .frame(width: WarrenDesktopMenuMetrics.glyphSlot, height: WarrenDesktopMenuMetrics.glyphSlot)
                 }
 
                 Text(preset.presetBarTitle)
@@ -435,7 +436,7 @@ struct WarrenDesktopPresetBar: View {
                 }
                 Button(action: choose) {
                     HStack(spacing: WarrenDesktopMenuMetrics.iconSpacing) {
-                        Image(systemName: conversation ? "bubble.left" : "terminal")
+                        WarrenKubaiIcon(systemName: conversation ? "bubble.left" : "terminal")
                             .font(.system(size: 13, weight: .regular))
                             .foregroundStyle(palette.icon)
                             .frame(
@@ -494,7 +495,7 @@ struct WarrenDesktopPresetBar: View {
         }
         return Button(action: open) {
             HStack(spacing: WarrenDesktopMenuMetrics.iconSpacing) {
-                Image(systemName: "arrowshape.turn.up.right")
+                WarrenKubaiIcon(systemName: "arrowshape.turn.up.right")
                     .font(.system(size: 12, weight: .regular))
                     .foregroundStyle(palette.icon)
                     .frame(width: WarrenDesktopMenuMetrics.iconSize, height: WarrenDesktopMenuMetrics.iconSize)
@@ -598,7 +599,7 @@ struct WarrenDesktopPresetBar: View {
         }
         return Button(action: copy) {
             HStack(spacing: WarrenDesktopMenuMetrics.iconSpacing) {
-                Image(systemName: "doc.on.doc")
+                WarrenKubaiIcon(systemName: "doc.on.doc")
                     .font(.system(size: 11, weight: .regular))
                     .foregroundStyle(palette.icon)
                     .frame(width: WarrenDesktopMenuMetrics.iconSize, height: WarrenDesktopMenuMetrics.iconSize)

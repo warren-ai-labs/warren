@@ -10,7 +10,7 @@ extension WarrenDesktopSettingsView {
     // MARK: - Relay
 
     func relaySection(palette: WarrenSettingsPalette) -> some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 32) {
             // The page already has a "Connection" group under the serverless
             // relay; two identical headings on one page name nothing.
             WarrenSettingsGroup("Relay connection") {
@@ -229,7 +229,7 @@ extension WarrenDesktopSettingsView {
                     } label: {
                         let copied = copyFeedback.confirms(Self.relayInviteCopySource)
                         HStack(spacing: 6) {
-                            Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.system(size: 11))
+                            WarrenKubaiIcon(systemName: copied ? "checkmark" : "doc.on.doc").font(.system(size: 11))
                             Text(copied ? "Copied" : "Copy Link")
                         }
                     }
@@ -251,7 +251,7 @@ extension WarrenDesktopSettingsView {
                         title: name,
                         subtitle: device.lastSeenAt.map { "Last active \($0.formatted(.relative(presentation: .named)))" } ?? "Last active unavailable",
                         leading: {
-                            Image(systemName: "iphone")
+                            WarrenKubaiIcon(systemName: "iphone")
                                 .font(.system(size: 14))
                                 .foregroundStyle(palette.inkQuiet)
                                 .frame(width: 18)
@@ -286,7 +286,7 @@ extension WarrenDesktopSettingsView {
 
     func lanPairingContent(at date: Date, palette: WarrenSettingsPalette) -> some View {
         let isOpen = lanPairingIsOpen(at: date)
-        return VStack(alignment: .leading, spacing: 24) {
+        return VStack(alignment: .leading, spacing: 32) {
             WarrenSettingsGroup(
                 "Pairing window",
                 footnote: "Only trust an iPhone you can see. The window closes on its own; turning it off ends it early."
@@ -435,7 +435,7 @@ extension WarrenDesktopSettingsView {
     }
 
     func publicAccessSection(palette: WarrenSettingsPalette) -> some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 32) {
             VStack(alignment: .leading, spacing: 12) {
                 WarrenSettingsGroup {
                     publicAccessStatusRow(palette: palette)

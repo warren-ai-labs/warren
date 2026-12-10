@@ -175,7 +175,7 @@ func TestRegeneratedTitleIsNotReplacedByTheAutomaticFlow(t *testing.T) {
 			t.Errorf("decode title request: %v", err)
 		}
 		answer := "Automatic title"
-		if strings.Contains(body.Messages[0].Content, "RECENT MESSAGES") {
+		if strings.Contains(body.Messages[0].Content, "LATEST EXCHANGE") {
 			regenerations.Add(1)
 			answer = "Ledger export"
 		}

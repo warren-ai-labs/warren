@@ -75,7 +75,7 @@ final class WarrenDesktopMetricGridTests: XCTestCase {
     /// dot, a heat-map cell) may still round at 1-2pt, because there the radius
     /// is a cap rather than a corner.
     func testCornerRadiiComeFromTheRadiusScale() throws {
-        let scale: Set<Double> = [4, 7, 8, 10, 12, 16]
+        let scale: Set<Double> = [4, 6, 7, 8, 10, 12, 16]
         let marks: Set<Double> = [1, 1.5, 2]
         let pattern = try NSRegularExpression(pattern: #"cornerRadius:\s*(\d+(?:\.\d+)?)"#)
 
@@ -98,7 +98,7 @@ final class WarrenDesktopMetricGridTests: XCTestCase {
 
         XCTAssertTrue(
             offScale.isEmpty,
-            "Corner radii must come from WarrenRadius (4/7/8/10/12/16), or 1-2 for a mark.\n\(offScale.joined(separator: "\n"))"
+            "Corner radii must come from WarrenRadius (4/6/7/8/10/12/16), or 1-2 for a mark.\n\(offScale.joined(separator: "\n"))"
         )
     }
 

@@ -94,4 +94,57 @@ final class WarrenDesktopMenuPanelTests: XCTestCase {
         XCTAssertEqual(moved.y - first.y, 110, accuracy: 0.5)
         XCTAssertEqual(moved.x, first.x, accuracy: 0.5)
     }
+
+    private struct BottomBellHost: View {
+        @ObservedObject var driver: Driver
+        let center: WarrenDesktopMenuCenter
+
+        var body: some View {
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    Color.clear
+                        .frame(width: 28, height: 28)
+                        .warrenMenuPanel(isPresented: $driver.isPresented, width: 360, edge: .above) {
+                            Text("Notifications")
+                        }
+                        .padding(.trailing, 12)
+                        .padding(.bottom, 12)
+                }
+            }
+            .frame(width: 400, height: 500)
+            .environment(\.warrenMenuCenter, center)
+            .warrenMenuOverlay(center)
+        }
+    }
+
+    /// With `.warrenMenuOverlay(center)` installed, opening a bottom-anchored
+    /// panel (like the sidebar bell) on the very first click must resolve its
+    /// anchor near the bottom control rather than drifting to the top-left.
+    func testOverlayCoordinateViewStaysFullSizeBeforeFirstOpen() throws {
+        let center = WarrenDesktopMenuCenter()
+        let driver = Driver()
+        let hosting = NSHostingView(rootView: BottomBellHost(driver: driver, center: center))
+        hosting.frame = NSRect(x: 0, y: 0, width: 400, height: 500)
+        let window = NSWindow(contentRect: hosting.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = hosting
+
+        func settle() {
+            for _ in 0..<3 {
+                hosting.layoutSubtreeIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            }
+        }
+        settle()
+
+        driver.isPresented = true
+        settle()
+
+        let request = try XCTUnwrap(center.request)
+        let anchorRect = try XCTUnwrap(request.anchorRect)
+        XCTAssertGreaterThan(anchorRect.minX, 340, "Anchor X should stay near the trailing bell (was \(anchorRect.minX))")
+        XCTAssertGreaterThan(anchorRect.minY, 440, "Anchor Y should stay near the bottom bell (was \(anchorRect.minY))")
+        XCTAssertGreaterThan(request.anchor.y, 430, "Panel above-edge anchor should sit right above the bell (was \(request.anchor.y))")
+    }
 }

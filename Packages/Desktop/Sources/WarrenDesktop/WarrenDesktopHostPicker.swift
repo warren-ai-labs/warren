@@ -8,22 +8,22 @@ enum WarrenDesktopMenuMetrics {
     static let radius: CGFloat = 10
     static let inset: CGFloat = 4
     static let rowRadius: CGFloat = 7
-    /// A one-line row.
-    static let rowHeight: CGFloat = 30
+    /// A one-line row (matches T3 Code `sm:min-h-7`).
+    static let rowHeight: CGFloat = 28
     /// A row with a title and a second line.
     static let twoLineRowHeight: CGFloat = 40
-    static let rowHorizontalPadding: CGFloat = 8
-    static let iconSize: CGFloat = 16
+    static let rowHorizontalPadding: CGFloat = 10
+    static let iconSize: CGFloat = 15
     /// The column a leading glyph occupies: a tile is 20 wide, an SF Symbol is
     /// centered in the same 20 so rows never shift their text column.
     static let glyphSlot: CGFloat = 20
-    static let iconSpacing: CGFloat = 9
+    static let iconSpacing: CGFloat = 8
     static let dividerSpacing: CGFloat = 4
-    static let headerHeight: CGFloat = 26
-    static let headerTracking: CGFloat = 0.4
+    static let headerHeight: CGFloat = 24
+    static let headerTracking: CGFloat = 0.3
     static let actionSize: CGFloat = 22
     static let statusDotSize: CGFloat = 7
-    /// Between the control that opens a surface and the surface.
+    /// Between the control that opens a surface and the surface (T3 `sideOffset = 4`).
     static let anchorGap: CGFloat = 4
 
 
@@ -36,7 +36,9 @@ enum WarrenDesktopMenuMetrics {
     static let tileRadius: CGFloat = 5
 
     /// The default width of a menu list.
-    static let menuWidth: CGFloat = 248
+    static let menuWidth: CGFloat = 228
+    /// Host picker popover width.
+    static let hostPickerWidth: CGFloat = 268
 }
 
 /// How every floating chrome surface comes and goes: it fades in while it
@@ -151,7 +153,7 @@ struct WarrenDesktopHostRefreshButton: View {
                 if isChecking {
                     WarrenLoadingIndicator(size: 12, accessibilityLabel: "Checking hosts")
                 } else {
-                    Image(systemName: "arrow.clockwise")
+                    WarrenKubaiIcon(systemName: "arrow.clockwise")
                         .font(.system(size: 11, weight: .medium))
                 }
             }
@@ -210,6 +212,7 @@ struct WarrenDesktopHostPanelPublicAccess {
 /// Retry or stop while the connection is failing or still trying, then
 /// Public Access, which drills into the Web panel, and Settings.
 struct WarrenDesktopCurrentHostPanel: View {
+    var hostIdentity: WarrenDesktopSidebarHostIdentity? = nil
     let connectionState: WarrenDesktopConnectionState
     let onRetry: () -> Void
     let onStop: () -> Void
@@ -227,13 +230,18 @@ struct WarrenDesktopCurrentHostPanel: View {
 
     var body: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
+        let palette = WarrenDesktopMenuPalette.resolved(for: colorScheme)
         Group {
             if showsPublicAccess, let publicAccess {
                 VStack(alignment: .leading, spacing: 0) {
                     WarrenDesktopMenuBackRow(
                         title: "Public Access",
                         backLabel: "Back to host",
-                        onBack: { showsPublicAccess = false }
+                        onBack: {
+                            withAnimation(WarrenDesktopPopMotion.animation(reduceMotion: reduceMotion)) {
+                                showsPublicAccess = false
+                            }
+                        }
                     )
                     WarrenDesktopMenuDivider()
                     publicAccess.content
@@ -243,6 +251,10 @@ struct WarrenDesktopCurrentHostPanel: View {
                 )
             } else {
                 VStack(alignment: .leading, spacing: 0) {
+                    if let hostIdentity {
+                        hostHeader(hostIdentity, tokens: tokens, palette: palette)
+                        WarrenDesktopMenuDivider()
+                    }
                     connectionAction(tokens: tokens)
                     if let publicAccess {
                         publicAccessRow(publicAccess, tokens: tokens)
@@ -251,12 +263,58 @@ struct WarrenDesktopCurrentHostPanel: View {
                         settingsRow(onSettings, tokens: tokens)
                     }
                 }
-                .padding(.vertical, 4)
                 .transition(
                     WarrenDesktopPopMotion.pageTransition(isForward: false, reduceMotion: reduceMotion)
                 )
             }
         }
+    }
+
+    private func hostHeader(
+        _ identity: WarrenDesktopSidebarHostIdentity,
+        tokens: WarrenColorTokens,
+        palette: WarrenDesktopMenuPalette
+    ) -> some View {
+        let toneColor = WarrenDesktopSidebarHeader.toneColor(identity.connectionTone, tokens: tokens)
+        let subtitle = identity.address?.isEmpty == false ? identity.address! : identity.subtitle
+        return HStack(spacing: Metrics.iconSpacing) {
+            WarrenKubaiIcon(systemName: identity.isLocal ? "laptopcomputer" : "server.rack")
+                .font(WarrenTypography.popoverGlyph)
+                .foregroundStyle(palette.iconHover)
+                .frame(width: Metrics.glyphSlot, height: Metrics.glyphSlot)
+                .overlay(alignment: .bottomTrailing) {
+                    Circle()
+                        .fill(toneColor)
+                        .frame(width: 6, height: 6)
+                        .background(Circle().fill(palette.surface).padding(-1.5))
+                        .offset(x: 1, y: 1)
+                }
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(identity.name.isEmpty ? "Local" : identity.name)
+                    .font(WarrenTypography.popoverItem)
+                    .foregroundStyle(palette.rowHoverText)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(WarrenTypography.popoverMeta)
+                        .foregroundStyle(palette.meta.opacity(0.82))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+
+            Spacer(minLength: 6)
+
+            Text(identity.connectionLabel)
+                .font(WarrenTypography.popoverMeta)
+                .foregroundStyle(identity.connectionState.isConnected ? palette.meta.opacity(0.75) : toneColor)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .padding(.horizontal, Metrics.rowHorizontalPadding)
+        .padding(.vertical, 6)
     }
 
     /// The Host-level Public Access entry. Two lines while it is on, so the
@@ -275,21 +333,25 @@ struct WarrenDesktopCurrentHostPanel: View {
         }
         return Button(action: open) {
             HStack(spacing: Metrics.iconSpacing) {
-                Image(systemName: "globe")
+                WarrenKubaiIcon(systemName: "globe")
                     .font(WarrenTypography.popoverGlyph)
-                    .foregroundStyle(isHot ? palette.iconHover : palette.icon)
+                    .foregroundStyle(
+                        publicAccess.isOn
+                            ? tokens.success
+                            : (isHot ? palette.iconHover : palette.icon)
+                    )
                     .frame(width: Metrics.glyphSlot, height: Metrics.glyphSlot)
                     .overlay(alignment: .bottomTrailing) {
                         if publicAccess.isOn {
                             Circle()
                                 .fill(tokens.success)
-                                .frame(width: 7, height: 7)
+                                .frame(width: 6, height: 6)
                                 .padding(1.5)
                                 .background(Circle().fill(isHot ? palette.hotRing : palette.surface))
                                 .offset(x: 3, y: 3)
                         }
                     }
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("Public Access")
                         .font(WarrenTypography.popoverItem)
                         .foregroundStyle(isHot ? palette.rowHoverText : palette.rowText)
@@ -301,8 +363,13 @@ struct WarrenDesktopCurrentHostPanel: View {
                             .truncationMode(.middle)
                     }
                 }
-                Spacer(minLength: 0)
-                WarrenDesktopMenuChevron()
+                Spacer(minLength: 6)
+                if !(isHot && publicAccess.isOn && publicAccess.url != nil) {
+                    Text(publicAccess.isOn ? "On" : "Off")
+                        .font(WarrenTypography.popoverMeta)
+                        .foregroundStyle(publicAccess.isOn ? tokens.success : palette.meta.opacity(0.75))
+                    WarrenDesktopMenuChevron()
+                }
             }
             .padding(.horizontal, Metrics.rowHorizontalPadding)
             .frame(
@@ -368,7 +435,7 @@ struct WarrenDesktopCurrentHostPanel: View {
         }
         return Button(action: action) {
             HStack(spacing: Metrics.iconSpacing) {
-                Image(systemName: "gearshape")
+                WarrenKubaiIcon(systemName: "gearshape")
                     .font(WarrenTypography.popoverGlyph)
                     .foregroundStyle(isHot ? palette.iconHover : palette.icon)
                     .frame(width: Metrics.glyphSlot, height: Metrics.glyphSlot)
@@ -430,7 +497,7 @@ struct WarrenDesktopCurrentHostPanel: View {
         // glyph size, and the same hover colours.
         return Button(action: action) {
             HStack(spacing: Metrics.iconSpacing) {
-                Image(systemName: systemImage)
+                WarrenKubaiIcon(systemName: systemImage)
                     .font(WarrenTypography.popoverGlyph)
                     .foregroundStyle(isHot ? palette.iconHover : palette.icon)
                     .frame(width: Metrics.glyphSlot, height: Metrics.glyphSlot)
@@ -448,6 +515,340 @@ struct WarrenDesktopCurrentHostPanel: View {
         .accessibilityHint(hint)
     }
 
+}
+
+/// The Hosts popover anchored directly above the sidebar footer's Hosts icon.
+/// Shows the current host, other configured hosts to switch between, and inline
+/// drill-in pages for adding an SSH host or managing Public Access.
+struct WarrenDesktopHostsFooterPanel: View {
+    enum Page: Equatable {
+        case list
+        case addSSHHost
+        case publicAccess
+    }
+
+    let currentHost: WarrenDesktopSidebarOtherHost?
+    let otherHosts: [WarrenDesktopSidebarOtherHost]
+    let connectionState: WarrenDesktopConnectionState
+    let isCheckingHosts: Bool
+    let onSelectHost: (String) -> Void
+    let onRetry: () -> Void
+    let onStop: () -> Void
+    let onDismiss: () -> Void
+    var onRenameHost: ((String) -> Void)? = nil
+    var onDeleteHost: ((String) -> Void)? = nil
+    var sshHostPage: WarrenDesktopSSHHostPageModel? = nil
+    var onAddHostFallback: (() -> Void)? = nil
+    var publicAccess: WarrenDesktopHostPanelPublicAccess? = nil
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.warrenWindowMaterial) private var windowMaterial
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var page: Page = .list
+    @State private var hoveredID: String?
+
+    private typealias Metrics = WarrenDesktopMenuMetrics
+
+    var body: some View {
+        let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
+        let palette = WarrenDesktopMenuPalette.resolved(for: colorScheme)
+        Group {
+            switch page {
+            case .list:
+                listPage(tokens: tokens, palette: palette)
+                    .transition(WarrenDesktopPopMotion.pageTransition(isForward: false, reduceMotion: reduceMotion))
+            case .addSSHHost:
+                if let sshHostPage {
+                    VStack(alignment: .leading, spacing: 0) {
+                        WarrenDesktopMenuBackRow(
+                            title: "Add SSH Host",
+                            backLabel: "Back to hosts",
+                            onBack: {
+                                withAnimation(WarrenDesktopPopMotion.animation(reduceMotion: reduceMotion)) {
+                                    page = .list
+                                }
+                            }
+                        )
+                        WarrenDesktopMenuDivider()
+                        WarrenDesktopSSHHostListView(model: WarrenDesktopSSHHostPageModel(
+                            load: sshHostPage.load,
+                            onAdd: { option in
+                                sshHostPage.onAdd(option)
+                                onDismiss()
+                            },
+                            onCopyFallback: sshHostPage.onCopyFallback,
+                            onOpenConfig: sshHostPage.onOpenConfig
+                        ))
+                    }
+                    .transition(WarrenDesktopPopMotion.pageTransition(isForward: true, reduceMotion: reduceMotion))
+                }
+            case .publicAccess:
+                if let publicAccess {
+                    VStack(alignment: .leading, spacing: 0) {
+                        WarrenDesktopMenuBackRow(
+                            title: "Public Access",
+                            backLabel: "Back to hosts",
+                            onBack: {
+                                withAnimation(WarrenDesktopPopMotion.animation(reduceMotion: reduceMotion)) {
+                                    page = .list
+                                }
+                            }
+                        )
+                        WarrenDesktopMenuDivider()
+                        publicAccess.content
+                    }
+                    .transition(WarrenDesktopPopMotion.pageTransition(isForward: true, reduceMotion: reduceMotion))
+                }
+            }
+        }
+    }
+
+    private func listPage(
+        tokens: WarrenColorTokens,
+        palette: WarrenDesktopMenuPalette
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            WarrenDesktopMenuGroupHeader(title: "Hosts") {
+                WarrenDesktopHostRefreshButton(isChecking: isCheckingHosts)
+            }
+
+            VStack(alignment: .leading, spacing: 1) {
+                if let currentHost {
+                    hostRow(currentHost, isCurrent: true, tokens: tokens, palette: palette)
+                }
+                ForEach(otherHosts) { host in
+                    hostRow(host, isCurrent: false, tokens: tokens, palette: palette)
+                }
+            }
+
+            connectionAction(tokens: tokens, palette: palette)
+
+            WarrenDesktopMenuDivider()
+
+            if sshHostPage != nil || onAddHostFallback != nil {
+                addHostRow(palette: palette)
+            }
+            if let publicAccess {
+                publicAccessRow(publicAccess, tokens: tokens, palette: palette)
+            }
+        }
+    }
+
+    private func hostRow(
+        _ host: WarrenDesktopSidebarOtherHost,
+        isCurrent: Bool,
+        tokens: WarrenColorTokens,
+        palette: WarrenDesktopMenuPalette
+    ) -> some View {
+        let isHot = hoveredID == host.id
+        let dotColor = host.isOnline ? tokens.success : tokens.destructive
+        let rowContent = HStack(spacing: Metrics.iconSpacing) {
+            WarrenKubaiIcon(systemName: host.isLocal ? "laptopcomputer" : "server.rack")
+                .font(WarrenTypography.popoverGlyph)
+                .foregroundStyle(isHot || isCurrent ? palette.iconHover : palette.icon)
+                .frame(width: Metrics.glyphSlot, height: Metrics.glyphSlot)
+                .overlay(alignment: .bottomTrailing) {
+                    Circle()
+                        .fill(dotColor)
+                        .frame(width: 6, height: 6)
+                        .background(Circle().fill(isHot ? palette.hotRing : palette.surface).padding(-1.5))
+                        .offset(x: 1, y: 1)
+                }
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(host.name)
+                    .font(WarrenTypography.popoverItem)
+                    .foregroundStyle(isHot || isCurrent ? palette.rowHoverText : palette.rowText.opacity(0.86))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Text(host.panelSubtitle)
+                    .font(WarrenTypography.popoverMeta)
+                    .foregroundStyle(palette.meta.opacity(0.82))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+
+            Spacer(minLength: 6)
+
+            if !isCurrent && !host.marks.isEmpty {
+                WarrenDesktopTreeFoldDots(marks: host.marks)
+            }
+
+            if isCurrent {
+                WarrenKubaiIcon(systemName: "checkmark")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(palette.check.opacity(0.75))
+            }
+        }
+        .padding(.horizontal, Metrics.rowHorizontalPadding)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+        .contentShape(.rect)
+
+        return Button {
+            if !isCurrent {
+                onSelectHost(host.id)
+            }
+            onDismiss()
+        } label: {
+            rowContent
+        }
+        .buttonStyle(WarrenDesktopMenuRowStyle())
+        .onHover { hoveredID = $0 ? host.id : (hoveredID == host.id ? nil : hoveredID) }
+        .warrenContextMenu(contextActions(for: host))
+        .accessibilityLabel(isCurrent ? "\(host.name), current host" : "Switch to \(host.name)")
+    }
+
+    private func contextActions(for host: WarrenDesktopSidebarOtherHost) -> [WarrenDesktopContextMenuAction] {
+        var actions: [WarrenDesktopContextMenuAction] = []
+        if let onRenameHost {
+            actions.append(.button(title: "Rename…") {
+                onDismiss()
+                onRenameHost(host.id)
+            })
+        }
+        if host.canDelete, let onDeleteHost {
+            if !actions.isEmpty { actions.append(.divider) }
+            actions.append(.button(title: "Delete Host…", destructive: true) {
+                onDismiss()
+                onDeleteHost(host.id)
+            })
+        }
+        return actions
+    }
+
+    @ViewBuilder
+    private func connectionAction(
+        tokens: WarrenColorTokens,
+        palette: WarrenDesktopMenuPalette
+    ) -> some View {
+        if connectionState == .failed || connectionState == .disconnected {
+            footerActionRow(
+                id: "retry",
+                systemImage: "arrow.clockwise",
+                title: "Retry connection",
+                tint: tokens.warning,
+                palette: palette,
+                action: {
+                    onRetry()
+                    onDismiss()
+                }
+            )
+        } else if connectionState == .connecting || connectionState == .reconnecting {
+            footerActionRow(
+                id: "stop",
+                systemImage: "stop.circle",
+                title: "Stop connection",
+                tint: tokens.destructive,
+                palette: palette,
+                action: {
+                    onStop()
+                    onDismiss()
+                }
+            )
+        }
+    }
+
+    private func footerActionRow(
+        id: String,
+        systemImage: String,
+        title: String,
+        tint: Color,
+        palette: WarrenDesktopMenuPalette,
+        action: @escaping () -> Void
+    ) -> some View {
+        let isHot = hoveredID == id
+        return Button(action: action) {
+            HStack(spacing: Metrics.iconSpacing) {
+                WarrenKubaiIcon(systemName: systemImage)
+                    .font(WarrenTypography.popoverGlyph)
+                    .foregroundStyle(tint)
+                    .frame(width: Metrics.glyphSlot, height: Metrics.glyphSlot)
+                Text(title)
+                    .font(WarrenTypography.popoverItem)
+                    .foregroundStyle(isHot ? palette.rowHoverText : palette.rowText)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Metrics.rowHorizontalPadding)
+            .frame(maxWidth: .infinity, minHeight: Metrics.rowHeight, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(WarrenDesktopMenuRowStyle())
+        .onHover { hoveredID = $0 ? id : (hoveredID == id ? nil : hoveredID) }
+    }
+
+    private func addHostRow(palette: WarrenDesktopMenuPalette) -> some View {
+        let isHot = hoveredID == "add-host"
+        return Button {
+            if sshHostPage != nil {
+                withAnimation(WarrenDesktopPopMotion.animation(reduceMotion: reduceMotion)) {
+                    page = .addSSHHost
+                }
+            } else {
+                onDismiss()
+                onAddHostFallback?()
+            }
+        } label: {
+            HStack(spacing: Metrics.iconSpacing) {
+                WarrenKubaiIcon(systemName: "plus")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(isHot ? palette.iconHover : palette.icon)
+                    .frame(width: Metrics.glyphSlot, height: Metrics.glyphSlot)
+                Text("Add SSH Host…")
+                    .font(WarrenTypography.popoverItem)
+                    .foregroundStyle(isHot ? palette.rowHoverText : palette.rowText)
+                Spacer(minLength: 6)
+                if sshHostPage != nil {
+                    WarrenDesktopMenuChevron()
+                }
+            }
+            .padding(.horizontal, Metrics.rowHorizontalPadding)
+            .frame(maxWidth: .infinity, minHeight: Metrics.rowHeight, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(WarrenDesktopMenuRowStyle())
+        .onHover { hoveredID = $0 ? "add-host" : (hoveredID == "add-host" ? nil : hoveredID) }
+        .accessibilityLabel("Add SSH Host")
+    }
+
+    private func publicAccessRow(
+        _ publicAccess: WarrenDesktopHostPanelPublicAccess,
+        tokens: WarrenColorTokens,
+        palette: WarrenDesktopMenuPalette
+    ) -> some View {
+        let isHot = hoveredID == "footer-public-access"
+        return Button {
+            withAnimation(WarrenDesktopPopMotion.animation(reduceMotion: reduceMotion)) {
+                page = .publicAccess
+            }
+        } label: {
+            HStack(spacing: Metrics.iconSpacing) {
+                WarrenKubaiIcon(systemName: "globe")
+                    .font(WarrenTypography.popoverGlyph)
+                    .foregroundStyle(
+                        publicAccess.isOn
+                            ? tokens.success
+                            : (isHot ? palette.iconHover : palette.icon)
+                    )
+                    .frame(width: Metrics.glyphSlot, height: Metrics.glyphSlot)
+                Text("Public Access")
+                    .font(WarrenTypography.popoverItem)
+                    .foregroundStyle(isHot ? palette.rowHoverText : palette.rowText)
+                Spacer(minLength: 6)
+                Text(publicAccess.isOn ? "On" : "Off")
+                    .font(WarrenTypography.popoverMeta)
+                    .foregroundStyle(publicAccess.isOn ? tokens.success : palette.meta.opacity(0.75))
+                WarrenDesktopMenuChevron()
+            }
+            .padding(.horizontal, Metrics.rowHorizontalPadding)
+            .frame(maxWidth: .infinity, minHeight: Metrics.rowHeight, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(WarrenDesktopMenuRowStyle())
+        .onHover { hoveredID = $0 ? "footer-public-access" : (hoveredID == "footer-public-access" ? nil : hoveredID) }
+        .accessibilityLabel("Public Access")
+        .accessibilityValue(publicAccess.isOn ? "On" : "Off")
+    }
 }
 
 /// What one Host row says, worked out from the endpoint: the name, the route

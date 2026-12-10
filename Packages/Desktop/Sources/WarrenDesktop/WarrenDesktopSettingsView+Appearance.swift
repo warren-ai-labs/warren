@@ -11,21 +11,21 @@ extension WarrenDesktopSettingsView {
 
     func appearanceSection(palette: WarrenSettingsPalette) -> some View {
         VStack(alignment: .leading, spacing: 24) {
-            WarrenSettingsGroup("Window") {
-                WarrenSettingsRow(
-                    "Color scheme",
-                    description: "System follows macOS. Light uses Ember Paper for the window and the terminal, with an ANSI palette tuned for light backgrounds."
-                ) {
-                    WarrenSettingsPicker(
-                        label: "Color scheme",
-                        value: appearanceSelection.wrappedValue.displayName,
-                        options: WarrenAppearanceMode.allCases.map {
-                            ($0, $0.displayName, Self.appearanceSublabel($0))
-                        },
-                        selection: appearanceSelection,
-                        accessibilityID: "settings.appearance.mode"
-                    )
+            WarrenSettingsGroup("Theme") {
+                HStack(spacing: 12) {
+                    ForEach(WarrenAppearanceMode.allCases, id: \.self) { mode in
+                        AppearanceThemeCard(
+                            mode: mode,
+                            subtitle: Self.appearanceSublabel(mode),
+                            isSelected: appearanceSelection.wrappedValue == mode,
+                            palette: palette
+                        ) {
+                            appearanceSelection.wrappedValue = mode
+                        }
+                    }
                 }
+                .padding(14)
+                .accessibilityIdentifier("settings.appearance.mode")
 
                 WarrenSettingsRowDivider()
 
@@ -40,6 +40,49 @@ extension WarrenDesktopSettingsView {
                 )
             }
 
+            WarrenSettingsGroup("Interface Font") {
+                WarrenSettingsRow(
+                    "Font",
+                    description: "Geist is bundled with Warren. System follows macOS SF Pro. Custom lets you pick any font installed on this Mac."
+                ) {
+                    WarrenSettingsSegmented(
+                        options: WarrenInterfaceFontPreset.allCases.map { ($0, $0.displayName) },
+                        selection: interfaceFontPresetSelection,
+                        accessibilityID: "settings.appearance.interface-font"
+                    )
+                }
+
+                if interfaceFontPresetSelection.wrappedValue == .custom {
+                    WarrenSettingsRowDivider()
+
+                    WarrenSettingsRow("Font family") {
+                        WarrenSettingsPicker(
+                            label: "Interface font family",
+                            value: interfaceFontCustomFamily.isEmpty ? "System (SF Pro)" : interfaceFontCustomFamily,
+                            options: availableInterfaceFontFamilies.map { ($0, $0, nil) },
+                            selection: interfaceFontCustomFamilySelection,
+                            sourceNote: "Fonts installed on this Mac",
+                            accessibilityID: "settings.appearance.interface-font-family"
+                        )
+                    }
+                }
+
+                WarrenSettingsRowDivider()
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Warren — Workspace & Agent Sessions")
+                        .font(WarrenTypography.ui(size: 13.5, weight: .medium, preference: activeInterfaceFontPreference))
+                        .foregroundStyle(palette.inkBody)
+                    Text("The quick brown fox jumps over the lazy dog · 0123456789")
+                        .font(WarrenTypography.ui(size: 12, weight: .regular, preference: activeInterfaceFontPreference).monospacedDigit())
+                        .foregroundStyle(palette.meta)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("settings.appearance.interface-font-preview")
+            }
+
             WarrenSettingsGroup("App Icon") {
                 HStack(spacing: 14) {
                     ForEach(WarrenAppIconColorway.allCases, id: \.self) { colorway in
@@ -51,17 +94,16 @@ extension WarrenDesktopSettingsView {
                         }
                         .accessibilityIdentifier("settings.appearance.app-icon.\(colorway.rawValue)")
                     }
+                    Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 14)
-                .padding(.bottom, 14)
+                .padding(14)
 
-                Text("Changes the icon in the Dock and the app switcher while Warren is running. Finder keeps the Caramel icon.")
+                Text("Changes the icon in the Dock and app switcher while Warren is running. Finder keeps the Caramel icon.")
                     .font(WarrenTypography.settingsMeta)
                     .foregroundStyle(palette.meta)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 14)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 12)
             }
 
             WarrenSettingsGroup("Sidebar") {
@@ -70,6 +112,29 @@ extension WarrenDesktopSettingsView {
                     description: "Keep Tasks above Projects in the sidebar.",
                     isOn: $showsTasks,
                     accessibilityID: "settings.appearance.show-tasks"
+                )
+            }
+
+            WarrenSettingsGroup("Notifications") {
+                WarrenSettingsToggleRow(
+                    title: "Notify While in the Background",
+                    description: "Send a macOS notification when an Agent stops for an approval or question.",
+                    isOn: $agentAttentionAlertsEnabled,
+                    accessibilityID: "settings.notifications.agent-attention-alerts"
+                )
+                WarrenSettingsRowDivider()
+                WarrenSettingsToggleRow(
+                    title: "Dock Badge for Waiting Sessions",
+                    description: "Show how many Sessions on this Host are waiting on you.",
+                    isOn: $agentAttentionDockBadgeEnabled,
+                    accessibilityID: "settings.notifications.agent-attention-dock-badge"
+                )
+                WarrenSettingsRowDivider()
+                WarrenSettingsToggleRow(
+                    title: "Play Completion Sound",
+                    description: "Play a subtle system sound when an Agent turn finishes in a background pane.",
+                    isOn: $agentCompletionSoundEnabled,
+                    accessibilityID: "settings.notifications.agent-completion-sound"
                 )
             }
         }
@@ -86,7 +151,7 @@ extension WarrenDesktopSettingsView {
     // MARK: - Splits
 
     func splitsSection(palette: WarrenSettingsPalette) -> some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 32) {
             WarrenSettingsGroup("Shortcuts") {
                 let shortcuts: [(String, [String])] = [
                     ("Split Right", ["⌘", "D"]),
@@ -117,7 +182,7 @@ extension WarrenDesktopSettingsView {
     // MARK: - Notifications
 
     func notificationsSection(palette: WarrenSettingsPalette) -> some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 32) {
             WarrenSettingsGroup("Agent needs you") {
                 WarrenSettingsToggleRow(
                     title: "Notify While Warren Is in the Background",
@@ -178,24 +243,64 @@ extension WarrenDesktopSettingsView {
         "settings.deeplink.\(section.rawValue)"
     }
 
-    func applyDeepLinkPrefill() {
-        if let initialSettingsSection {
-            selectedSection = initialSettingsSection
+    struct DeepLinkState: Equatable {
+        let section: WarrenDesktopSettingsSection?
+        let publicAccess: WarrenDesktopPublicAccessPrefill?
+        let relay: WarrenDesktopRelayPrefill?
+        let activation: Int
+    }
+
+    var deepLinkState: DeepLinkState {
+        DeepLinkState(
+            section: initialSettingsSection,
+            publicAccess: publicAccessPrefill,
+            relay: relayPrefill,
+            activation: deepLinkActivation
+        )
+    }
+
+    func applyDeepLinkState(_ state: DeepLinkState) {
+        if let section = state.section {
+            selectedSection = section
+            updateAccessTab(for: section, relayPrefill: state.relay, publicAccessPrefill: state.publicAccess)
         }
-        if let publicAccessPrefill {
-            if let publicHostname = publicAccessPrefill.publicHostname {
+        if let prefill = state.publicAccess {
+            if let publicHostname = prefill.publicHostname {
                 publicAccessHostname = publicHostname
             }
-            if let pathPrefix = publicAccessPrefill.pathPrefix {
+            if let pathPrefix = prefill.pathPrefix {
                 publicAccessPathPrefix = pathPrefix
             }
         }
 
-        if let relayPrefill {
-            if let relayURL = relayPrefill.relayURL { relayRegistrationURL = relayURL }
-            if let enrollmentKey = relayPrefill.enrollmentKey { relayEnrollmentKey = enrollmentKey }
+        if let prefill = state.relay {
+            if let relayURL = prefill.relayURL { relayRegistrationURL = relayURL }
+            if let enrollmentKey = prefill.enrollmentKey { relayEnrollmentKey = enrollmentKey }
         } else {
             seedRelayFields()
+        }
+    }
+
+    func applyDeepLink(_ request: WarrenDesktopSettingsDeepLink) {
+        applyDeepLinkState(
+            DeepLinkState(
+                section: request.section,
+                publicAccess: request.publicAccess,
+                relay: request.relay,
+                activation: deepLinkActivation
+            )
+        )
+    }
+
+    private func updateAccessTab(
+        for section: SettingsSection,
+        relayPrefill: WarrenDesktopRelayPrefill?,
+        publicAccessPrefill: WarrenDesktopPublicAccessPrefill?
+    ) {
+        if relayPrefill != nil || publicAccessPrefill != nil || section == .relay || section == .publicAccess {
+            accessTab = .serverRelay
+        } else if section == .lanPairing {
+            accessTab = .lan
         }
     }
 

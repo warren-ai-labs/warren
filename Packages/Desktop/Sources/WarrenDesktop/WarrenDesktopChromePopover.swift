@@ -60,7 +60,7 @@ struct WarrenDesktopExternalIDEMenu: View {
 
     var body: some View {
         WarrenDesktopChromePopoverSurface(
-            title: "OPEN WORKSPACE IN",
+            title: "Open workspace in",
             width: 220,
             onDismiss: onDismiss
         ) {
@@ -109,7 +109,7 @@ struct WarrenDesktopExternalIDEPopoverContent: View {
 
             Button(action: onManageEditors) {
                 HStack(spacing: Metrics.iconSpacing) {
-                    Image(systemName: "slider.horizontal.3")
+                    WarrenKubaiIcon(systemName: "slider.horizontal.3")
                         .font(.system(size: 13, weight: .regular))
                         .foregroundStyle(palette.icon)
                         .frame(width: Metrics.glyphSlot, height: Metrics.glyphSlot)

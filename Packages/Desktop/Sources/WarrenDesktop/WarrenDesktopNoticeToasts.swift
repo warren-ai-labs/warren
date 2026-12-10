@@ -18,7 +18,7 @@ struct WarrenDesktopNoticeToastStack: View {
     static let lifetime: TimeInterval = 5
     /// Extra time a toast gets when its timer fires under the pointer.
     static let hoverGrace: TimeInterval = 1.5
-    static let toastHeight: CGFloat = 52
+    static let toastHeight: CGFloat = 64
     static let fanGap: CGFloat = 8
     /// How far each toast behind the front one peeks out while stacked.
     static let stackStep: CGFloat = 8
@@ -178,16 +178,19 @@ private struct WarrenDesktopNoticeToast: View {
             Button(action: onOpen) {
                 HStack(spacing: 10) {
                     WarrenNoticeToneIcon(kind: notice.kind, size: 18)
-                    VStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(notice.title)
                             .font(WarrenTypography.toastTitle)
                             .foregroundStyle(tokens.foreground)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                         Text(notice.message)
                             .font(WarrenTypography.footnote)
                             .foregroundStyle(tokens.mutedForeground)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                            .truncationMode(.tail)
                     }
-                    .lineLimit(1)
-                    .truncationMode(.tail)
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
@@ -197,7 +200,7 @@ private struct WarrenDesktopNoticeToast: View {
             .accessibilityHint("Open notifications")
 
             Button(action: onDismiss) {
-                Image(systemName: "xmark")
+                WarrenKubaiIcon(systemName: "xmark")
                     .font(.system(size: 9, weight: .semibold))
                     .frame(width: 20, height: 20)
                     .contentShape(Rectangle())

@@ -153,35 +153,43 @@ struct WarrenDesktopBuildBadge: View {
         if let label = updateStatus.label {
             if updateStatus.isActionable {
                 Button(action: onUpdateAction) {
-                    statusLabel(label: label, tokens: tokens)
+                    statusChip(label: label, tokens: tokens, hovered: isStatusHovered)
                 }
                 .buttonStyle(.plain)
-                .padding(.horizontal, WarrenSpacing.xs)
-                .padding(.vertical, WarrenSpacing.xxs)
-                // One chip shape for both actionable states: the app's quiet
-                // control surface with the state's colour on the hairline and
-                // the label. A 4% colour wash on a near-black rail was the
-                // faintest control in the window.
-                .background(tokens.fillHover)
-                .overlay {
-                    RoundedRectangle(cornerRadius: WarrenRadius.xs)
-                        .stroke(
-                            color(for: updateStatus, tokens: tokens)
-                                .opacity(isStatusHovered ? 0.5 : 0.3),
-                            lineWidth: WarrenSpacing.hairline
-                        )
-                }
-                .clipShape(.rect(cornerRadius: WarrenRadius.xs))
-                .contentShape(.rect(cornerRadius: WarrenRadius.xs))
                 .scaleEffect(isStatusHovered ? 1.01 : 1)
                 .onHover { isStatusHovered = $0 }
                 .animation(.easeOut(duration: WarrenMotion.feedbackDuration), value: isStatusHovered)
                 .accessibilityLabel(updateStatus.accessibilityLabel ?? label)
                 .accessibilityHint("Download, install, or retry the Warren update")
             } else {
-                statusLabel(label: label, tokens: tokens)
+                statusChip(label: label, tokens: tokens, hovered: false)
+                    .accessibilityLabel(updateStatus.accessibilityLabel ?? label)
             }
         }
+    }
+
+    /// One unified chip shell for all five update states (`Update`,
+    /// `Downloading`, `Restart to update`, `Updating…`, `Update failed`) so
+    /// passive progress states never lose their frame beside actionable ones.
+    private func statusChip(
+        label: String,
+        tokens: WarrenColorTokens,
+        hovered: Bool
+    ) -> some View {
+        statusLabel(label: label, tokens: tokens)
+            .padding(.horizontal, WarrenSpacing.xs)
+            .padding(.vertical, WarrenSpacing.xxs)
+            .background(tokens.popoverSurface)
+            .overlay {
+                RoundedRectangle(cornerRadius: WarrenRadius.xs)
+                    .stroke(
+                        color(for: updateStatus, tokens: tokens)
+                            .opacity(hovered ? 0.5 : 0.3),
+                        lineWidth: WarrenSpacing.hairline
+                    )
+            }
+            .clipShape(.rect(cornerRadius: WarrenRadius.xs))
+            .contentShape(.rect(cornerRadius: WarrenRadius.xs))
     }
 
     @ViewBuilder
@@ -209,7 +217,7 @@ struct WarrenDesktopBuildBadge: View {
             case .failed:
                 // A dot cannot say "failed", so the retry state keeps a glyph:
                 // the same slot the other two states fill, at the same weight.
-                Image(systemName: "exclamationmark.circle.fill")
+                WarrenKubaiIcon(systemName: "exclamationmark.circle.fill")
                     .font(.system(size: 10, weight: .semibold))
                     .accessibilityHidden(true)
             case .none:
@@ -320,7 +328,7 @@ struct WarrenDesktopUpdateIcon: View {
                 Circle()
                     .stroke(tint.opacity(0.22), lineWidth: 1.5)
                 WarrenDesktopUpdateRing(color: tint, isAnimating: isAnimating)
-                Image(systemName: "arrow.down")
+                WarrenKubaiIcon(systemName: "arrow.down")
                     .font(.system(size: 7.5, weight: .bold))
                     .foregroundStyle(tint)
             }
@@ -331,7 +339,7 @@ struct WarrenDesktopUpdateIcon: View {
             // The same mark the header's chip wears: a red exclamation says
             // "something went wrong" at a glance, where a circular arrow said
             // "refresh" and left the failure to the tooltip.
-            Image(systemName: "exclamationmark.circle.fill")
+            WarrenKubaiIcon(systemName: "exclamationmark.circle.fill")
                 .font(.system(size: 14, weight: .regular))
                 .foregroundStyle(tint)
         }
@@ -346,10 +354,8 @@ struct WarrenDesktopUpdateIcon: View {
     /// so the glyph is painted in its own colour; left as a cut-out, the core
     /// filled it and the mark read as a plain dot.
     private func haloedDisc(_ symbol: String, tint: Color) -> some View {
-        Image(systemName: symbol)
-            .symbolRenderingMode(.palette)
-            .foregroundStyle(Color.white, tint)
-            .font(.system(size: 14, weight: .regular))
+        WarrenKubaiIcon(systemName: symbol, size: 14, lineWidth: 1.6)
+            .foregroundStyle(tint)
             .background {
                 WarrenStatusIndicator(
                     color: tint,

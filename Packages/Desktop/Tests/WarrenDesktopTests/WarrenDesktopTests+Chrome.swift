@@ -125,166 +125,14 @@ extension WarrenDesktopTests {
         XCTAssertEqual(items.map(\.title), ["Visual Studio Code"])
         XCTAssertEqual(items.map(\.isEnabled), [true])
     }
-    /// RFC 0021: the editor is a page of the right sidebar beside the Terminal,
-    /// and the Terminal never leaves the screen.
-    func testEmbeddedEditorOpensBesideTheTerminalAndClosesFromTheSameControl() throws {
+    /// The right sidebar hosts the Inspector (`Changes`, `History`, `Files`)
+    /// beside the Terminal, remembers the active tab across close/reopen, and
+    /// exposes a resizable split divider.
+    func testRightSidebarOpensInspectorTabsSwitchesAndClosesCleanly() throws {
         let defaults = UserDefaults.standard
-        let previousDefault = defaults.object(
-            forKey: WarrenPreferenceKey.embeddedEditorDefaultIDE
-        )
-        // The sidebar's open switch is one global preference, so a value left
-        // over from another run would open the sidebar — and, with no Inspector
-        // surface on this root, its only page — before the first press.
         let previousInspectorOpen = defaults.object(forKey: "warren.desktop.inspectorOpen")
-        defaults.set(false, forKey: WarrenPreferenceKey.embeddedEditorDefaultIDE)
         defaults.set(false, forKey: "warren.desktop.inspectorOpen")
         defer {
-            if let previousDefault {
-                defaults.set(
-                    previousDefault,
-                    forKey: WarrenPreferenceKey.embeddedEditorDefaultIDE
-                )
-            } else {
-                defaults.removeObject(
-                    forKey: WarrenPreferenceKey.embeddedEditorDefaultIDE
-                )
-            }
-            if let previousInspectorOpen {
-                defaults.set(previousInspectorOpen, forKey: "warren.desktop.inspectorOpen")
-            } else {
-                defaults.removeObject(forKey: "warren.desktop.inspectorOpen")
-            }
-        }
-        let recorder = WarrenSemanticRecorder()
-        var received: [WarrenDesktopAction] = []
-        let root = WarrenDesktopRoot(
-            projection: WarrenDesktopFixture.preview.projection,
-            actions: WarrenDesktopActions { received.append($0) },
-            embeddedEditorAvailable: true,
-            editorSurface: { workspace in
-                AnyView(
-                    Text("editor:\(workspace.name)")
-                        .warrenSemanticElement(
-                            id: "embedded-editor.surface",
-                            role: .group,
-                            label: "Embedded editor"
-                        )
-                )
-            },
-            persistenceEnabled: false
-        ) { context in
-            TestTerminalSurface(context: context)
-        }
-        .environment(\.colorScheme, .dark)
-        .environment(\.warrenSemanticRecorder, recorder)
-
-        let hostingView = NSHostingView(rootView: root)
-        // Wide enough to seat the Terminal and the editor region's floor at once.
-        hostingView.frame = NSRect(x: 0, y: 0, width: 1600, height: 800)
-        hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-
-        // The editor is never a Tab of the track, and nothing is mounted yet.
-        XCTAssertNil(
-            recorder.snapshot().nodes.first { $0.id == "tab.workspace-editor" }
-        )
-        XCTAssertNil(
-            recorder.snapshot().nodes.first { $0.id == "embedded-editor.surface" }
-        )
-
-        try recorder.perform(.press, on: "right-sidebar.toggle")
-        hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        hostingView.layoutSubtreeIfNeeded()
-
-        let split = recorder.snapshot()
-        XCTAssertNotNil(split.nodes.first { $0.id == "embedded-editor.surface" })
-        // The Terminal is still mounted: the editor took width, not its place.
-        XCTAssertNotNil(split.nodes.first { $0.id == "test-terminal.tab-main" })
-        // The "+" that holds the presets stays in the top bar.
-        XCTAssertNotNil(split.nodes.first { $0.id == "tab.new" })
-        XCTAssertNotNil(split.nodes.first { $0.id == "central-split.resize" })
-        // Nothing about the editor is Host state.
-        XCTAssertTrue(received.isEmpty)
-
-        // The Workspace's own row says the activity is a local editor, which is
-        // what keeps it visible under `Active only` without implying a Session.
-        XCTAssertTrue(
-            recorder.snapshot().nodes.contains { node in
-                node.id.hasPrefix("workspace.")
-                    && (node.value?.contains("Editor open on this Mac") ?? false)
-            }
-        )
-        // The row's marker is also the entry back to the editor, so a Workspace
-        // whose editor is open is reachable from the rail rather than only from
-        // the chrome control that opened it.
-        let editorEntry = try XCTUnwrap(
-            recorder.snapshot().nodes.first {
-                $0.id.hasPrefix("workspace-editor-entry.")
-            }
-        )
-        XCTAssertEqual(editorEntry.value, "Show the editor")
-        try recorder.perform(.press, on: editorEntry.id)
-        hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        // Navigating from the rail keeps the region and asks only for selection:
-        // the entry moves the user to the Workspace, it does not mutate a Host.
-        XCTAssertNotNil(
-            recorder.snapshot().nodes.first { $0.id == "embedded-editor.surface" }
-        )
-        XCTAssertTrue(
-            received.allSatisfy {
-                if case .selectWorkspace = $0 { true } else { false }
-            },
-            "unexpected actions: \(received)"
-        )
-        XCTAssertFalse(received.isEmpty)
-        received.removeAll()
-
-        // Closing the editor closes the right sidebar and clears the marker.
-        try recorder.perform(.press, on: "right-sidebar.editor.close")
-        hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        hostingView.layoutSubtreeIfNeeded()
-
-        let closed = recorder.snapshot()
-        XCTAssertNil(closed.nodes.first { $0.id == "embedded-editor.surface" })
-        XCTAssertEqual(
-            closed.nodes.first { $0.id == "right-sidebar.toggle" }?.value,
-            "Hidden"
-        )
-        // Closing does not end the Terminal's Session or reach the Host.
-        XCTAssertNotNil(closed.nodes.first { $0.id == "test-terminal.tab-main" })
-        XCTAssertTrue(received.isEmpty)
-        // One close, not two: closing clears the marker, so the Workspace no
-        // longer reads as editor-marked and a relaunch will not reopen it.
-        XCTAssertFalse(
-            closed.nodes.contains { node in
-                node.id.hasPrefix("workspace.")
-                    && (node.value?.contains("Editor open on this Mac") ?? false)
-            }
-        )
-        // The rail's entry goes with the marker: nothing points at a region that
-        // is no longer there.
-        XCTAssertNil(
-            closed.nodes.first { $0.id.hasPrefix("workspace-editor-entry.") }
-        )
-    }
-
-    func testRightSidebarSeparatesInspectorTabsFromEditorAndClosesSidebarOnEditorClose() throws {
-        let defaults = UserDefaults.standard
-        let previousDefault = defaults.object(
-            forKey: WarrenPreferenceKey.embeddedEditorDefaultIDE
-        )
-        let previousInspectorOpen = defaults.object(forKey: "warren.desktop.inspectorOpen")
-        defaults.set(false, forKey: WarrenPreferenceKey.embeddedEditorDefaultIDE)
-        defaults.set(false, forKey: "warren.desktop.inspectorOpen")
-        defer {
-            if let previousDefault {
-                defaults.set(previousDefault, forKey: WarrenPreferenceKey.embeddedEditorDefaultIDE)
-            } else {
-                defaults.removeObject(forKey: WarrenPreferenceKey.embeddedEditorDefaultIDE)
-            }
             if let previousInspectorOpen {
                 defaults.set(previousInspectorOpen, forKey: "warren.desktop.inspectorOpen")
             } else {
@@ -295,17 +143,6 @@ extension WarrenDesktopTests {
         let recorder = WarrenSemanticRecorder()
         let root = WarrenDesktopRoot(
             projection: WarrenDesktopFixture.preview.projection,
-            embeddedEditorAvailable: true,
-            editorSurface: { workspace in
-                AnyView(
-                    Text("editor:\(workspace.name)")
-                        .warrenSemanticElement(
-                            id: "embedded-editor.surface",
-                            role: .group,
-                            label: "Embedded editor"
-                        )
-                )
-            },
             inspectorSurface: { workspace, tab, _ in
                 AnyView(
                     Text("inspector:\(workspace.name):\(tab.rawValue)")
@@ -328,80 +165,39 @@ extension WarrenDesktopTests {
         hostingView.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
 
-        // Open the right sidebar: Inspector shows Changes/History/Files and a
-        // separate Editor launcher, never an Editor tab mixed into the row.
+        // Open the right sidebar: Inspector mounts immediately with Changes/History/Files
+        // and the resizable split divider beside the Terminal.
         try recorder.perform(.press, on: "right-sidebar.toggle")
         hostingView.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
 
-        let inspectorSnapshot = recorder.snapshot()
-        XCTAssertNotNil(inspectorSnapshot.nodes.first { $0.id == "right-sidebar.tab.changes" })
-        XCTAssertNotNil(inspectorSnapshot.nodes.first { $0.id == "right-sidebar.tab.history" })
-        XCTAssertNotNil(inspectorSnapshot.nodes.first { $0.id == "right-sidebar.tab.files" })
-        XCTAssertNotNil(inspectorSnapshot.nodes.first { $0.id == "right-sidebar.editor.open" })
-        XCTAssertNil(inspectorSnapshot.nodes.first { $0.id == "right-sidebar.tab.editor" })
-        XCTAssertNil(inspectorSnapshot.nodes.first { $0.id == "embedded-editor.surface" })
+        let opened = recorder.snapshot()
+        XCTAssertNotNil(opened.nodes.first { $0.id == "right-sidebar.tab.changes" })
+        XCTAssertNotNil(opened.nodes.first { $0.id == "right-sidebar.tab.history" })
+        XCTAssertNotNil(opened.nodes.first { $0.id == "right-sidebar.tab.files" })
+        XCTAssertNotNil(opened.nodes.first { $0.id == "inspector.surface.changes" })
+        XCTAssertNotNil(opened.nodes.first { $0.id == "central-split.resize" })
+        XCTAssertNotNil(opened.nodes.first { $0.id == "test-terminal.tab-main" })
 
-        // Switch to History first so we can verify Editor -> Inspector restores it.
+        // Switch to History, close from the sidebar close button, then reopen.
         try recorder.perform(.press, on: "right-sidebar.tab.history")
         hostingView.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertNotNil(recorder.snapshot().nodes.first { $0.id == "inspector.surface.history" })
 
-        // Launch the Embedded Editor: Inspector tabs disappear and Editor shows
-        // its own header with a switch back to Inspector and a close button.
-        try recorder.perform(.press, on: "right-sidebar.editor.open")
+        try recorder.perform(.press, on: "right-sidebar.close")
         hostingView.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
 
-        let editorSnapshot = recorder.snapshot()
-        XCTAssertNotNil(editorSnapshot.nodes.first { $0.id == "embedded-editor.surface" })
-        XCTAssertNotNil(editorSnapshot.nodes.first { $0.id == "right-sidebar.inspector.open" })
-        XCTAssertNotNil(editorSnapshot.nodes.first { $0.id == "right-sidebar.editor.close" })
-        XCTAssertNil(editorSnapshot.nodes.first { $0.id == "right-sidebar.tab.changes" })
-        XCTAssertNil(editorSnapshot.nodes.first { $0.id == "right-sidebar.tab.history" })
-        XCTAssertNil(editorSnapshot.nodes.first { $0.id == "right-sidebar.tab.files" })
+        let closed = recorder.snapshot()
+        XCTAssertEqual(closed.nodes.first { $0.id == "right-sidebar.toggle" }?.value, "Hidden")
+        XCTAssertNil(closed.nodes.first { $0.id == "right-sidebar.tab.changes" })
+        XCTAssertNotNil(closed.nodes.first { $0.id == "test-terminal.tab-main" })
 
-        // Switching to Inspector returns to the last Inspector tab while keeping
-        // the editor running in the background.
-        try recorder.perform(.press, on: "right-sidebar.inspector.open")
-        hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-
-        let backToInspector = recorder.snapshot()
-        XCTAssertNotNil(backToInspector.nodes.first { $0.id == "inspector.surface.history" })
-        XCTAssertEqual(
-            backToInspector.nodes.first { $0.id == "right-sidebar.editor.open" }?.value,
-            "Running"
-        )
-        XCTAssertNil(backToInspector.nodes.first { $0.id == "embedded-editor.surface" })
-
-        // Return to Editor, then close it: closing the Editor closes the right
-        // sidebar completely.
-        try recorder.perform(.press, on: "right-sidebar.editor.open")
-        hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-
-        try recorder.perform(.press, on: "right-sidebar.editor.close")
-        hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-
-        let closedSnapshot = recorder.snapshot()
-        XCTAssertEqual(
-            closedSnapshot.nodes.first { $0.id == "right-sidebar.toggle" }?.value,
-            "Hidden"
-        )
-        XCTAssertNil(closedSnapshot.nodes.first { $0.id == "embedded-editor.surface" })
-        XCTAssertNil(closedSnapshot.nodes.first { $0.id == "right-sidebar.tab.changes" })
-
-        // Reopening the right sidebar returns to the Inspector tabs.
         try recorder.perform(.press, on: "right-sidebar.toggle")
         hostingView.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-
-        let reopenedSnapshot = recorder.snapshot()
-        XCTAssertNotNil(reopenedSnapshot.nodes.first { $0.id == "right-sidebar.tab.history" })
-        XCTAssertNotNil(reopenedSnapshot.nodes.first { $0.id == "inspector.surface.history" })
-        XCTAssertNil(reopenedSnapshot.nodes.first { $0.id == "embedded-editor.surface" })
+        XCTAssertNotNil(recorder.snapshot().nodes.first { $0.id == "inspector.surface.history" })
     }
     func testTitleBarDoubleClickFollowsTheSystemPreference() {
         XCTAssertEqual(WarrenDesktopTitleBarDoubleClick.action(for: "Minimize"), .minimize)

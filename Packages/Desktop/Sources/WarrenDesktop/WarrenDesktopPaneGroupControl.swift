@@ -256,27 +256,44 @@ struct WarrenDesktopPaneGroupPill: View {
     var body: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
         let surface = group.containsSelection ? tokens.selectedTabPillFill : tokens.workbenchCardFill
-        HStack(spacing: 0) {
-            fan(tokens: tokens, surface: surface)
-                .zIndex(3)
+        let primary = group.member(group.currentTabID) ?? group.members.first
+        let isActiveSurface = isHovered || pulled
+        HStack(spacing: 8) {
+            if let primary {
+                primaryIcon(primary, tokens: tokens, surface: surface)
+            }
             titleArea(tokens: tokens)
-                .padding(.leading, 8)
-            Text("\(group.members.count)")
-                .font(.system(size: 11))
-                .foregroundStyle(tokens.treeQuietText)
-                .padding(.leading, 4)
-                .opacity(lifted ? 0 : 1)
-                .accessibilityHidden(true)
+            HStack(spacing: 4) {
+                Text("\(group.members.count)")
+                    .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                WarrenDesktopLucideGlyph(kind: .chevronDown, size: 9, lineWidth: 1.7)
+                    .rotationEffect(.degrees(pulled ? 180 : 0))
+            }
+            .foregroundStyle(isActiveSurface ? tokens.foreground.opacity(0.84) : tokens.treeQuietText)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(
+                tokens.foreground.opacity(pulled ? 0.10 : (isHovered ? 0.08 : 0.06)),
+                in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+            )
+            .accessibilityHidden(true)
         }
-        .padding(.leading, 4)
-        .padding(.trailing, 10)
+        .padding(.leading, 8)
+        .padding(.trailing, 6)
         .frame(width: Metrics.tabGroupPillWidth, height: Metrics.tabPillHeight, alignment: .leading)
         .background(
             group.containsSelection
                 ? tokens.selectedTabPillFill
-                : (isHovered ? tokens.fillHover : .clear),
+                : (isActiveSurface ? tokens.fillHover : .clear),
             in: RoundedRectangle(cornerRadius: Metrics.tabPillRadius, style: .continuous)
         )
+        .overlay {
+            if group.containsSelection || pulled {
+                RoundedRectangle(cornerRadius: Metrics.tabPillRadius, style: .continuous)
+                    .strokeBorder(tokens.border.opacity(pulled ? 0.9 : 0.65), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+        }
         .overlay(alignment: .topTrailing) {
             if group.needsPerson {
                 Circle()
@@ -287,29 +304,19 @@ struct WarrenDesktopPaneGroupPill: View {
                     .background(Circle().fill(surface).padding(-1.5))
                     .padding(.top, 2)
                     .padding(.trailing, 2)
-                    .opacity(lifted ? 0 : 1)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
         }
-        .overlay(alignment: .bottom) {
-            // The grip says the pill can still be pulled down.
-            RoundedRectangle(cornerRadius: 1)
-                .fill(tokens.treeQuietText)
-                .frame(width: 16, height: 2)
-                .offset(y: 1)
-                .opacity(lifted && !pulled ? 0.8 : 0)
-                .allowsHitTesting(false)
-        }
-        .animation(liftAnimation, value: hover.phase)
-        .animation(liftAnimation, value: hover.hotTabID)
+        .animation(liftAnimation, value: pulled)
+        .animation(liftAnimation, value: isHovered)
         .contentShape(.rect)
         .onHover { isHovered = $0 }
         .onContinuousHover { phase in
             switch phase {
             case .active(let point):
                 hover.pillHover(true)
-                // Carrying the pointer to the bottom edge is the pull.
+                // Carrying the pointer to the bottom edge opens the shelf right away.
                 if lifted, point.y > Metrics.tabPillHeight - 5 {
                     hover.pull()
                 }
@@ -317,6 +324,19 @@ struct WarrenDesktopPaneGroupPill: View {
                 hover.pillHover(false)
             }
         }
+        .onTapGesture {
+            if group.containsSelection {
+                if pulled {
+                    hover.drop()
+                } else {
+                    hover.pull()
+                }
+            } else {
+                hover.drop()
+                actions.selectGroup()
+            }
+        }
+        .warrenContextMenu(primary.map { actions.contextMenu($0.tab) } ?? [])
         .dropDestination(for: String.self) { tabIDs, _ in
             guard let tabID = tabIDs.first, !group.tabIDs.contains(tabID) else { return false }
             actions.merge(tabID)
@@ -340,133 +360,42 @@ struct WarrenDesktopPaneGroupPill: View {
         .accessibilityLabel("Split group \(group.title), \(group.members.count) panes")
     }
 
-    // MARK: - Fan
+    // MARK: - Primary Icon
 
-    private func fan(tokens: WarrenColorTokens, surface: Color) -> some View {
-        let count = group.members.count
-        let restWidth = Metrics.tabGroupIconSize + CGFloat(max(count - 1, 0)) * Metrics.tabGroupIconRestPitch
-        return ZStack(alignment: .topLeading) {
-            ForEach(Array(group.members.enumerated()), id: \.element.id) { index, member in
-                fanIcon(member, index: index, tokens: tokens, surface: surface)
-                    .zIndex(Double(count - index) + (member.id == hover.hotTabID ? 10 : 0))
-            }
-        }
-        .frame(width: restWidth, height: Metrics.tabGroupIconSize, alignment: .topLeading)
-    }
-
-    private func fanIcon(
+    private func primaryIcon(
         _ member: WarrenDesktopPaneGroupPresentation.Member,
-        index: Int,
         tokens: WarrenColorTokens,
         surface: Color
     ) -> some View {
-        let isHot = lifted && member.id == hover.hotTabID
-        let isCurrent = member.id == group.currentTabID
-        let pitch = lifted ? Metrics.tabGroupIconLiftedPitch : Metrics.tabGroupIconRestPitch
-        let rise: CGFloat = reduceMotion || !lifted
-            ? 0
-            : (isHot ? Metrics.tabGroupIconHotLift : Metrics.tabGroupIconLift)
-        let size = Metrics.tabGroupIconSize
-        return WarrenDesktopSessionKindBadge(icon: member.icon, size: size)
-            .background(
-                // At rest a ring of the pill's surface separates each icon
-                // from the one it is tucked behind.
-                RoundedRectangle(cornerRadius: 4 + 1.5, style: .continuous)
-                    .fill(surface)
-                    .padding(-1.5)
-                    .opacity(lifted ? 0 : 1)
-            )
-            .shadow(
-                color: .black.opacity(lifted ? (colorScheme == .light ? 0.18 : 0.55) : 0),
-                radius: 5,
-                y: 4
-            )
+        WarrenDesktopSessionKindBadge(icon: member.icon, size: Metrics.tabGroupIconSize)
             .overlay(alignment: .bottomTrailing) {
-                if let mark = member.mark, mark.isDrawn, lifted || member.needsPerson {
+                if let mark = member.mark, mark.isDrawn, member.needsPerson {
                     Circle()
                         .fill(WarrenDesktopStatusDot.color(for: mark, tokens: tokens))
-                        .frame(width: 7, height: 7)
+                        .frame(width: 6, height: 6)
                         .background(Circle().fill(surface).padding(-1.5))
-                        .offset(x: 3, y: 3)
+                        .offset(x: 2.5, y: 2.5)
                 }
             }
-            .overlay(alignment: .bottom) {
-                // The focused member's underline, shown while lifted.
-                RoundedRectangle(cornerRadius: 1)
-                    .fill(tokens.foreground.opacity(0.85))
-                    .frame(width: size - 6, height: 2)
-                    .offset(y: 6)
-                    .opacity(lifted && isCurrent ? 1 : 0)
-            }
-            .overlay {
-                WarrenDesktopTabDragHandle(
-                    tabID: member.id,
-                    isEnabled: member.tab.sessionID != nil,
-                    onSelect: { select(member.id) },
-                    onSplitDrop: actions.splitDrop,
-                    onDragStarted: { hover.dragBegan() }
-                )
-            }
-            .scaleEffect(isHot && !reduceMotion ? Metrics.tabGroupIconHotScale : 1)
-            .offset(x: CGFloat(index) * pitch, y: -rise)
-            .onHover { inside in
-                if inside { hover.aim(member.id) }
-            }
-            .warrenContextMenu(actions.contextMenu(member.tab))
-            .warrenTooltip(member.title)
-            .accessibilityElement()
-            .accessibilityLabel("Pane \(member.title)")
-            .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
-            .accessibilityAction { select(member.id) }
-            .warrenSemanticElement(
-                id: "tabgroup.\(group.scopeKey).member.\(member.id)",
-                role: .button,
-                label: "Pane \(member.title)",
-                isSelected: isCurrent,
-                action: { select(member.id) }
-            )
+            .accessibilityHidden(true)
     }
 
     // MARK: - Title
 
     private func titleArea(tokens: WarrenColorTokens) -> some View {
-        let spread = CGFloat(max(group.members.count - 1, 0)) * Metrics.tabGroupIconLiftedPitch
-        let memberTitle = group.member(hover.hotTabID ?? group.currentTabID)?.title ?? group.title
-        let color = group.containsSelection ? tokens.foreground.opacity(0.95) : tokens.mutedForeground
-        // The titles size to their own text; the clear container is what
-        // takes the pill's remaining width. Laying the text out directly
-        // would make the longer, hover-only member title a minimum width and
-        // push the pane count past the fixed-width pill.
+        let color = group.containsSelection
+            ? tokens.foreground.opacity(0.95)
+            : ((isHovered || pulled) ? tokens.foreground.opacity(0.83) : tokens.mutedForeground)
         return Color.clear
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .overlay(alignment: .leading) {
-                // Fades only when the title does not fit, like a sidebar row's
-                // name, rather than through a fixed mask that dimmed the end
-                // of every title. The trailing padding stands in for the
-                // lifted title's offset, so the fade still measures it.
                 WarrenDesktopFadingLine {
-                    ZStack(alignment: .leading) {
-                        Text(group.title)
-                            .opacity(lifted ? 0 : 1)
-                            .offset(x: lifted ? spread : 0)
-                        Text(memberTitle)
-                            .opacity(lifted ? 1 : 0)
-                            .offset(x: spread)
-                    }
-                    .padding(.trailing, lifted ? spread : 0)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(color)
+                    Text(group.title)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(color)
                 }
             }
             .clipped()
-            .contentShape(.rect)
-            .onHover { inside in
-                if inside { hover.aim(nil) }
-            }
-            .onTapGesture {
-                hover.drop()
-                actions.selectGroup()
-            }
     }
 
     private func select(_ tabID: String) {
@@ -593,7 +522,7 @@ enum WarrenDesktopPaneGroupKeys {
 }
 
 /// The control shelf the group pill drops: one row per pane, then Split and
-/// Ungroup.
+/// Ungroup, styled on the shared T3 floating menu surface.
 struct WarrenDesktopPaneGroupShelf: View {
     let group: WarrenDesktopPaneGroupPresentation
     let actions: WarrenDesktopPaneGroupActions
@@ -602,41 +531,46 @@ struct WarrenDesktopPaneGroupShelf: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.warrenWindowMaterial) private var windowMaterial
 
+    private typealias Metrics = WarrenDesktopMenuMetrics
+
     var body: some View {
-        let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
+        let palette = WarrenDesktopMenuPalette.resolved(for: colorScheme)
         VStack(alignment: .leading, spacing: 0) {
-            WarrenDesktopMenuGroupHeader(title: "\(group.members.count) PANES") {
+            WarrenDesktopMenuGroupHeader(title: "Panes") {
                 if !group.context.isEmpty {
                     Text(group.context)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(WarrenDesktopMenuPalette.resolved(for: colorScheme).meta)
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundStyle(palette.meta.opacity(0.75))
                         .lineLimit(1)
                         .truncationMode(.middle)
+                        .padding(.trailing, Metrics.rowHorizontalPadding - 2)
                 }
             }
 
-            ForEach(Array(group.members.enumerated()), id: \.element.id) { index, member in
-                WarrenDesktopPaneGroupShelfRow(
-                    member: member,
-                    number: index + 1,
-                    isHot: member.id == hover.hotTabID,
-                    isCurrent: member.id == group.currentTabID,
-                    isZoomed: actions.isZoomed(member.id),
-                    hover: hover,
-                    actions: actions,
-                    scopeKey: group.scopeKey,
-                    layoutFrames: group.members.map(\.unitFrame)
-                )
+            VStack(alignment: .leading, spacing: 1) {
+                ForEach(Array(group.members.enumerated()), id: \.element.id) { index, member in
+                    WarrenDesktopPaneGroupShelfRow(
+                        member: member,
+                        number: index + 1,
+                        isHot: member.id == hover.hotTabID,
+                        isCurrent: member.id == group.currentTabID,
+                        isZoomed: actions.isZoomed(member.id),
+                        hover: hover,
+                        actions: actions,
+                        scopeKey: group.scopeKey
+                    )
+                }
             }
 
             WarrenDesktopMenuDivider()
 
-            HStack(spacing: 2) {
-                footerButton(
-                    title: "Split",
+            VStack(alignment: .leading, spacing: 0) {
+                actionRow(
+                    title: "Split pane",
+                    accessibilityLabel: "Split",
                     id: "split",
                     isEnabled: group.canSplit,
-                    tokens: tokens,
+                    palette: palette,
                     action: actions.split
                 ) {
                     WarrenDesktopViewBoxGlyph(
@@ -649,14 +583,15 @@ struct WarrenDesktopPaneGroupShelf: View {
                             path.addLine(to: CGPoint(x: 8, y: 13.5))
                         },
                         size: 13,
-                        lineWidth: 1.4
+                        lineWidth: 1.35
                     )
                 }
-                footerButton(
-                    title: "Ungroup",
+                actionRow(
+                    title: "Ungroup panes",
+                    accessibilityLabel: "Ungroup",
                     id: "ungroup",
                     isEnabled: true,
-                    tokens: tokens,
+                    palette: palette,
                     action: actions.ungroup
                 ) {
                     WarrenDesktopViewBoxGlyph(
@@ -671,23 +606,22 @@ struct WarrenDesktopPaneGroupShelf: View {
                             )
                         },
                         size: 13,
-                        lineWidth: 1.4
+                        lineWidth: 1.35
                     )
                 }
             }
-            .padding(.horizontal, 0)
-            .padding(.bottom, 0)
         }
         .warrenMenuSurface(width: WarrenLayoutMetrics.tabGroupShelfWidth)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Panes in this group")
     }
 
-    private func footerButton<Icon: View>(
+    private func actionRow<Icon: View>(
         title: String,
+        accessibilityLabel: String,
         id: String,
         isEnabled: Bool,
-        tokens: WarrenColorTokens,
+        palette: WarrenDesktopMenuPalette,
         action: @escaping () -> Void,
         @ViewBuilder icon: () -> Icon
     ) -> some View {
@@ -696,22 +630,26 @@ struct WarrenDesktopPaneGroupShelf: View {
             action()
         }
         return Button(action: run) {
-            HStack(spacing: 6) {
+            HStack(spacing: Metrics.iconSpacing) {
                 icon()
+                    .foregroundStyle(palette.icon)
+                    .frame(width: Metrics.glyphSlot, height: Metrics.glyphSlot)
                 Text(title)
                     .font(WarrenTypography.popoverItem)
+                    .foregroundStyle(palette.rowText)
+                Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: 28)
+            .padding(.horizontal, Metrics.rowHorizontalPadding)
+            .frame(height: Metrics.rowHeight)
             .contentShape(.rect)
         }
-        .buttonStyle(WarrenDesktopPaneGroupShelfButtonStyle(cornerRadius: WarrenDesktopMenuMetrics.rowRadius))
+        .buttonStyle(WarrenDesktopMenuRowStyle())
         .disabled(!isEnabled)
-        .accessibilityLabel(title)
+        .accessibilityLabel(accessibilityLabel)
         .warrenSemanticElement(
             id: "tabgroup.\(group.scopeKey).\(id)",
             role: .button,
-            label: title,
+            label: accessibilityLabel,
             isEnabled: isEnabled,
             action: run
         )
@@ -727,42 +665,57 @@ private struct WarrenDesktopPaneGroupShelfRow: View {
     @ObservedObject var hover: WarrenDesktopPaneGroupHover
     let actions: WarrenDesktopPaneGroupActions
     let scopeKey: String
-    let layoutFrames: [CGRect]
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.warrenWindowMaterial) private var windowMaterial
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private typealias Metrics = WarrenDesktopMenuMetrics
+
+    private var subtitle: String {
+        let trimmed = member.activity.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        let title = member.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.caseInsensitiveCompare(title) == .orderedSame {
+            return ""
+        }
+        return trimmed
+    }
 
     var body: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
-        HStack(spacing: 10) {
-            WarrenDesktopPanePositionGlyph(
-                unitFrame: member.unitFrame,
-                tokens: tokens,
-                allUnitFrames: layoutFrames
-            )
-            WarrenDesktopSessionKindBadge(icon: member.icon, size: 18)
+        let palette = WarrenDesktopMenuPalette.resolved(for: colorScheme)
+        let detail = subtitle
+        let hasSubtitle = !detail.isEmpty
+        let shape = RoundedRectangle(cornerRadius: Metrics.rowRadius, style: .continuous)
+
+        HStack(spacing: Metrics.iconSpacing) {
+            WarrenDesktopSessionKindBadge(icon: member.icon, size: Metrics.iconSize)
+                .frame(width: Metrics.glyphSlot, height: Metrics.glyphSlot)
                 .overlay(alignment: .bottomTrailing) {
                     if let mark = member.mark, mark.isDrawn {
                         Circle()
                             .fill(WarrenDesktopStatusDot.color(for: mark, tokens: tokens))
-                            .frame(width: 8, height: 8)
-                            .background(Circle().fill(tokens.popoverSurface).padding(-2))
-                            .offset(x: 3, y: 3)
+                            .frame(width: Metrics.statusDotSize, height: Metrics.statusDotSize)
+                            .background(Circle().fill(isHot ? palette.hotRing : palette.surface).padding(-1.5))
+                            .offset(x: 1, y: 1)
                     }
                 }
             VStack(alignment: .leading, spacing: 1) {
                 Text(member.title)
                     .font(WarrenTypography.popoverItem)
-                    .foregroundStyle(isCurrent ? tokens.foreground : tokens.foreground.opacity(0.86))
-                    .frame(height: 17)
-                if !member.activity.isEmpty {
-                    Text(member.activity)
-                        .font(WarrenTypography.popoverMeta)
-                        .foregroundStyle(tokens.mutedForeground)
+                    .foregroundStyle(isHot || isCurrent ? palette.rowHoverText : palette.rowText.opacity(0.86))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if hasSubtitle {
+                    let isPath = detail.hasPrefix("~/") || detail.hasPrefix("/")
+                    Text(detail)
+                        .font(.system(size: 11.5, weight: .regular))
+                        .foregroundStyle(palette.meta.opacity(0.82))
+                        .lineLimit(1)
+                        .truncationMode(isPath ? .middle : .tail)
                 }
             }
-            .lineLimit(1)
-            .truncationMode(.tail)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay {
                 WarrenDesktopTabDragHandle(
@@ -779,7 +732,6 @@ private struct WarrenDesktopPaneGroupShelfRow: View {
                     actionButton(
                         help: isZoomed ? "Restore Pane" : "Maximize Pane",
                         id: "maximize",
-                        tokens: tokens,
                         action: { actions.toggleZoom(member.id) }
                     ) {
                         WarrenDesktopViewBoxGlyph(
@@ -795,15 +747,14 @@ private struct WarrenDesktopPaneGroupShelfRow: View {
                                 path.move(to: CGPoint(x: 2.5, y: 13.5))
                                 path.addLine(to: CGPoint(x: 7, y: 9))
                             },
-                            size: 12,
-                            lineWidth: 1.5,
+                            size: 11.5,
+                            lineWidth: 1.4,
                             lineCap: .round
                         )
                     }
                     actionButton(
                         help: "Close Pane",
                         id: "close",
-                        tokens: tokens,
                         action: {
                             hover.drop()
                             actions.closeMember(member.id)
@@ -816,27 +767,38 @@ private struct WarrenDesktopPaneGroupShelfRow: View {
                                 path.move(to: CGPoint(x: 12, y: 4))
                                 path.addLine(to: CGPoint(x: 4, y: 12))
                             },
-                            size: 11,
-                            lineWidth: 1.7,
+                            size: 10.5,
+                            lineWidth: 1.6,
                             lineCap: .round
                         )
                     }
                 }
-            } else if number <= 9 {
-                Text("⌥\(number)")
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(tokens.treeQuietText)
+            } else {
+                HStack(spacing: 6) {
+                    if isCurrent {
+                        WarrenKubaiIcon(systemName: "checkmark")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(palette.check.opacity(0.75))
+                            .accessibilityHidden(true)
+                    }
+                    if number <= 9 {
+                        WarrenDesktopMenuKeycaps(keys: "⌥\(number)")
+                    }
+                }
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background(
-            isHot ? tokens.fillHover : (isCurrent ? tokens.fillSelected : .clear),
-            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-        )
-        .contentShape(.rect)
+        .padding(.horizontal, Metrics.rowHorizontalPadding)
+        .padding(.vertical, hasSubtitle ? 5 : 0)
+        .frame(minHeight: hasSubtitle ? 38 : Metrics.rowHeight)
+        .background(shape.fill(isHot ? palette.hoverFill : .clear))
+        .contentShape(shape)
+        .animation(WarrenMotion.animation(.feedback, reduceMotion: reduceMotion), value: isHot)
         .onHover { inside in
-            if inside { hover.aim(member.id) }
+            if inside {
+                hover.aim(member.id)
+            } else if isHot {
+                hover.aim(nil)
+            }
         }
         .warrenContextMenu(actions.contextMenu(member.tab))
         .accessibilityElement(children: .contain)
@@ -846,7 +808,7 @@ private struct WarrenDesktopPaneGroupShelfRow: View {
             id: "tabgroup.\(scopeKey).row.\(member.id)",
             role: .button,
             label: "Pane \(member.title)",
-            value: member.activity,
+            value: detail,
             isSelected: isCurrent,
             action: select
         )
@@ -860,16 +822,15 @@ private struct WarrenDesktopPaneGroupShelfRow: View {
     private func actionButton<Icon: View>(
         help: String,
         id: String,
-        tokens: WarrenColorTokens,
         action: @escaping () -> Void,
         @ViewBuilder icon: () -> Icon
     ) -> some View {
         Button(action: action) {
             icon()
-                .frame(width: 22, height: 22)
+                .frame(width: Metrics.actionSize, height: Metrics.actionSize)
                 .contentShape(.rect)
         }
-        .buttonStyle(WarrenDesktopPaneGroupShelfButtonStyle(cornerRadius: 7))
+        .buttonStyle(WarrenDesktopPaneGroupShelfInlineButtonStyle())
         .warrenTooltip(help)
         .accessibilityLabel(help)
         .warrenSemanticElement(
@@ -881,37 +842,28 @@ private struct WarrenDesktopPaneGroupShelfRow: View {
     }
 }
 
-/// The shelf's quiet buttons: muted glyph and label, a hover wash.
-private struct WarrenDesktopPaneGroupShelfButtonStyle: ButtonStyle {
-    let cornerRadius: CGFloat
-
+/// Inline row action buttons matching `WarrenDesktopMenuInlineButton`.
+private struct WarrenDesktopPaneGroupShelfInlineButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        WarrenDesktopPaneGroupShelfButtonBody(
-            configuration: configuration,
-            cornerRadius: cornerRadius
-        )
+        BodyView(configuration: configuration)
     }
-}
 
-private struct WarrenDesktopPaneGroupShelfButtonBody: View {
-    let configuration: ButtonStyleConfiguration
-    let cornerRadius: CGFloat
+    private struct BodyView: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.colorScheme) private var colorScheme
+        @State private var isHovered = false
 
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.warrenWindowMaterial) private var windowMaterial
-    @Environment(\.isEnabled) private var isEnabled
-    @State private var isHovered = false
-
-    var body: some View {
-        let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
-        configuration.label
-            .foregroundStyle(isHovered && isEnabled ? tokens.foreground : tokens.mutedForeground)
-            .background(
-                isHovered && isEnabled ? tokens.fillSelected : .clear,
-                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            )
-            .opacity(isEnabled ? (configuration.isPressed ? 0.82 : 1) : 0.42)
-            .onHover { isHovered = $0 }
+        var body: some View {
+            let palette = WarrenDesktopMenuPalette.resolved(for: colorScheme)
+            configuration.label
+                .foregroundStyle(isHovered ? palette.iconHover : palette.actionGlyph)
+                .background(
+                    RoundedRectangle(cornerRadius: WarrenRadius.small, style: .continuous)
+                        .fill(isHovered ? palette.pressFill : .clear)
+                )
+                .opacity(configuration.isPressed ? 0.8 : 1)
+                .onHover { isHovered = $0 }
+        }
     }
 }
 
@@ -925,22 +877,25 @@ struct WarrenDesktopPanePositionGlyph: View {
 
     var body: some View {
         Canvas { context, size in
+            let outer = Path(roundedRect: CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5), cornerRadius: 2)
+            context.stroke(outer, with: .color(tokens.foreground.opacity(0.12)), lineWidth: 1)
+            let innerSize = CGSize(width: size.width - 3, height: size.height - 3)
             let frames = allUnitFrames.isEmpty ? [unitFrame] : allUnitFrames
             for frame in frames {
                 let rect = CGRect(
-                    x: frame.minX * size.width,
-                    y: frame.minY * size.height,
-                    width: frame.width * size.width,
-                    height: frame.height * size.height
+                    x: 1.5 + frame.minX * innerSize.width,
+                    y: 1.5 + frame.minY * innerSize.height,
+                    width: frame.width * innerSize.width,
+                    height: frame.height * innerSize.height
                 ).insetBy(dx: 0.75, dy: 0.75)
                 let path = Path(roundedRect: rect, cornerRadius: 1.5)
                 context.fill(
                     path,
-                    with: .color(frame == unitFrame ? tokens.foreground.opacity(0.8) : tokens.foreground.opacity(0.12))
+                    with: .color(frame == unitFrame ? tokens.foreground.opacity(0.85) : tokens.foreground.opacity(0.14))
                 )
             }
         }
-        .frame(width: 18, height: 13)
+        .frame(width: 20, height: 14)
         .accessibilityHidden(true)
     }
 }
@@ -1033,12 +988,12 @@ struct WarrenDesktopPaneGroupShelfLayer: View {
                 .transition(
                     reduceMotion
                         ? .opacity
-                        : .opacity.combined(with: .offset(y: -6))
+                        : .opacity.combined(with: .offset(y: -4))
                 )
             }
         }
         .animation(
-            reduceMotion ? .easeOut(duration: 0.14) : .spring(response: 0.22, dampingFraction: 0.7),
+            .easeOut(duration: 0.16),
             value: hover.phase == .pulled
         )
         .fixedSize()

@@ -94,15 +94,7 @@ struct WarrenDesktopUsageReadout: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(width: Self.width, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: WarrenRadius.medium, style: .continuous)
-                .fill(tokens.popoverSurface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: WarrenRadius.medium, style: .continuous)
-                .strokeBorder(tokens.border.opacity(0.7), lineWidth: WarrenSpacing.hairline)
-        )
-        .shadow(color: tokens.elevationShadow, radius: 14, y: 6)
+        .modifier(WarrenDesktopMenuCardModifier(shadowY: 8))
     }
 }
 
@@ -236,15 +228,6 @@ struct WarrenDesktopUsageBarsView: View {
             }
             footer(bars: bars)
         }
-        .padding(WarrenSpacing.standard)
-        .background(
-            RoundedRectangle(cornerRadius: WarrenRadius.large, style: .continuous)
-                .fill(tokens.cardSurface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: WarrenRadius.large, style: .continuous)
-                .strokeBorder(tokens.border.opacity(0.40), lineWidth: WarrenSpacing.hairline)
-        )
         .accessibilityIdentifier("usage.bars")
     }
 
@@ -254,10 +237,12 @@ struct WarrenDesktopUsageBarsView: View {
         HStack(alignment: .top, spacing: WarrenSpacing.standard) {
             VStack(alignment: .leading, spacing: WarrenSpacing.xxs) {
                 Text("Daily Usage")
-                    .font(WarrenTypography.settingsBodyEmphasis)
-                    .foregroundStyle(tokens.foreground)
+                    .font(WarrenTypography.ui(size: 11.5, weight: .medium))
+                    .textCase(.uppercase)
+                    .tracking(0.6)
+                    .foregroundStyle(tokens.mutedForeground)
                 Text(subtitle(bars: bars))
-                    .font(WarrenTypography.settingsMeta)
+                    .font(WarrenTypography.ui(size: 11.5, weight: .regular))
                     .foregroundStyle(tokens.mutedForeground)
                     .fixedSize(horizontal: false, vertical: true)
             }

@@ -217,10 +217,11 @@ struct WarrenDesktopTabBar: View {
 
     var body: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
-        // One 32pt row on the window backdrop: a capsule of Tabs on the
-        // leading side, a capsule holding the panels and "+" buttons on the
-        // trailing side, and the backdrop between them as the drag area.
-        HStack(spacing: WarrenLayoutMetrics.cardGap) {
+        let t3 = WarrenDesktopT3Theme(colorScheme: colorScheme)
+        // Full-bleed 40pt T3-aligned top bar: breadcrumb or flat tabs on the
+        // leading side, drag filler in the middle, minimal ghost icons on the
+        // trailing side — no floating capsules.
+        HStack(spacing: 8) {
             if isSidebarCollapsed {
                 WarrenDesktopCollapsedWorkspaceLeading(
                     onToggleSidebar: onToggleSidebar,
@@ -231,43 +232,30 @@ struct WarrenDesktopTabBar: View {
             }
 
             if let solo = presentation.solo {
-                // One pane: the capsule holds that Session's pill.
-                WarrenDesktopChromeCapsule {
-                    WarrenDesktopSoloPaneIdentity(
-                        identity: solo,
-                        menuActions: soloTitleActions?(solo) ?? [],
-                        onCopyTitle: onCopyPaneTitle,
-                        onClose: { onCloseTab(solo.tabID) }
-                    )
-                }
+                WarrenDesktopSoloPaneIdentity(
+                    identity: solo,
+                    menuActions: soloTitleActions?(solo) ?? [],
+                    onCopyTitle: onCopyPaneTitle,
+                    onClose: { onCloseTab(solo.tabID) }
+                )
                 .layoutPriority(1)
             }
 
             if presentation.showsTrack {
-                // The same capsule the single pane's pill sits in, so opening
-                // a second Session does not drop the frame and restyle the
-                // selection: every Tab pill sits on the card fill, and the
-                // selected one wears the same plate as the single pane's.
-                WarrenDesktopChromeCapsule {
-                    HStack(spacing: 2) {
-                        ForEach(rowElements.filter(\.drawsGroupMark)) { element in
-                            groupPill(element)
-                        }
-                        if !rowElements.trackTabs.isEmpty {
-                            track(tokens: tokens)
-                        }
+                HStack(spacing: 2) {
+                    ForEach(rowElements.filter(\.drawsGroupMark)) { element in
+                        groupPill(element)
+                    }
+                    if !rowElements.trackTabs.isEmpty {
+                        track(tokens: tokens)
                     }
                 }
                 .layoutPriority(1)
             }
 
-            // The drag filler is the backdrop between the two capsules, like
-            // Superset's TabBar: it stays available when the track is full so
-            // there is always a native drag leaf. A Tab dropped here moves to
-            // the end of the track.
             WarrenDesktopWindowDragRegion(identifier: "warren.tab-bar-drag-region")
                 .frame(minWidth: WarrenSpacing.standard, maxWidth: .infinity)
-                .frame(height: WarrenLayoutMetrics.tabBarHeight)
+                .frame(height: WarrenDesktopSidebarMetrics.topBarHeight)
                 .accessibilityHidden(true)
                 .dropDestination(for: String.self) { tabIDs, _ in
                     guard let tabID = tabIDs.first else { return false }
@@ -279,34 +267,31 @@ struct WarrenDesktopTabBar: View {
                 trailingAccessory
             }
 
-            // Everything that is not a Tab sits in one capsule: the bell
-            // (only while the sidebar is hidden), the right sidebar's toggle
-            // and "+" (the presets).
-            WarrenDesktopChromeCapsule {
-                HStack(spacing: 2) {
-                    if let noticeBell {
-                        noticeBell
-                    }
-                    // The way back to a Tab the track has scrolled away from.
-                    if presentation.showsTrack, trackOverflows {
-                        overflowButton(tokens: tokens)
-                    }
-                    if rightSidebarAvailable {
-                        WarrenDesktopRightSidebarToggle(
-                            isOpen: rightSidebarOpen,
-                            action: onToggleRightSidebar
-                        )
-                    }
-                    WarrenDesktopTabAddSlot(
-                        action: addAction,
-                        isEnabled: canAddTab,
-                        isLoading: isAddingTab
+            HStack(spacing: 4) {
+                if let noticeBell {
+                    noticeBell
+                }
+                if presentation.showsTrack, trackOverflows {
+                    overflowButton(tokens: tokens)
+                }
+                WarrenDesktopTabAddSlot(
+                    action: addAction,
+                    isEnabled: canAddTab,
+                    isLoading: isAddingTab
+                )
+                if rightSidebarAvailable {
+                    WarrenDesktopRightSidebarToggle(
+                        isOpen: rightSidebarOpen,
+                        action: onToggleRightSidebar
                     )
                 }
             }
             .fixedSize(horizontal: true, vertical: false)
         }
-        .frame(height: WarrenLayoutMetrics.tabBarHeight)
+        .padding(.leading, isSidebarCollapsed ? 0 : 16)
+        .padding(.trailing, 8)
+        .frame(height: WarrenDesktopSidebarMetrics.topBarHeight)
+        .background(t3.canvasBackground)
         .onChange(of: selectedTabID) { selectedID in
             pendingTabID = nil
             updatePlateTravel(to: selectedID)
@@ -454,8 +439,7 @@ struct WarrenDesktopTabBar: View {
             }
         }
         return HStack(spacing: 2) {
-            Image(systemName: "chevron.down")
-                .font(.system(size: 9, weight: .semibold))
+            WarrenDesktopLucideGlyph(kind: .chevronDown, size: 11, lineWidth: 1.7)
             Text("\(tabs.count)")
                 .font(.system(size: 11))
                 .monospacedDigit()
@@ -499,7 +483,7 @@ struct WarrenDesktopTabBar: View {
             surface: tokens.workbenchCardFill,
             showsEdgeChevrons: false
         ) {
-            HStack(spacing: 0) {
+            HStack(spacing: 4) {
                 ForEach(trackTabs) { tab in
                     tabItem(tab, dropBeforeTabID: tab.id)
                 }
@@ -1073,6 +1057,9 @@ struct WarrenDesktopSoloPaneIdentity: View {
     struct Model: Equatable {
         let tabID: String
         let title: String
+        /// Optional project breadcrumb prefix (`[PS] pixels / SessionTitle`).
+        var projectName: String = ""
+        var projectIdentity: String = ""
         /// A shell's foreground command, drawn beside the title. Empty for an
         /// idle shell and for every other kind.
         var runningCommand: String = ""
@@ -1114,110 +1101,78 @@ struct WarrenDesktopSoloPaneIdentity: View {
         }
     }
 
-    /// The trailing controls are hover-revealed, so a resting workspace shows a
-    /// title and nothing else.
-    private var showsControls: Bool { isHovered || forceHover }
+    /// Hovering the title reveals only T3's subtle dropdown chevron when actions exist.
+    private var showsMenuChevron: Bool {
+        (isHovered || forceHover) && !menuActions.isEmpty
+    }
 
     var body: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
+        let t3 = WarrenDesktopT3Theme(colorScheme: colorScheme)
         HStack(spacing: 0) {
-            Group {
-                if let preset {
-                    WarrenDesktopSessionKindBadge(kind: preset.request.kind, size: 16)
-                } else {
-                    WarrenDesktopSessionKindBadge(kind: .shell, size: 16)
-                }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if let mark = identity.isLead && identity.mark?.tier == .actionable
-                    ? identity.mark
-                    : identity.shellMark {
-                    WarrenDesktopStatusDot(
-                        mark: mark,
-                        size: 6,
-                        ring: tokens.selectedTabPillFill,
-                        tokens: tokens
+            if !identity.projectName.isEmpty {
+                HStack(spacing: 6) {
+                    WarrenDesktopProjectAvatar(
+                        name: identity.projectName,
+                        identity: identity.projectIdentity.isEmpty ? identity.projectName : identity.projectIdentity,
+                        size: 14,
+                        cornerRadius: 4,
+                        monogramLength: 2
                     )
-                    .offset(x: 3, y: 3)
+                    Text(identity.projectName)
+                        .font(WarrenTypography.ui(size: 13, weight: .regular))
+                        .foregroundStyle(t3.mutedLabel)
+                        .lineLimit(1)
                 }
-            }
+                .fixedSize(horizontal: true, vertical: false)
 
-            titleArea(tokens: tokens)
-                .warrenMenuButton(menuActions)
-                .warrenDetailHover { detailRows }
-                .padding(.leading, 8)
-
-            HStack(spacing: 0) {
-                Button(action: onCopyTitle) {
-                    Image(systemName: "doc.on.doc")
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(tokens.mutedForeground)
-                        .frame(width: 18, height: 18)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(WarrenChromeButtonStyle())
-                .warrenTooltip("Copy Full Title")
-                .accessibilityLabel("Copy Full Title")
-
-                if identity.canClose {
-                    Button(action: onClose) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(tokens.mutedForeground)
-                            .frame(width: 18, height: 18)
-                            .contentShape(.rect)
+                Text("/")
+                    .font(WarrenTypography.ui(size: 13, weight: .regular))
+                    .foregroundStyle(t3.secondaryLabel.opacity(0.45))
+                    .padding(.horizontal, 6)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .accessibilityHidden(true)
+            } else {
+                Group {
+                    if let preset {
+                        WarrenDesktopSessionKindBadge(kind: preset.request.kind, size: 14)
+                    } else {
+                        WarrenDesktopSessionKindBadge(kind: .shell, size: 14)
                     }
-                    .buttonStyle(WarrenChromeButtonStyle())
-                    // View-only, like every other pane close.
-                    .warrenTooltip("Close Pane", shortcut: "⌘W")
-                    .accessibilityLabel("Close Pane")
-                    .warrenSemanticElement(
-                        id: "pane.solo.close",
-                        role: .button,
-                        label: "Close Pane",
-                        action: onClose
-                    )
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if let mark = identity.isLead && identity.mark?.tier == .actionable
+                        ? identity.mark
+                        : identity.shellMark {
+                        WarrenDesktopStatusDot(
+                            mark: mark,
+                            size: 6,
+                            ring: t3.canvasBackground,
+                            tokens: tokens
+                        )
+                        .offset(x: 3, y: 3)
+                    }
+                }
+                .padding(.trailing, 8)
+            }
+
+            HStack(spacing: 4) {
+                titleArea(tokens: tokens, t3: t3)
+                if !menuActions.isEmpty {
+                    WarrenDesktopLucideGlyph(kind: .chevronDown, size: 12, lineWidth: 1.6)
+                        .foregroundStyle(t3.secondaryLabel)
+                        .opacity(showsMenuChevron ? 1 : 0)
+                        .animation(
+                            WarrenMotion.animation(.feedback, reduceMotion: reduceMotion),
+                            value: showsMenuChevron
+                        )
                 }
             }
-            // The controls keep their own width so a squeezed pill truncates
-            // the title instead of overlapping the buttons with it.
-            .fixedSize(horizontal: true, vertical: false)
-            .padding(.leading, 4)
-            // At rest the controls take no width, so the plate ends just past
-            // the title instead of around an empty slot. The pointer grows the
-            // pill into them; the drag area beside it gives up the width, so
-            // nothing else in the bar moves.
-            .frame(width: showsControls ? nil : 0, alignment: .leading)
-            .clipped()
-            .opacity(showsControls ? 1 : 0)
-            .allowsHitTesting(showsControls)
-            .accessibilityHidden(!showsControls)
+            .contentShape(.rect)
+            .warrenMenuButton(menuActions)
+            .onHover { isHovered = $0 }
         }
-        .padding(.leading, 4)
-        // The resting plate leaves the title the same room the badge has on
-        // the leading side.
-        .padding(.trailing, showsControls ? 4 : 10)
-        .animation(
-            WarrenMotion.animation(.feedback, reduceMotion: reduceMotion),
-            value: showsControls
-        )
-        .frame(height: WarrenLayoutMetrics.tabPillHeight)
-        .background(
-            tokens.selectedTabPillFill,
-            in: RoundedRectangle(cornerRadius: WarrenLayoutMetrics.tabPillRadius, style: .continuous)
-        )
-        // A Session named after a long shell command must not make the row
-        // demand more width than the window has: SwiftUI centres that overflow
-        // on the window and pushes the sidebar off screen. The pill is the
-        // flexible part of the row, capped at the width a long title is allowed
-        // to take; see `titleArea`.
-        .onHover { isHovered = $0 }
-        // A shell's command arriving or leaving changes the pill's width; the
-        // pill grows into it and the command fades in rather than appearing.
-        .animation(
-            WarrenMotion.animation(.stateChange, reduceMotion: reduceMotion),
-            value: identity.runningCommand
-        )
+        .frame(height: 28)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Pane \(identity.fullTitle)")
         .warrenSemanticElement(
@@ -1228,79 +1183,32 @@ struct WarrenDesktopSoloPaneIdentity: View {
         )
     }
 
-    /// The Session's name, with a shell's running command beside it.
-    ///
-    /// The appended command is shown whole or not at all — a half command
-    /// reads as a different command — so the title gives up width first: the
-    /// pill drops the command before it shortens the title, and only a title
-    /// that still does not fit fades at its tail, with no ellipsis. The width
-    /// cap keeps a long name from taking the whole row while a short one still
-    /// hugs its own width.
-    private func titleArea(tokens: WarrenColorTokens) -> some View {
+    private func titleArea(tokens: WarrenColorTokens, t3: WarrenDesktopT3Theme) -> some View {
         WarrenDesktopClampedWidth(maxWidth: WarrenLayoutMetrics.soloPillTitleMaxWidth) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 4) {
-                    titleText(tokens: tokens)
-                    if identity.isLead {
-                        WarrenDesktopLeadMark(tokens: tokens, height: 14)
-                            .fixedSize()
-                    }
-                    runningCommandText(tokens: tokens)
-                }
-                HStack(spacing: 4) {
-                    titleText(tokens: tokens)
+                    titleText(t3: t3)
                     if identity.isLead {
                         WarrenDesktopLeadMark(tokens: tokens, height: 14)
                             .fixedSize()
                     }
                 }
-                fadingTitleText(tokens: tokens)
+                fadingTitleText(t3: t3)
             }
         }
     }
 
-    private func titleText(tokens: WarrenColorTokens) -> some View {
+    private func titleText(t3: WarrenDesktopT3Theme) -> some View {
         Text(identity.title)
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(tokens.foreground.opacity(0.95))
+            .font(WarrenTypography.ui(size: 13, weight: .medium))
+            .foregroundStyle(t3.foreground)
             .lineLimit(1)
-            .textSelection(.enabled)
     }
 
-    /// The title when it does not fit: it keeps its start, drops the ellipsis,
-    /// and fades over the last 28 points instead.
-    private func fadingTitleText(tokens: WarrenColorTokens) -> some View {
+    private func fadingTitleText(t3: WarrenDesktopT3Theme) -> some View {
         WarrenDesktopFadingLine(edge: .trailing) {
-            titleText(tokens: tokens)
+            titleText(t3: t3)
         }
-    }
-
-    @ViewBuilder
-    private func runningCommandText(tokens: WarrenColorTokens) -> some View {
-        if !identity.runningCommand.isEmpty {
-            Text("· \(identity.runningCommand)")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(tokens.mutedForeground)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-        }
-    }
-
-    /// The rows the pointer reveals: the full command, where the Session is,
-    /// the Workspace's branch, and what kind of Session it is.
-    private var detailRows: [WarrenDesktopDetailCard.Row] {
-        var rows: [WarrenDesktopDetailCard.Row] = []
-        if !identity.commandLine.isEmpty {
-            rows.append(.init(label: "Command", value: identity.commandLine))
-        }
-        if !identity.directory.isEmpty {
-            rows.append(.init(label: "Directory", value: identity.directory))
-        }
-        if !identity.branch.isEmpty {
-            rows.append(.init(label: "Branch", value: identity.branch, style: .branch))
-        }
-        rows.append(.init(label: "Kind", value: identity.kindName, style: .text))
-        return rows
     }
 
 }
@@ -1313,37 +1221,45 @@ private struct WarrenDesktopCollapsedWorkspaceLeading: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.warrenWindowMaterial) private var windowMaterial
+    @State private var isExpandHovered = false
+    @State private var isHostPanelPresented = false
 
     var body: some View {
-        HStack(spacing: WarrenSpacing.xs) {
-            // The rail's card owns the real traffic lights when it is docked.
-            // With the rail collapsed there is no card, so the window's own
-            // lights move into the title bar to stay where they always are.
+        let t3 = WarrenDesktopT3Theme(colorScheme: colorScheme)
+        HStack(spacing: 8) {
             WarrenDesktopTrafficLights()
-                .padding(.leading, 8)
+                .fixedSize()
 
-            WarrenDesktopChromeButton(
-                systemImage: "sidebar.left",
-                label: "Expand sidebar",
-                hint: "Show the project and workspace list",
-                action: onToggleSidebar,
-                shortcut: "⌘B"
-            )
+            Button(action: onToggleSidebar) {
+                WarrenDesktopLucideGlyph(kind: .panelLeft, size: 15.5)
+                    .foregroundStyle(isExpandHovered ? t3.foreground : t3.iconIdle)
+                    .frame(width: 26, height: 26)
+                    .background(
+                        isExpandHovered ? t3.rowHover : .clear,
+                        in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    )
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
             .overlay(alignment: .topTrailing) {
                 if let attentionMark {
                     WarrenDesktopSidebarAttentionDot(mark: attentionMark)
                 }
             }
-            .onHover { onSidebarButtonHover?($0) }
+            .onHover { hovered in
+                isExpandHovered = hovered
+                onSidebarButtonHover?(hovered)
+            }
+            .warrenTooltip("Expand sidebar", shortcut: "⌘B")
+            .accessibilityLabel("Expand sidebar")
+            .accessibilityHint("Show the project and workspace list")
 
-            // The Host panel is the entry to Settings and Public Access, so it
-            // has to stay reachable while the rail is collapsed.
             if let host {
                 hostButton(host)
             }
         }
-        .padding(.horizontal, WarrenSpacing.xs)
-        .frame(minHeight: WarrenLayoutMetrics.tabBarHeight)
+        .padding(.trailing, 4)
+        .frame(minHeight: WarrenDesktopSidebarMetrics.topBarHeight)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Workspace navigation")
     }
@@ -1351,7 +1267,14 @@ private struct WarrenDesktopCollapsedWorkspaceLeading: View {
     private func hostButton(_ host: WarrenDesktopCollapsedHost) -> some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
         let flagsReachability = host.reachability.map { $0 != .reachable } ?? false
-        return Button(action: host.toggle) {
+        let isSelected = host.panel != nil ? isHostPanelPresented : host.isPickerPresented
+        return Button {
+            if host.panel != nil {
+                isHostPanelPresented.toggle()
+            } else {
+                host.toggle()
+            }
+        } label: {
             // The sidebar's own Host tile, so collapsing the rail does not
             // change how the Host reads. An unreachable Host keeps its red
             // dot here; a reachable one gives the corner to Public Access.
@@ -1372,13 +1295,24 @@ private struct WarrenDesktopCollapsedWorkspaceLeading: View {
             }
             .frame(width: 28, height: WarrenLayoutMetrics.tabPillHeight)
             .background(
-                host.isPickerPresented ? tokens.selectedTabPillFill : .clear,
+                isSelected ? tokens.selectedTabPillFill : .clear,
                 in: RoundedRectangle(cornerRadius: WarrenLayoutMetrics.tabPillRadius, style: .continuous)
             )
             .contentShape(.rect)
         }
         .buttonStyle(WarrenChromeButtonStyle())
-        .warrenDetailHover { host.detailRows }
+        .warrenMenuPanel(
+            isPresented: Binding(
+                get: { host.panel != nil && isHostPanelPresented },
+                set: { isHostPanelPresented = $0 }
+            ),
+            width: WarrenDesktopMenuMetrics.hostPickerWidth,
+            edge: .below
+        ) {
+            if let panel = host.panel {
+                panel()
+            }
+        }
         .accessibilityLabel("Host \(host.name)")
         .accessibilityValue(host.accessibilityValue)
         .warrenSemanticElement(
@@ -1386,8 +1320,14 @@ private struct WarrenDesktopCollapsedWorkspaceLeading: View {
             role: .button,
             label: "Host",
             value: host.name,
-            isSelected: host.isPickerPresented,
-            action: host.toggle
+            isSelected: isSelected,
+            action: {
+                if host.panel != nil {
+                    isHostPanelPresented.toggle()
+                } else {
+                    host.toggle()
+                }
+            }
         )
     }
 }
@@ -1400,6 +1340,7 @@ struct WarrenDesktopCollapsedHost {
     let isPublicAccessOn: Bool
     let isPickerPresented: Bool
     let toggle: () -> Void
+    var panel: (() -> AnyView)? = nil
 
     /// The pill's hover card, the same one the sidebar's Host row shows.
     var detailRows: [WarrenDesktopDetailCard.Row] {
@@ -1436,24 +1377,27 @@ struct WarrenDesktopRightSidebarToggle: View {
     let action: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.warrenWindowMaterial) private var windowMaterial
+    @State private var isHovered = false
 
     var body: some View {
-        let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
+        let t3 = WarrenDesktopT3Theme(colorScheme: colorScheme)
         Button(action: action) {
-            Image(systemName: isOpen ? "rectangle.righthalf.inset.filled" : "sidebar.right")
-                .font(.system(size: 13, weight: .regular))
-                .frame(width: 28, height: WarrenLayoutMetrics.tabPillHeight)
-                .contentShape(.rect)
-                .accessibilityHidden(true)
+            WarrenDesktopLucideGlyph(
+                kind: isOpen ? .panelRightFilled : .panelRight,
+                size: 15.5
+            )
+            .frame(width: 28, height: 28)
+            .contentShape(.rect)
+            .accessibilityHidden(true)
         }
-        .buttonStyle(WarrenChromeButtonStyle())
-        .frame(width: 28, height: WarrenLayoutMetrics.tabPillHeight)
+        .buttonStyle(.plain)
+        .frame(width: 28, height: 28)
         .background(
-            isOpen ? tokens.selectedTabPillFill : .clear,
-            in: RoundedRectangle(cornerRadius: WarrenLayoutMetrics.tabPillRadius, style: .continuous)
+            isOpen ? t3.rowActive : (isHovered ? t3.rowHover : .clear),
+            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
         )
-        .foregroundStyle(isOpen ? tokens.foreground : tokens.mutedForeground)
+        .foregroundStyle((isOpen || isHovered) ? t3.foreground : t3.iconIdle)
+        .onHover { isHovered = $0 }
         .warrenTooltip(isOpen ? "Hide Right Sidebar" : "Show Right Sidebar", shortcut: "\u{2325}\u{2318}B")
         .accessibilityLabel("Right Sidebar")
         .accessibilityValue(isOpen ? "Shown" : "Hidden")

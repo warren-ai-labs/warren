@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import WarrenDesignSystem
 
 /// Superset's macOS traffic lights are drawn by the system into the sidebar
 /// header. Warren runs a borderless window so the top chrome is one seamless
@@ -93,7 +94,7 @@ struct WarrenDesktopTrafficLights: View {
                         .strokeBorder(.black.opacity(0.12), lineWidth: 1 / displayScale)
                 }
                 .overlay {
-                    Image(systemName: glyph(for: light))
+                    WarrenKubaiIcon(systemName: glyph(for: light))
                         .font(.system(size: light == .fullScreen ? 6 : 7, weight: .heavy))
                         .foregroundStyle(.black.opacity(0.55))
                         .opacity(isGroupHovered ? 1 : 0)

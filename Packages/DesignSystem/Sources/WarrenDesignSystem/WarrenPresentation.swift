@@ -39,10 +39,10 @@ public struct WarrenPresentationElevation: Sendable {
 public enum WarrenPresentationMetrics {
     public static func cornerRadius(for role: WarrenPresentationRole) -> CGFloat {
         switch role {
-        case .inline, .status:
+        case .inline, .status, .popover, .menu:
             WarrenRadius.medium
-        case .popover, .menu, .commandSurface, .modal, .sheet:
-            WarrenRadius.base
+        case .commandSurface, .modal, .sheet:
+            WarrenRadius.sheet
         }
     }
 
@@ -78,10 +78,14 @@ enum WarrenDialogPalette {
     }
 
     static func border(for colorScheme: ColorScheme, tokens: WarrenColorTokens) -> Color {
-        colorScheme == .light ? tokens.border : WarrenColorTokens.hex(0x2626_26)
+        colorScheme == .light ? Color.black.opacity(0.10) : Color.white.opacity(0.08)
     }
 
-    static let highlight = Color.white.opacity(0.05)
+    static func inputBorder(for colorScheme: ColorScheme) -> Color {
+        colorScheme == .light ? Color.black.opacity(0.12) : Color.white.opacity(0.11)
+    }
+
+    static let highlight = Color.white.opacity(0.04)
 
     /// The confirmation red, one step brighter than the status token so a
     /// filled button reads as a button rather than as a dot.
@@ -119,7 +123,7 @@ public struct WarrenPanelSurfaceModifier: ViewModifier {
     public func body(content: Content) -> some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
         let resolvedCornerRadius = cornerRadius ?? WarrenPresentationMetrics.cornerRadius(for: role)
-        if role == .modal || role == .sheet {
+        if role == .modal || role == .sheet || role == .commandSurface {
             dialogSurface(content, tokens: tokens, cornerRadius: resolvedCornerRadius)
         } else {
             let elevation = WarrenPresentationMetrics.elevation(for: role)
@@ -159,8 +163,8 @@ public struct WarrenPanelSurfaceModifier: ViewModifier {
         }
     }
 
-    /// The blocking card: the dialog ground, a full hairline, a hairline of
-    /// light along the top edge, and one heavier shadow.
+    /// The blocking card: T3 Code `dialog-glass` (`background 80%` + backdrop
+    /// blur + white 8% hairline + 1px white 4% top inner highlight + shadow).
     @ViewBuilder
     private func dialogSurface(
         _ content: Content,
@@ -171,13 +175,17 @@ public struct WarrenPanelSurfaceModifier: ViewModifier {
         let shadow = WarrenDialogPalette.shadow(for: colorScheme)
         content
             .background {
-                if windowMaterial == .glass {
-                    ZStack {
-                        Rectangle().fill(.regularMaterial)
-                        WarrenDialogPalette.surface(for: colorScheme, tokens: tokens)
+                ZStack {
+                    Rectangle().fill(
+                        colorScheme == .dark
+                            ? AnyShapeStyle(.ultraThinMaterial)
+                            : AnyShapeStyle(.regularMaterial)
+                    )
+                    if colorScheme == .dark {
+                        Color.black.opacity(0.80)
+                    } else {
+                        Color(red: 252.0 / 255.0, green: 252.0 / 255.0, blue: 252.0 / 255.0).opacity(0.82)
                     }
-                } else {
-                    WarrenDialogPalette.surface(for: colorScheme, tokens: tokens)
                 }
             }
             .clipShape(shape)
@@ -315,7 +323,7 @@ public struct WarrenInputField: View {
                 .overlay {
                     RoundedRectangle(cornerRadius: WarrenRadius.small)
                         .strokeBorder(
-                            isFocused ? tokens.focusRing : WarrenDialogPalette.border(for: colorScheme, tokens: tokens),
+                            isFocused ? tokens.focusRing : WarrenDialogPalette.inputBorder(for: colorScheme),
                             lineWidth: WarrenSpacing.hairline
                         )
                 }
@@ -399,7 +407,7 @@ public struct WarrenSecondaryButtonStyle: ButtonStyle {
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, Self.horizontalPadding)
-                .frame(minWidth: Self.minimumWidth, minHeight: height)
+                .frame(minWidth: Self.minimumWidth, minHeight: height, maxHeight: height)
                 .background(
                     state == .pressed
                         ? tokens.fillSelected
@@ -477,7 +485,7 @@ public struct WarrenDestructiveButtonStyle: ButtonStyle {
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 14)
-                .frame(minWidth: 76, minHeight: height)
+                .frame(minWidth: 76, minHeight: height, maxHeight: height)
                 // Pressing darkens the fill and hovering lifts it, so the
                 // destructive button answers the pointer like every other
                 // control in the dialog instead of sitting inert until clicked.

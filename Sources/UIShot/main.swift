@@ -27,6 +27,11 @@ private enum UIShot {
         /// be over, so a hover-only affordance can be looked at without moving
         /// the real pointer.
         var hover = false
+        /// Hovers only the first non-selected feed session card so selected,
+        /// hovered, and resting cards can be compared in one shot.
+        var hoverUnselected = false
+        /// Optional fixture scenario (`default` or `working`).
+        var scenario = "default"
         /// Which surface to render. `root` is the whole window; the others
         /// isolate one floating surface so it can be judged on its own.
         var surface = "root"
@@ -61,8 +66,13 @@ private enum UIShot {
                 case "--section":
                     if let value { options.section = value }
                     index += 1
+                case "--scenario":
+                    if let value { options.scenario = value }
+                    index += 1
                 case "--hover":
                     options.hover = true
+                case "--hover-unselected":
+                    options.hoverUnselected = true
                 case "--out":
                     if let value { options.output = URL(fileURLWithPath: value) }
                     index += 1
@@ -77,10 +87,19 @@ private enum UIShot {
 
     static func run() throws {
         let options = Options.parse(Array(CommandLine.arguments.dropFirst()))
+        let projection = Self.projection(for: options.scenario)
+        let hoveredSessionID: TerminalSessionID? = options.hoverUnselected
+            ? projection.sessions.first(where: { $0.tabID != "tab-main" && $0.activity != .working })?.id
+            : nil
 
-        let root = ShotSurface(name: options.surface, section: options.section)
+        let root = ShotSurface(
+            name: options.surface,
+            section: options.section,
+            projection: projection
+        )
         .environment(\.colorScheme, options.appearance)
         .environment(\.warrenForceHover, options.hover)
+        .environment(\.warrenForcedHoverSessionID, hoveredSessionID)
         .frame(width: options.width, height: options.height)
 
         let hostingView = NSHostingView(rootView: root)
@@ -132,23 +151,87 @@ private enum UIShot {
         try data.write(to: options.output)
         print("shot \(options.surface) \(Int(options.width))x\(Int(options.height)) @\(options.scale)x -> \(options.output.path)")
     }
+
+    private static func projection(for scenario: String) -> WarrenDesktopProjection {
+        let base = WarrenDesktopFixture.preview.projection
+        guard scenario == "working" else { return base }
+        let now = Date()
+        let sessions = base.sessions.map { session -> WarrenDesktopSession in
+            switch session.title {
+            case "review":
+                // Acknowledged completion -> receded (foreground/75, regular).
+                return WarrenDesktopSession(
+                    id: session.id,
+                    workspaceID: session.workspaceID,
+                    tabID: session.tabID,
+                    title: session.title,
+                    kind: session.kind,
+                    activity: .ready,
+                    activityUpdatedAt: now.addingTimeInterval(-180),
+                    acknowledgedActivity: .ready,
+                    lastActivity: session.lastActivity
+                )
+            case "migrate schema":
+                // Unread completion with stacked provider history (claude -> codex).
+                return WarrenDesktopSession(
+                    id: session.id,
+                    workspaceID: session.workspaceID,
+                    tabID: session.tabID,
+                    title: session.title,
+                    kind: session.kind,
+                    activity: .ready,
+                    activityUpdatedAt: now.addingTimeInterval(-60),
+                    lastActivity: session.lastActivity,
+                    providerHistory: [.claude]
+                )
+            case "build docs":
+                // Active background working -> receded + whole-row 0.70 opacity.
+                return WarrenDesktopSession(
+                    id: session.id,
+                    workspaceID: session.workspaceID,
+                    tabID: session.tabID,
+                    title: session.title,
+                    kind: session.kind,
+                    activity: .working,
+                    activityUpdatedAt: now.addingTimeInterval(-42),
+                    currentStep: session.currentStep,
+                    lastActivity: session.lastActivity,
+                    turnStartedAt: now.addingTimeInterval(-42)
+                )
+            default:
+                return session
+            }
+        }
+        return WarrenDesktopProjection(
+            host: base.host,
+            groups: base.groups,
+            sessions: sessions,
+            tabs: base.tabs,
+            connectionState: base.connectionState
+        )
+    }
 }
 
 /// The surface to render: the whole window, or one floating surface.
 private struct ShotSurface: View {
     let name: String
     let section: String
+    let projection: WarrenDesktopProjection
 
     var body: some View {
         if let surface = WarrenDesktopShotGallery.Surface(rawValue: name) {
+            let resolvedSection = WarrenDesktopSettingsSection.allCases.first {
+                $0.rawValue.caseInsensitiveCompare(section) == .orderedSame
+                    || $0.deepLinkValue.caseInsensitiveCompare(section) == .orderedSame
+            } ?? .appearance
             WarrenDesktopShotGallery(
                 surface: surface,
-                projection: WarrenDesktopFixture.preview.projection,
-                settingsSection: WarrenDesktopSettingsSection(rawValue: section) ?? .appearance
+                projection: projection,
+                settingsSection: resolvedSection
             )
         } else {
             WarrenDesktopRoot(
-                projection: WarrenDesktopFixture.preview.projection,
+                projection: projection,
                 actions: WarrenDesktopActions { _ in },
                 persistenceEnabled: false
             ) { context in
@@ -162,19 +245,29 @@ private struct ShotSurface: View {
 /// window. The rest of the tree is the production tree.
 private struct ShotTerminalSurface: View {
     let context: WarrenDesktopTerminalContext
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let isLight = colorScheme == .light
+        let bg = isLight
+            ? Color(red: 0xFC / 255.0, green: 0xFC / 255.0, blue: 0xFC / 255.0)
+            : Color.black
+        let prompt = isLight
+            ? Color(red: 0x15 / 255.0, green: 0x80 / 255.0, blue: 0x3D / 255.0)
+            : Color(red: 0x4A / 255.0, green: 0xDE / 255.0, blue: 0x80 / 255.0)
+        let fg = isLight
+            ? Color(red: 0x18 / 255.0, green: 0x18 / 255.0, blue: 0x1B / 255.0)
+            : Color(red: 0xF5 / 255.0, green: 0xF5 / 255.0, blue: 0xF5 / 255.0)
         VStack(alignment: .leading, spacing: 4) {
             Text("$ warren session read \(context.tab.id.description.prefix(8))")
-                .foregroundStyle(Color(red: 0.55, green: 0.75, blue: 0.55))
+                .foregroundStyle(prompt)
             Text("Rendering the production desktop tree offscreen.")
-                .foregroundStyle(Color(red: 0.75, green: 0.75, blue: 0.72))
+                .foregroundStyle(fg)
             Text("$ ")
-                .foregroundStyle(Color(red: 0.75, green: 0.75, blue: 0.72))
+                .foregroundStyle(fg)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(12)
-        .background(Color.black)
+        .background(bg)
         .font(.system(size: 12, design: .monospaced))
     }
 }

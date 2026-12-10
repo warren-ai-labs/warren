@@ -25,14 +25,14 @@ public struct WarrenKeycap: View {
 
         var height: CGFloat {
             switch self {
-            case .small: 16
-            case .regular: 18
+            case .small: 20
+            case .regular: 20
             }
         }
 
         var font: CGFloat {
             switch self {
-            case .small: 10
+            case .small: 11
             case .regular: 11
             }
         }
@@ -40,7 +40,7 @@ public struct WarrenKeycap: View {
         var horizontalPadding: CGFloat {
             switch self {
             case .small: 5
-            case .regular: 6
+            case .regular: 5
             }
         }
     }
@@ -56,16 +56,12 @@ public struct WarrenKeycap: View {
     public var body: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
         Text(keys)
-            .font(.system(size: size.font, weight: .medium, design: .monospaced))
-            .foregroundStyle(tokens.ink4)
+            .font(.system(size: size.font, weight: .medium))
+            .foregroundStyle(tokens.mutedForeground)
             .lineLimit(1)
             .padding(.horizontal, size.horizontalPadding)
-            .frame(height: size.height)
-            .background(tokens.fillHover, in: RoundedRectangle(cornerRadius: WarrenRadius.xs, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: WarrenRadius.xs, style: .continuous)
-                    .strokeBorder(tokens.cardBorder, lineWidth: WarrenSpacing.hairline)
-            }
+            .frame(minWidth: size.height, minHeight: size.height, maxHeight: size.height)
+            .background(tokens.foreground.opacity(0.07), in: RoundedRectangle(cornerRadius: WarrenRadius.xs, style: .continuous))
             .accessibilityHidden(true)
     }
 }

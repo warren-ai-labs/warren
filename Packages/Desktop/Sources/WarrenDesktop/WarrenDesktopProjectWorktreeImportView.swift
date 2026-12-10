@@ -89,7 +89,7 @@ public struct WarrenDesktopProjectWorktreeImportView: View {
             }
         } label: {
             HStack(spacing: WarrenDesktopMenuMetrics.iconSpacing) {
-                Image(systemName: isSelected ? "checkmark.square.fill" : "square")
+                WarrenKubaiIcon(systemName: isSelected ? "checkmark.square.fill" : "square")
                     .font(.system(size: 14, weight: .regular))
                     .foregroundStyle(isSelected ? palette.check : palette.icon)
                     .frame(width: WarrenDesktopMenuMetrics.glyphSlot, height: WarrenDesktopMenuMetrics.glyphSlot)

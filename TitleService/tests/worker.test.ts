@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { handleRequest, type Env } from "../src/index";
 import { FALLBACK_MODEL, PRIMARY_MODEL, type AIBinding } from "../src/ai";
-import { normalizeTitle } from "../src/prompt";
+import { buildTitleMessages, isChineseDominant, normalizeTitle } from "../src/prompt";
 import type { D1DatabaseLike, D1StatementLike, RateLimitBinding } from "../src/quota";
 
 class InMemoryD1 implements D1DatabaseLike {
@@ -86,12 +86,55 @@ function postTitle(
 }
 
 describe("normalizeTitle", () => {
-  test("strips think tags, quotes, prefixes, and trailing punctuation", () => {
+  test("strips think tags, quotes, prefixes, markdown emphasis, bullets, and trailing punctuation", () => {
     expect(normalizeTitle("<think>let me consider</think>\nTitle: \"Fix reconnect flow.\"")).toBe(
       "Fix reconnect flow",
     );
     expect(normalizeTitle("标题：修复重连逻辑。")).toBe("修复重连逻辑");
+    expect(normalizeTitle("- **优化标题生成 prompt**")).toBe("优化标题生成 prompt");
+    expect(normalizeTitle("优化标题生成prompt")).toBe("优化标题生成 prompt");
+    expect(normalizeTitle("修复WebSocket重连")).toBe("修复 WebSocket 重连");
     expect(normalizeTitle("<think>unclosed thinking")).toBe("");
+  });
+});
+
+describe("buildTitleMessages", () => {
+  test("selects Chinese prompt for Chinese requests and English prompt for English requests", () => {
+    const zhMsgs = buildTitleMessages({
+      mode: "initial",
+      messages: [{ role: "user", content: "优化标题生成 prompt" }],
+    });
+    expect(zhMsgs[0]?.content).toContain("必须使用中文");
+    expect(isChineseDominant("优化标题生成 prompt")).toBe(true);
+    expect(isChineseDominant("Fix WebSocket reconnect")).toBe(false);
+    expect(isChineseDominant("設定を確認する")).toBe(false);
+
+    const enMsgs = buildTitleMessages({
+      mode: "initial",
+      messages: [{ role: "user", content: "Fix WebSocket reconnect loop" }],
+    });
+    expect(enMsgs[0]?.content).toContain("English request -> English title");
+  });
+
+  test("separates earlier context from latest exchange in conversation mode", () => {
+    const messages = buildTitleMessages({
+      mode: "conversation",
+      messages: [
+        { role: "user", content: "调整 sidebar 间距" },
+        { role: "assistant", content: "已调整 padding" },
+        { role: "user", content: "把新建会话浮层改成 T3 菜单规范" },
+        { role: "assistant", content: "已完成 T3 重构" },
+      ],
+    });
+    expect(messages).toHaveLength(2);
+    const userPrompt = messages[1]?.content ?? "";
+    expect(userPrompt).toContain("EARLIER CONTEXT");
+    expect(userPrompt).toContain("LATEST EXCHANGE");
+    expect(userPrompt.indexOf("EARLIER CONTEXT")).toBeLessThan(userPrompt.indexOf("LATEST EXCHANGE"));
+    expect(userPrompt.indexOf("调整 sidebar 间距")).toBeLessThan(userPrompt.indexOf("LATEST EXCHANGE"));
+    expect(userPrompt.indexOf("LATEST EXCHANGE")).toBeLessThan(
+      userPrompt.indexOf("把新建会话浮层改成 T3 菜单规范"),
+    );
   });
 });
 

@@ -50,6 +50,27 @@ extension WarrenDesktopSettingsSection {
     /// One family of single-colour outlines at one weight: each names the
     /// thing the page governs (a palette, a Terminal window, a chip) rather
     /// than a generic shape, so the rail reads at a glance without colour.
+    /// Crisp 24×24 Lucide icon matching T3 Code's `SETTINGS_SECTION_ICONS`.
+    var lucideGlyph: WarrenDesktopLucideGlyph.Kind {
+        switch self {
+        case .appearance: .palette
+        case .terminal: .terminal
+        case .splits: .columns2
+        case .presets: .zap
+        case .externalIDEs: .code2
+        case .notifications: .bell
+        case .workspaces: .folderTree
+        case .terminalRuntime: .cpu
+        case .aiTitles: .sparkles
+        case .usage: .chartNoAxesColumn
+        case .relay: .radio
+        case .lanPairing: .smartphone
+        case .publicAccess: .globe
+        case .remoteAccess: .shieldCheck
+        case .access: .shieldCheck
+        }
+    }
+
     var symbol: String {
         switch self {
         case .appearance: "paintpalette"
@@ -73,13 +94,13 @@ extension WarrenDesktopSettingsSection {
     /// The sentence beside the scope chip: what this page governs.
     var detail: String {
         switch self {
-        case .appearance: "Other clients keep their own appearance."
-        case .terminal: "Applied to every terminal surface."
+        case .appearance: "Theme, typography, app icon, and background notifications."
+        case .terminal: "Font, pane title, split shortcuts, and session runtime."
         case .splits: "Split panes and their keyboard shortcuts."
         case .presets: "Which presets show, in what order, and what each one runs."
         case .externalIDEs: "What the IDE button opens, and which editors it lists."
         case .notifications: "How Warren tells you an Agent needs you or finished."
-        case .workspaces: "Empty-workspace behavior and per-project setup scripts."
+        case .workspaces: "Empty-workspace behavior, default editor, and per-project setup scripts."
         case .terminalRuntime: "The engine that owns new sessions on the daemon."
         case .aiTitles: "Naming sessions from their opening exchange."
         case .usage: "Token consumption and its equivalent API cost."
@@ -91,19 +112,10 @@ extension WarrenDesktopSettingsSection {
         }
     }
 
-    /// How wide the page's column may grow before it stops.
-    ///
-    /// Superset's settings pages are `max-w-5xl` (1024) inside a centred
-    /// column, with 16 points around every row. At 640 the cards stopped well
-    /// short of the window and the right side of the page read as empty; at
-    /// 1040 the card's trailing edge sits where the controls are, which is what
-    /// makes a row read as one line rather than as a label with a stray field.
-    /// Usage is charts and keeps more room.
+    /// Standard form pages sit at a tight 660pt reading column so label and
+    /// control stay within one glance; Usage widens to 820pt for charts.
     var contentMaxWidth: CGFloat {
-        switch self {
-        case .usage: 1240
-        default: 1040
-        }
+        self == .usage ? 820 : 660
     }
 
     var searchTerms: [String] {
@@ -112,10 +124,13 @@ extension WarrenDesktopSettingsSection {
             [rawValue, detail, "appearance", "theme", "light", "dark", "system", "color", "colour",
              "palette", "contrast", "glass", "translucent window", "transparency", "translucent",
              "blur", "sidebar", "tasks", "app icon", "icon", "dock", "caramel", "charcoal", "ember",
-             "paper", "cream"]
+             "paper", "cream", "font", "interface font", "typography", "geist", "custom font",
+             "notifications", "notification", "sound", "audio", "chime", "complete", "background",
+             "approval", "badge", "alert", "waiting"]
         case .terminal:
             [rawValue, detail, "terminal", "font", "family", "size", "typography", "title", "template",
-             "placeholder", "preview", "auxiliary"]
+             "placeholder", "preview", "auxiliary", "split", "pane", "emacs", "chord", "C-x",
+             "keyboard", "shortcut", "ghostline", "tmux", "runtime", "engine", "headless"]
         case .splits:
             [rawValue, detail, "split", "pane", "emacs", "chord", "C-x", "keyboard", "shortcut"]
         case .presets:
@@ -131,7 +146,8 @@ extension WarrenDesktopSettingsSection {
         case .workspaces:
             [rawValue, detail, "workspace", "project", "git", "worktree", "import", "checkout", "setup",
              "script", "environment", "env", "variables", "WARREN", "shell", "AI", "Claude", "Codex",
-             "sidebar", "tasks", "visibility"]
+             "sidebar", "tasks", "visibility", "ide", "editor", "default", "vscode", "goland",
+             "android", "custom", "open"]
         case .terminalRuntime:
             [rawValue, detail, "ghostline", "tmux", "runtime", "engine", "session", "headless"]
         case .aiTitles:
@@ -244,10 +260,6 @@ struct WarrenDesktopSettingsView: View {
     var hiddenPresets = WarrenDesktopSessionPreset.defaultHiddenRawValue
     @AppStorage(WarrenPreferenceKey.agentInterface)
     var agentInterfaceRawValue = WarrenAgentInterface.defaultValue.rawValue
-    @AppStorage(WarrenPreferenceKey.embeddedEditorDefaultIDE)
-    var embeddedEditorDefaultIDE = false
-    @AppStorage(WarrenPreferenceKey.embeddedEditorOpenLinks)
-    var embeddedEditorOpenLinks = false
     @AppStorage(WarrenPreferenceKey.agentCompletionSoundEnabled)
     var agentCompletionSoundEnabled = true
     @AppStorage(WarrenPreferenceKey.agentAttentionAlertsEnabled)
@@ -266,6 +278,10 @@ struct WarrenDesktopSettingsView: View {
     var liquidGlassEnabled = false
     @AppStorage(WarrenPreferenceKey.appearanceAppIcon)
     var appIconRawValue = WarrenAppIconColorway.defaultValue.rawValue
+    @AppStorage(WarrenPreferenceKey.appearanceInterfaceFont)
+    var interfaceFontRawValue = WarrenInterfaceFontPreset.defaultValue.rawValue
+    @AppStorage(WarrenPreferenceKey.appearanceInterfaceFontCustomFamily)
+    var interfaceFontCustomFamily = ""
     @Environment(\.accessibilityReduceTransparency) var reduceTransparency
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Namespace var selectionNamespace
@@ -311,12 +327,14 @@ struct WarrenDesktopSettingsView: View {
     @State var usageRebuildSummary: WarrenUsageRebuildSummary?
     @State var usageSelectedDay: String?
     @State var usageShowsDetail = false
+    @State var accessTab: AccessTab = .serverless
     @ObservedObject var copyFeedback = WarrenCopyFeedback.shared
     @Environment(\.colorScheme) var colorScheme
 
     var initialSettingsSection: WarrenDesktopSettingsSection?
     var publicAccessPrefill: WarrenDesktopPublicAccessPrefill?
     var relayPrefill: WarrenDesktopRelayPrefill?
+    var deepLinkActivation: Int = 0
 
     enum OpenAITestStatus {
         case idle
@@ -415,6 +433,7 @@ struct WarrenDesktopSettingsView: View {
         initialSettingsSection: WarrenDesktopSettingsSection? = nil,
         publicAccessPrefill: WarrenDesktopPublicAccessPrefill? = nil,
         relayPrefill: WarrenDesktopRelayPrefill? = nil,
+        deepLinkActivation: Int = 0,
         hostOptions: [WarrenDesktopEndpointOption] = [],
         selectedHostID: String? = nil,
         onSelectHost: ((String) -> Void)? = nil
@@ -469,10 +488,22 @@ struct WarrenDesktopSettingsView: View {
         self.initialSettingsSection = initialSettingsSection
         self.publicAccessPrefill = publicAccessPrefill
         self.relayPrefill = relayPrefill
+        self.deepLinkActivation = deepLinkActivation
         self.hostOptions = hostOptions
         self.selectedHostID = selectedHostID ?? hostOptions.first?.id
         self.onSelectHost = onSelectHost
         _selectedSection = State(initialValue: initialSettingsSection ?? .appearance)
+        let defaultAccessTab: AccessTab =
+            if relayPrefill != nil || publicAccessPrefill != nil
+                || initialSettingsSection == .relay || initialSettingsSection == .publicAccess
+                || (relaySettings.isEnrolled && !remoteAccess.enabled) {
+                .serverRelay
+            } else if initialSettingsSection == .lanPairing {
+                .lan
+            } else {
+                .serverless
+            }
+        _accessTab = State(initialValue: defaultAccessTab)
     }
 
     var visibleSections: [SettingsSection] {
@@ -493,29 +524,32 @@ struct WarrenDesktopSettingsView: View {
 
     var body: some View {
         let palette = WarrenSettingsPalette.resolved(for: colorScheme)
-        HStack(spacing: 8) {
+        let t3 = WarrenDesktopT3Theme(colorScheme: colorScheme)
+        HStack(spacing: 0) {
             navigationPanel(palette: palette)
                 .frame(width: 220)
+            Rectangle()
+                .fill(t3.hairline)
+                .frame(width: 1)
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
             detailPanel(palette: palette)
         }
-        .padding(8)
-        // The window's transparent titlebar already reserves the traffic
-        // lights' row as the hosting view's top safe area, so the page must not
-        // add a gutter of its own: doing both put the first card 53 points
-        // down, which read as a wide empty band above the navigation.
-        // The backdrop paints under the transparent titlebar; the content keeps
-        // its inset, so the surface is seamless and the lights have room.
-        .background { palette.windowBackdrop.ignoresSafeArea() }
+        .ignoresSafeArea(.container, edges: .top)
+        .background { t3.canvasBackground.ignoresSafeArea() }
+        .font(WarrenTypography.ui(size: 13.5, weight: .regular))
         .overlay { setupScriptDialogLayer }
-        // Dialogs hang from the page's root, not from the scrolled content
-        // that asked for them: a confirmation opened from the foot of a long
-        // page is placed against the window, never above the visible area.
         .overlay { confirmationDialogLayer }
         .onExitCommand(perform: onBack)
-        .onAppear(perform: applyDeepLinkPrefill)
-        .onChange(of: initialSettingsSection) { _ in applyDeepLinkPrefill() }
-        .onChange(of: publicAccessPrefill) { _ in applyDeepLinkPrefill() }
-        .onChange(of: relayPrefill) { _ in applyDeepLinkPrefill() }
+        .onAppear { applyDeepLinkState(deepLinkState) }
+        .onChange(of: deepLinkState) { newState in
+            applyDeepLinkState(newState)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: WarrenDesktopCommand.openSettings)) { note in
+            if let request = note.object as? WarrenDesktopSettingsDeepLink {
+                applyDeepLink(request)
+            }
+        }
         .onChange(of: searchQuery) { _ in
             if !visibleSections.contains(selectedSection), let first = visibleSections.first {
                 selectedSection = first
@@ -526,53 +560,62 @@ struct WarrenDesktopSettingsView: View {
     // MARK: - Detail
 
     func detailPanel(palette: WarrenSettingsPalette) -> some View {
-        ScrollView {
-            // Superset's settings pages leave 32 between the page header and
-            // the first section, then 24 between sections; 24 everywhere made
-            // the title look like one more section heading.
-            VStack(alignment: .leading, spacing: 32) {
-                pageHeader(for: selectedSection, palette: palette)
-                pageContent(for: selectedSection, palette: palette)
+        let t3 = WarrenDesktopT3Theme(colorScheme: colorScheme)
+        return VStack(spacing: 0) {
+            // Invisible drag strip for the frameless macOS window — no redundant
+            // breadcrumb bar or close button when traffic lights already own dismissal.
+            WarrenDesktopWindowDragRegion()
+                .frame(maxWidth: .infinity)
+                .frame(height: 24)
+                .accessibilityHidden(true)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    pageHeader(for: selectedSection, palette: palette)
+                    pageContent(for: selectedSection, palette: palette)
+                }
+                .padding(.horizontal, 28)
+                .padding(.top, 8)
+                .padding(.bottom, 48)
+                .frame(maxWidth: selectedSection.contentMaxWidth, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .id(selectedSection)
             }
-            // The column stops at the page's own width, then centres in what is
-            // left. It used to be left-aligned, because a 640-point column
-            // centred in a wide window pushed the title into the middle of the
-            // screen with a dead gutter before it. At 1040 the column nearly
-            // fills the panel, so centring only bites on a very wide window —
-            // and there it is what keeps one gutter, not two.
-            .frame(maxWidth: selectedSection.contentMaxWidth, alignment: .leading)
-            .padding(.horizontal, 28)
-            .padding(.vertical, 24)
-            .frame(maxWidth: .infinity, alignment: .center)
-            .id(selectedSection)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(palette.card)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(palette.cardBorder, lineWidth: 1)
-        }
+        .background(t3.canvasBackground)
     }
 
     func pageHeader(for section: SettingsSection, palette: WarrenSettingsPalette) -> some View {
-        // Inset to the line the rows already use, so the title, the scope line,
-        // every group label and every row title share one left edge. The header
-        // used to sit on the column's own edge, 14 pt left of everything under
-        // it, which is what made a tidy page look out of square.
-        HStack(alignment: .top, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(section.rawValue)
-                    .font(WarrenTypography.settingsPageTitle)
-                    .foregroundStyle(palette.ink)
-                scopeRow(for: section, palette: palette)
+        let t3 = WarrenDesktopT3Theme(colorScheme: colorScheme)
+        return HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .center, spacing: 8) {
+                    Text(section.rawValue)
+                        .font(WarrenTypography.ui(size: 20, weight: .semibold))
+                        .foregroundStyle(palette.ink)
+                    if hostOptions.count > 1 && section.scope == .host {
+                        Text(currentHostLabel)
+                            .font(WarrenTypography.ui(size: 11, weight: .medium))
+                            .foregroundStyle(t3.mutedLabel)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(t3.settledBadgeFill, in: Capsule())
+                            .lineLimit(1)
+                    }
+                }
+                Text(section.detail)
+                    .font(WarrenTypography.ui(size: 12.5, weight: .regular))
+                    .foregroundStyle(palette.meta)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer(minLength: 12)
 
             headerAccessory(for: section, palette: palette)
         }
-        .padding(.horizontal, 16)
+        .padding(.bottom, 4)
     }
 
     @ViewBuilder
@@ -628,14 +671,17 @@ struct WarrenDesktopSettingsView: View {
         return Button {
             copySettingsDeepLink(for: section)
         } label: {
-            Image(systemName: copied ? "checkmark" : "link")
-                .font(.system(size: 14))
-                .foregroundStyle(palette.inkQuiet)
-                // The 26 pt box is the hit area; the glyph sits on its trailing
-                // edge so it ends on the same line as every control below it.
-                .frame(width: 26, height: 26, alignment: .trailing)
-                .background(RoundedRectangle(cornerRadius: WarrenRadius.small, style: .continuous).fill(.clear))
-                .contentShape(Rectangle())
+            Group {
+                if copied {
+                    WarrenKubaiIcon(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .medium))
+                } else {
+                    WarrenDesktopLucideGlyph(kind: .link2, size: 14)
+                }
+            }
+            .foregroundStyle(palette.inkQuiet)
+            .frame(width: 26, height: 26)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .warrenTooltip(section == .publicAccess ? "Copy setup link" : "Copy link")
@@ -679,19 +725,23 @@ struct WarrenSettingsNavItem: View {
     var scopeLabel: String? = nil
     let onSelect: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State var hovering = false
 
     var body: some View {
-        let ring: Color = isSelected ? palette.selected : (hovering ? palette.hover : palette.card)
+        let t3 = WarrenDesktopT3Theme(colorScheme: colorScheme)
+        let sidebarBg = t3.sidebarBackground
+        let activeFill = t3.rowActive
+        let hoverFill = t3.rowHover
+        let idleLabel = t3.sidebarSecondaryLabel
+        let idleIcon = t3.sidebarSecondaryLabel
+        let activeLabel = t3.foreground
+        let ring: Color = isSelected ? activeFill : (hovering ? hoverFill : sidebarBg)
         Button(action: onSelect) {
-            HStack(spacing: 10) {
-                // The glyph sits in the dim tier, never between the label's grey
-                // and the section label's: a rail of four grey values reads as
-                // texture, and the icons are not what a person scans for.
-                Image(systemName: section.symbol)
-                    .font(.system(size: 14, weight: .regular))
-                    .foregroundStyle(isSelected ? palette.ink : palette.inkFaint)
-                    .frame(width: 20)
+            HStack(spacing: 8) {
+                WarrenDesktopLucideGlyph(kind: section.lucideGlyph, size: 15, lineWidth: 1.55)
+                    .foregroundStyle(isSelected || hovering ? activeLabel : idleIcon)
+                    .frame(width: 16, height: 16)
                     .overlay(alignment: .topTrailing) {
                         if let status {
                             WarrenSettingsStatusDot(tone: status, ring: ring)
@@ -699,27 +749,27 @@ struct WarrenSettingsNavItem: View {
                         }
                     }
                 Text(section.rawValue)
-                    .font(WarrenTypography.settingsNavigationItem)
-                    .foregroundStyle(isSelected ? palette.ink : palette.inkBody)
+                    .font(WarrenTypography.ui(size: 13, weight: isSelected ? .medium : .regular))
+                    .foregroundStyle(isSelected || hovering ? activeLabel : idleLabel)
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 if let scopeLabel {
                     Text(scopeLabel)
-                        .font(WarrenTypography.settingsNavigationScope)
-                        .foregroundStyle(palette.inkFaint)
+                        .font(WarrenTypography.ui(size: 11, weight: .regular))
+                        .foregroundStyle(idleIcon)
                         .lineLimit(1)
                 }
             }
-            .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, minHeight: 32)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 30)
             .background {
-                if isSelected {
-                    RoundedRectangle(cornerRadius: WarrenRadius.small, style: .continuous)
-                        .fill(palette.selected)
-                        .matchedGeometryEffect(id: "settings-selection", in: selectionNamespace)
-                } else if hovering {
-                    RoundedRectangle(cornerRadius: WarrenRadius.small, style: .continuous)
-                        .fill(palette.hover)
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(isSelected ? activeFill : (hovering ? hoverFill : .clear))
+            }
+            .overlay {
+                if isSelected && colorScheme == .light {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(t3.rowActiveBorder, lineWidth: 1)
                 }
             }
             .contentShape(Rectangle())
@@ -737,6 +787,13 @@ struct WarrenSettingsNavItem: View {
             action: onSelect
         )
     }
+}
+
+/// Tabs inside the redesigned Access settings page.
+enum AccessTab: String, CaseIterable, Hashable {
+    case serverless = "Serverless"
+    case serverRelay = "Self-hosted Relay"
+    case lan = "LAN Pairing"
 }
 
 /// A blocking question the Settings page asks before an action that cannot
@@ -759,6 +816,7 @@ struct AppIconChoice: View {
 
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @State private var isHovered = false
 
     var body: some View {
         let palette = WarrenSettingsPalette.resolved(for: colorScheme)
@@ -773,30 +831,155 @@ struct AppIconChoice: View {
                         Color.clear
                     }
                 }
-                .frame(width: 64, height: 64)
-                .padding(2)
+                .frame(width: 56, height: 56)
+                .padding(4)
                 .overlay {
-                    if isSelected {
-                        // The same ring a chosen appearance card carries.
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(palette.ink.opacity(0.10), lineWidth: 3)
-                    }
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(
+                            isSelected ? palette.primaryFill : (isHovered ? palette.controlBorder : .clear),
+                            lineWidth: isSelected ? 2 : 1
+                        )
                 }
+                .scaleEffect(isHovered && !reduceMotion ? 1.04 : 1)
 
                 Text(colorway.displayName)
-                    .font(WarrenTypography.caption)
+                    .font(WarrenTypography.ui(size: 11.5, weight: isSelected ? .medium : .regular))
                     .foregroundStyle(isSelected ? palette.ink : palette.inkQuiet)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
         .accessibilityLabel("\(colorway.displayName) app icon")
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         .animation(WarrenMotion.animation(.stateChange, reduceMotion: reduceMotion), value: isSelected)
+        .animation(WarrenMotion.animation(.stateChange, reduceMotion: reduceMotion), value: isHovered)
     }
 }
 
 // MARK: - Appearance preview
+
+/// Miniature Warren window thumbnail for selecting System / Light / Dark
+/// appearance directly instead of burying it inside a drop-down menu.
+struct AppearanceThemeCard: View {
+    let mode: WarrenAppearanceMode
+    let subtitle: String
+    let isSelected: Bool
+    let palette: WarrenSettingsPalette
+    let action: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                previewThumb
+                    .frame(height: 68)
+                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(
+                                isSelected ? palette.primaryFill : (isHovered ? palette.inkFaint : palette.controlBorder),
+                                lineWidth: isSelected ? 2 : 1
+                            )
+                    }
+
+                HStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(mode.displayName)
+                            .font(WarrenTypography.ui(size: 12.5, weight: isSelected ? .semibold : .medium))
+                            .foregroundStyle(isSelected ? palette.ink : palette.inkBody)
+                        Text(subtitle)
+                            .font(WarrenTypography.ui(size: 11, weight: .regular))
+                            .foregroundStyle(palette.meta)
+                    }
+                    Spacer(minLength: 0)
+                    if isSelected {
+                        WarrenDesktopLucideGlyph(kind: .circleCheck, size: 14, lineWidth: 1.75)
+                            .foregroundStyle(palette.primaryFill)
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .accessibilityLabel("\(mode.displayName) appearance, \(subtitle)")
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .accessibilityIdentifier("settings.appearance.mode.\(mode.rawValue)")
+        .animation(WarrenMotion.animation(.stateChange, reduceMotion: reduceMotion), value: isSelected)
+        .animation(WarrenMotion.animation(.stateChange, reduceMotion: reduceMotion), value: isHovered)
+    }
+
+    @ViewBuilder
+    private var previewThumb: some View {
+        switch mode {
+        case .light:
+            windowSkeleton(isLight: true)
+        case .dark:
+            windowSkeleton(isLight: false)
+        case .system:
+            HStack(spacing: 0) {
+                windowSkeleton(isLight: true)
+                windowSkeleton(isLight: false)
+            }
+        }
+    }
+
+    private func windowSkeleton(isLight: Bool) -> some View {
+        let sidebar = isLight ? Color(warrenHex: 0xF5F4_F0) : Color(warrenHex: 0x1111_13)
+        let canvas = isLight ? Color(warrenHex: 0xFDFC_F9) : Color(warrenHex: 0x0909_0B)
+        let line = isLight ? Color.black.opacity(0.14) : Color.white.opacity(0.16)
+        let faint = isLight ? Color.black.opacity(0.07) : Color.white.opacity(0.08)
+        let accent = isLight ? Color(warrenHex: 0x1B4E_D8) : Color(warrenHex: 0x346B_F1)
+
+        return HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 4) {
+                    Circle().fill(faint).frame(width: 4, height: 4)
+                    Circle().fill(faint).frame(width: 4, height: 4)
+                    Circle().fill(faint).frame(width: 4, height: 4)
+                }
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(accent.opacity(0.7))
+                    .frame(width: 24, height: 4)
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(line)
+                    .frame(width: 20, height: 4)
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(faint)
+                    .frame(width: 16, height: 4)
+                Spacer(minLength: 0)
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(sidebar)
+
+            Rectangle()
+                .fill(faint)
+                .frame(width: 1)
+
+            VStack(alignment: .leading, spacing: 6) {
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(line)
+                    .frame(width: 36, height: 4)
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(faint)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 4)
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(faint)
+                    .frame(width: 44, height: 4)
+                Spacer(minLength: 0)
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(canvas)
+        }
+    }
+}
 
 // MARK: - Terminal preview
 
@@ -805,53 +988,78 @@ struct TerminalFontPreview: View {
     let palette: WarrenSettingsPalette
     let title: String
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
+        let canvas = colorScheme == .dark ? Color(warrenHex: 0x0707_09) : Color(warrenHex: 0xFAF9_F6)
+        let headerBg = colorScheme == .dark ? Color.white.opacity(0.03) : Color.black.opacity(0.025)
+        let promptTint = colorScheme == .dark ? Color(warrenHex: 0x7E9B_BD) : Color(warrenHex: 0x3B5F_8A)
+        let okTint = colorScheme == .dark ? Color(warrenHex: 0x6F9E_87) : Color(warrenHex: 0x3D7A_5E)
+        let warnTint = colorScheme == .dark ? Color(warrenHex: 0xBFA2_70) : Color(warrenHex: 0x9C75_36)
+
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Circle().fill(palette.success).frame(width: 8, height: 8)
+                HStack(spacing: 4) {
+                    Circle().fill(palette.inkFaint.opacity(0.35)).frame(width: 6, height: 6)
+                    Circle().fill(palette.inkFaint.opacity(0.35)).frame(width: 6, height: 6)
+                    Circle().fill(palette.inkFaint.opacity(0.35)).frame(width: 6, height: 6)
+                }
+                .accessibilityHidden(true)
+
                 Text("zsh")
-                    .font(WarrenTypography.caption)
-                    .foregroundStyle(palette.meta)
-                Spacer()
-                Text(title)
-                    .font(WarrenTypography.caption)
+                    .font(WarrenTypography.ui(size: 11, weight: .medium))
                     .foregroundStyle(palette.inkQuiet)
+
+                Spacer(minLength: 8)
+
+                Text(title)
+                    .font(WarrenTypography.codeSmall)
+                    .foregroundStyle(palette.meta)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
             .padding(.horizontal, 12)
-            .frame(height: 30)
+            .frame(height: 28)
+            .background(headerBg)
 
             Rectangle().fill(palette.rowDivider).frame(height: 1)
 
             VStack(alignment: .leading, spacing: 6) {
-                line(prompt: "~/workspace $", command: "mastra dev")
-                Text("→ Loaded 3 tools · 1 agent · 0 workflows")
-                    .foregroundStyle(palette.inkQuiet)
-                line(prompt: "~/workspace $", command: "bun test")
                 HStack(spacing: 6) {
-                    Text("✓").foregroundStyle(palette.success)
-                    Text("14 tests passed · 0.24s").foregroundStyle(palette.inkBody)
+                    Text("~/warren").foregroundStyle(promptTint)
+                    Text("main").foregroundStyle(palette.inkFaint)
+                    Text("❯").foregroundStyle(okTint)
+                    Text("swift test --filter Settings").foregroundStyle(palette.inkBody)
                 }
-                line(prompt: "~/workspace $", command: "git status --short")
                 HStack(spacing: 6) {
-                    Text(" M").foregroundStyle(palette.warning)
-                    Text("src/settings/appearance.tsx").foregroundStyle(palette.inkQuiet)
+                    Text("✓").foregroundStyle(okTint)
+                    Text("43 tests passed · 0 failures (1.2s)").foregroundStyle(palette.inkQuiet)
+                }
+                HStack(spacing: 6) {
+                    Text("~/warren").foregroundStyle(promptTint)
+                    Text("main").foregroundStyle(palette.inkFaint)
+                    Text("❯").foregroundStyle(okTint)
+                    Text("git status --short").foregroundStyle(palette.inkBody)
+                }
+                HStack(spacing: 6) {
+                    Text(" M").foregroundStyle(warnTint)
+                    Text("Sources/WarrenDesktop/SettingsView.swift").foregroundStyle(palette.inkQuiet)
+                }
+                HStack(spacing: 6) {
+                    Text("~/warren").foregroundStyle(promptTint)
+                    Text("main").foregroundStyle(palette.inkFaint)
+                    Text("❯").foregroundStyle(okTint)
+                    Rectangle()
+                        .fill(palette.inkQuiet.opacity(0.65))
+                        .frame(width: 6, height: max(10, preference.size))
                 }
             }
             .font(.custom(preference.family, size: preference.size))
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: 132, alignment: .topLeading)
+            .frame(minHeight: 136, maxHeight: 168, alignment: .topLeading)
             .clipped()
-            .background(palette.windowBackdrop)
-        }
-    }
-
-    func line(prompt: String, command: String) -> some View {
-        HStack(spacing: 6) {
-            Text(prompt).foregroundStyle(palette.info)
-            Text(command).foregroundStyle(palette.inkBody)
+            .background(canvas)
         }
     }
 }

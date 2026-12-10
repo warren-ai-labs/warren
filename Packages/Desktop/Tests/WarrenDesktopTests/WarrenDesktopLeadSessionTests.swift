@@ -4,13 +4,17 @@ import WarrenDesignSystem
 import WarrenDomain
 
 final class WarrenDesktopLeadSessionTests: XCTestCase {
-    private func session(activity: AgentActivityState) -> WarrenDesktopSession {
+    private func session(
+        activity: AgentActivityState,
+        hasCompletedAgentTurn: Bool? = nil
+    ) -> WarrenDesktopSession {
         WarrenDesktopSession(
             id: TerminalSessionID(),
             title: "Ship Lead Agent",
             kind: .codex,
             state: .attached,
-            activity: activity
+            activity: activity,
+            hasCompletedAgentTurn: hasCompletedAgentTurn ?? (activity == .ready)
         )
     }
 
@@ -38,5 +42,16 @@ final class WarrenDesktopLeadSessionTests: XCTestCase {
         XCTAssertFalse(ready.isLead)
         XCTAssertFalse(ready.leadNeedsAttention)
         XCTAssertEqual(ready.effectiveActivityMark, .ready)
+    }
+
+    func testFreshLeadWithUnansweredRequestStillRaisesInputNeededMark() {
+        let fresh = session(activity: .ready, hasCompletedAgentTurn: false)
+        XCTAssertNil(fresh.effectiveActivityMark)
+
+        let waiting = fresh.withLead(isLead: true, needsAttention: true)
+        XCTAssertEqual(waiting.effectiveActivityMark, .inputNeeded)
+
+        let cleared = waiting.withLead(isLead: false, needsAttention: false)
+        XCTAssertNil(cleared.effectiveActivityMark)
     }
 }

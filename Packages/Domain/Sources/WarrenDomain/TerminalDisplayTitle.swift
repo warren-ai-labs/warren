@@ -182,8 +182,6 @@ public enum WarrenPreferenceKey {
     /// Conversation over ACP, or an inline choice on every click.
     public static let agentInterface = "terminal.agentInterface"
     public static let noticeMuted = "notifications.muted"
-    public static let embeddedEditorDefaultIDE = "editor.openByDefault"
-    public static let embeddedEditorOpenLinks = "editor.openLinksByDefault"
     public static let agentCompletionSoundEnabled = "notifications.agentCompletionSoundEnabled"
     /// Whether a request an Agent stops on posts a macOS notification while
     /// Warren is in the background. On by default.
@@ -213,6 +211,10 @@ public enum WarrenPreferenceKey {
     /// Which colorway the desktop app icon is drawn in. Client-local: the
     /// iPhone keeps its own choice, which iOS stores for it.
     public static let appearanceAppIcon = "appearance.appIcon"
+    /// Which interface font preset the desktop UI uses (`geist`, `system`, or `custom`).
+    public static let appearanceInterfaceFont = "appearance.interfaceFont"
+    /// Custom font family name used when `appearanceInterfaceFont == "custom"`.
+    public static let appearanceInterfaceFontCustomFamily = "appearance.interfaceFontCustomFamily"
 }
 
 /// Which appearance the desktop client paints.

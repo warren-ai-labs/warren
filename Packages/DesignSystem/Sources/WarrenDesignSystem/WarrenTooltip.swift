@@ -17,14 +17,37 @@ public final class WarrenTooltipCenter: ObservableObject {
         public let shortcut: String?
         /// The control's frame in `WarrenTooltipCenter.coordinateSpace`.
         public let anchor: CGRect
+        /// Optional live pointer location in `WarrenTooltipCenter.coordinateSpace`,
+        /// used to keep tooltips on wide rows inline at the hover position.
+        public var pointer: CGPoint? = nil
         /// A list row's tip, which only repeats the row's own name. Rows sit
         /// edge to edge, so a gliding bubble would trail the pointer down the
         /// list and cover the next row; a row's tip waits its full dwell
         /// every time and leaves at once.
         public var isRow = false
+
+        public init(
+            id: String,
+            text: String,
+            shortcut: String?,
+            anchor: CGRect,
+            pointer: CGPoint? = nil,
+            isRow: Bool = false
+        ) {
+            self.id = id
+            self.text = text
+            self.shortcut = shortcut
+            self.anchor = anchor
+            self.pointer = pointer
+            self.isRow = isRow
+        }
     }
 
     public static let coordinateSpace = "warren.tooltip"
+    /// Weak reference to the host overlay's NSView so hovered controls can
+    /// convert their live AppKit frame directly into the tooltip layer's
+    /// coordinate space (immune to ScrollView GeometryProxy staleness).
+    weak var hostView: NSView?
     /// The first tooltip's dwell, shared with the hover detail card.
     public static let showDelay: TimeInterval = 0.45
     /// A list row's dwell: about the system tooltip's, since a row names
@@ -169,11 +192,63 @@ public extension View {
 /// Holds the control's last laid-out frame without making the control
 /// re-render each time it moves.
 @MainActor
-/// Reads the control's current frame when the pointer arrives. It publishes
-/// nothing, so pointing it at the latest geometry during an update invalidates
-/// no view.
+/// Reads the control's live frame (via AppKit when attached to a window,
+/// falling back to SwiftUI GeometryProxy) and the live pointer position.
 private final class WarrenTooltipAnchor {
-    var read: (() -> CGRect)?
+    weak var view: NSView?
+    var fallbackRead: (() -> CGRect)?
+
+    func read(in hostView: NSView?) -> (anchor: CGRect, pointer: CGPoint?) {
+        if let view, let window = view.window {
+            let target = hostView ?? window.contentView
+            if let target {
+                let converted = target.convert(view.bounds, from: view)
+                let anchorRect = Self.topLeftRect(converted, in: target)
+                let windowPoint = window.mouseLocationOutsideOfEventStream
+                let localPointer = target.convert(windowPoint, from: nil)
+                let pointerPoint = Self.topLeftPoint(localPointer, in: target)
+                return (anchorRect, pointerPoint)
+            }
+        }
+        return (fallbackRead?() ?? .zero, nil)
+    }
+
+    private static func topLeftRect(_ rect: NSRect, in view: NSView) -> CGRect {
+        if view.isFlipped {
+            return rect
+        }
+        return CGRect(
+            x: rect.minX,
+            y: view.bounds.height - rect.maxY,
+            width: rect.width,
+            height: rect.height
+        )
+    }
+
+    private static func topLeftPoint(_ point: NSPoint, in view: NSView) -> CGPoint {
+        if view.isFlipped {
+            return point
+        }
+        return CGPoint(x: point.x, y: view.bounds.height - point.y)
+    }
+}
+
+private struct WarrenTooltipNSViewAnchor: NSViewRepresentable {
+    let onAttach: (NSView) -> Void
+
+    func makeNSView(context: Context) -> PassiveAnchorView {
+        let view = PassiveAnchorView()
+        onAttach(view)
+        return view
+    }
+
+    func updateNSView(_ nsView: PassiveAnchorView, context: Context) {
+        onAttach(nsView)
+    }
+
+    final class PassiveAnchorView: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
 }
 
 private struct WarrenTooltipModifier: ViewModifier {
@@ -189,22 +264,28 @@ private struct WarrenTooltipModifier: ViewModifier {
         if let center {
             content
                 .background {
-                    // Read on hover rather than tracked: tracking ran a callback
-                    // for every tooltip on every frame a scroll moved it.
-                    GeometryReader { proxy in
-                        let _ = anchor.read = {
-                            proxy.frame(in: .named(WarrenTooltipCenter.coordinateSpace))
+                    // Live AppKit anchor (scroll-accurate) with GeometryReader fallback.
+                    WarrenTooltipNSViewAnchor { view in
+                        anchor.view = view
+                    }
+                    .overlay {
+                        GeometryReader { proxy in
+                            let _ = anchor.fallbackRead = {
+                                proxy.frame(in: .named(WarrenTooltipCenter.coordinateSpace))
+                            }
+                            Color.clear
                         }
-                        Color.clear
                     }
                 }
                 .onHover { inside in
                     if inside {
+                        let resolved = anchor.read(in: center.hostView)
                         center.enter(.init(
                             id: id,
                             text: text,
                             shortcut: shortcut,
-                            anchor: anchor.read?() ?? .zero,
+                            anchor: resolved.anchor,
+                            pointer: resolved.pointer,
                             isRow: isRow
                         ))
                     } else {
@@ -231,7 +312,7 @@ private struct WarrenTooltipHostModifier: ViewModifier {
     }
 }
 
-private struct WarrenTooltipLayer: View {
+struct WarrenTooltipLayer: View {
     @ObservedObject var center: WarrenTooltipCenter
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -239,8 +320,11 @@ private struct WarrenTooltipLayer: View {
 
     /// Gap between the control and the bubble, and the bubble's minimum
     /// distance from the window edge.
-    private static let gap: CGFloat = 6
+    private static let gap: CGFloat = 4
     private static let margin: CGFloat = 8
+    /// Controls wider than this anchor the tooltip horizontally near the live
+    /// hover pointer instead of jumping to the midpoint of a wide row.
+    private static let wideAnchorThreshold: CGFloat = 96
 
     var body: some View {
         GeometryReader { proxy in
@@ -256,12 +340,17 @@ private struct WarrenTooltipLayer: View {
                     // Hidden for the one pass before its size is known, so it
                     // never flashes at the wrong place.
                     .opacity(size == .zero ? 0 : 1)
-                    .position(Self.position(for: tip.anchor, size: size, in: proxy.size))
+                    .position(Self.position(for: tip.anchor, pointer: tip.pointer, size: size, in: proxy.size))
                     .animation(
                         center.glides && !reduceMotion ? WarrenMotion.selection(reduceMotion: false) : nil,
                         value: tip.anchor
                     )
                     .transition(.opacity)
+            }
+        }
+        .background {
+            WarrenTooltipNSViewAnchor { view in
+                center.hostView = view
             }
         }
         .animation(
@@ -277,12 +366,23 @@ private struct WarrenTooltipLayer: View {
         .accessibilityHidden(true)
     }
 
-    /// Centred under the control, above it when there is no room below, and
-    /// kept inside the window.
-    static func position(for anchor: CGRect, size: CGSize, in container: CGSize) -> CGPoint {
+    /// Centred under narrow controls, inline near the pointer on wide rows,
+    /// above when there is no room below, and kept inside the window.
+    static func position(
+        for anchor: CGRect,
+        pointer: CGPoint? = nil,
+        size: CGSize,
+        in container: CGSize
+    ) -> CGPoint {
         let halfWidth = size.width / 2
+        let targetX: CGFloat
+        if let pointer, anchor.width > wideAnchorThreshold {
+            targetX = min(max(pointer.x, anchor.minX), anchor.maxX)
+        } else {
+            targetX = anchor.midX
+        }
         let x = min(
-            max(anchor.midX, halfWidth + margin),
+            max(targetX, halfWidth + margin),
             max(halfWidth + margin, container.width - halfWidth - margin)
         )
         let halfHeight = size.height / 2
@@ -312,13 +412,13 @@ private struct WarrenTooltipBubble: View {
 
     var body: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .center, spacing: 6) {
             // A name fits on one line; a row's full title, a path or a
             // chart's breakdown wraps at the bubble's width instead of
             // running off the window.
             Text(text)
-                .font(WarrenTypography.tooltip)
-                .foregroundStyle(tokens.foreground)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(tokens.foreground.opacity(0.92))
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
             if let shortcut {
@@ -327,6 +427,12 @@ private struct WarrenTooltipBubble: View {
                     .foregroundStyle(tokens.mutedForeground)
                     .lineLimit(1)
                     .fixedSize()
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
+                    .background(
+                        tokens.foreground.opacity(0.07),
+                        in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    )
             }
         }
         .frame(maxWidth: Self.maxWidth, alignment: .leading)
@@ -336,9 +442,9 @@ private struct WarrenTooltipBubble: View {
         .background(tokens.popoverSurface, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .strokeBorder(tokens.border, lineWidth: 1)
+                .strokeBorder(tokens.border.opacity(0.9), lineWidth: 0.5)
         )
-        .shadow(color: tokens.elevationShadow, radius: 11, y: 6)
+        .shadow(color: tokens.elevationShadow, radius: 8, y: 4)
     }
 }
 #endif

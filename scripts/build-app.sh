@@ -98,6 +98,11 @@ fi
 cp -R \
     "$binary_directory/WarrenDesktop_WarrenDesktop.bundle" \
     "$staging_path/Contents/Resources/WarrenDesktop_WarrenDesktop.bundle"
+if [[ -d "$binary_directory/WarrenDesignSystem_WarrenDesignSystem.bundle" ]]; then
+    cp -R \
+        "$binary_directory/WarrenDesignSystem_WarrenDesignSystem.bundle" \
+        "$staging_path/Contents/Resources/WarrenDesignSystem_WarrenDesignSystem.bundle"
+fi
 cp -R "$repository_root/Web/dist/." "$staging_path/Contents/Resources/"
 
 # The desktop and Web clients use this marker to distinguish debug previews

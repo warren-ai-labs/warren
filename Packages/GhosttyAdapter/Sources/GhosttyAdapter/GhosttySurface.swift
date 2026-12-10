@@ -443,28 +443,28 @@ public final class GhosttySurface: Identifiable {
         TerminalConfiguration { builder in
             switch appearance {
             case .dark:
-                builder.withBackground("#0b0b0b")
-                builder.withForeground("#ededed")
+                builder.withBackground("#000000")
+                builder.withForeground("#f5f5f5")
                 builder.withCursorColor("#e07850")
-                builder.withCursorText("#0b0b0b")
+                builder.withCursorText("#000000")
                 // The focused find match takes the cursor's accent and text.
-                builder.withCustom("search-selected-foreground", "#0b0b0b")
+                builder.withCustom("search-selected-foreground", "#000000")
                 builder.withCustom("search-selected-background", "#e07850")
                 // Ghostty colors carry no alpha; blend Superset's 25% orange
-                // selection over #0b0b0b instead of using its rgba() value.
+                // selection over #000000 instead of using its rgba() value.
                 builder.withSelectionBackground("#40261c")
                 // Match xterm.js drawBoldTextInBrightColors: bold takes the
                 // bright palette, which on a dark ground is the louder half.
                 builder.withBoldColor("bright")
                 builder.withCustom("bold-is-bright", "true")
             case .light:
-                builder.withBackground("#ffffff")
-                builder.withForeground("#1c1917")
+                builder.withBackground("#fcfcfc")
+                builder.withForeground("#18181b")
                 builder.withCursorColor("#b7522c")
-                builder.withCursorText("#ffffff")
-                builder.withCustom("search-selected-foreground", "#ffffff")
+                builder.withCursorText("#fcfcfc")
+                builder.withCustom("search-selected-foreground", "#fcfcfc")
                 builder.withCustom("search-selected-background", "#b7522c")
-                // The same 25% accent selection, blended over white.
+                // The same 25% accent selection, blended over #fcfcfc.
                 builder.withSelectionBackground("#f0d5c9")
                 builder.withBoldColor("bright")
                 builder.withCustom("bold-is-bright", "true")

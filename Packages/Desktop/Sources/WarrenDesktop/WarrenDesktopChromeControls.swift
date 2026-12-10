@@ -16,7 +16,7 @@ struct WarrenDesktopChromeButton: View {
     var body: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
         Button(action: action) {
-            Image(systemName: systemImage)
+            WarrenKubaiIcon(systemName: systemImage)
                 .font(.system(size: WarrenLayoutMetrics.chromeIconSize, weight: .medium))
                 .accessibilityHidden(true)
                 .frame(width: 28, height: 28)

@@ -964,6 +964,17 @@ func (s *Service) ensureAgentWithRegistry(ctx context.Context, session api.Sessi
 	// seen. Learn it here, before the binding lookup decides this is still a
 	// plain shell, so the engine's next invocation binds.
 	s.learnShellAgentHome(session, state)
+	if session.Kind == "shell" || session.Kind == "custom" {
+		binding, bindErr := agent.ReadBinding(agent.BindPath(session.ID))
+		if bindErr != nil || binding == nil || agentProviderForKind(binding.Provider) == "" {
+			s.clearShellAgentWithState(session, state)
+			return nil, nil
+		}
+		if s.shellOverlayExited(session.ID, binding) {
+			s.clearShellAgentWithState(session, state)
+			return nil, nil
+		}
+	}
 	if strings.TrimSpace(session.AgentExecutionID) == "" {
 		session.AgentExecutionID = s.ensureAgentExecutionID(state, session.ID, false)
 	}
@@ -985,7 +996,8 @@ func (s *Service) ensureAgentWithRegistry(ctx context.Context, session api.Sessi
 		// written. Dedicated unknown kinds are surfaced to callers so a typo
 		// cannot silently look like a healthy agent.
 		if session.Kind == "shell" || session.Kind == "custom" {
-			return s.ensureAgentPlaceholder(session.ID), nil
+			s.clearShellAgentWithState(session, state)
+			return nil, nil
 		}
 		return nil, fmt.Errorf("%w: %s", ErrAgentProviderNotFound, contextValue.Kind)
 	}
