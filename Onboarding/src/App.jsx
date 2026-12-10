@@ -79,7 +79,7 @@ function Nav({ current = "home" }) {
           <span>Warren</span>
         </a>
         <nav className="nav-links" aria-label={t("nav.label")}>
-          <a href={`${base}#anywhere`}>{t("nav.howItWorks")}</a>
+          <a href={`${base}#lifecycle`}>{t("nav.howItWorks")}</a>
           <a href={`${base}#demo`}>{t("nav.demo")}</a>
           <a
             className={onHome ? "" : "is-current"}
@@ -140,49 +140,6 @@ function Hero() {
             />
           </div>
         </div>
-      </div>
-    </section>
-  );
-}
-
-function Anywhere() {
-  const { t } = useI18n();
-  return (
-    <section id="anywhere" className="block">
-      <div className="wrap">
-        <div className="head">
-          <h2>{t("anywhere.title")}</h2>
-          <p>{t("anywhere.lede")}</p>
-        </div>
-        <div className="screens">
-          <figure className="pane">
-            <div className="pane-head">
-              <span className="pane-title">{t("anywhere.browser")}</span>
-              <span className="pane-path">orbit-service / feat/host-registry</span>
-            </div>
-            <img
-              src="/screenshot-web-agent.png"
-              alt={t("anywhere.browserAlt")}
-              width="2880"
-              height="1800"
-              loading="lazy"
-            />
-          </figure>
-          <figure className="pane pane-phone">
-            <div className="pane-head">
-              <span className="pane-title">iPhone</span>
-              <span className="pane-tag">{t("anywhere.soon")}</span>
-            </div>
-            <img
-              src="/screenshot-mobile-agent.png"
-              alt={t("anywhere.phoneAlt")}
-              width="1206"
-              height="2622"
-              loading="lazy"
-            />
-          </figure>
-        </div>
-        <p className="note">{t("anywhere.note")}</p>
       </div>
     </section>
   );
@@ -447,7 +404,6 @@ function HomePage() {
       <Nav />
       <main id="top">
         <Hero />
-        <Anywhere />
         <Lifecycle />
         <Demo />
         <Details />
