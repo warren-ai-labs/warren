@@ -422,7 +422,10 @@ struct WarrenDesktopSidebarFeedView: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(tokens.sidebarInk.t2)
                 Button(action: onAddProject) {
-                    Label("Add Project…", systemImage: "folder.badge.plus")
+                    HStack(spacing: 6) {
+                        WarrenKubaiIcon(systemName: "folder.badge.plus")
+                        Text("Add Project…")
+                    }
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(tokens.foreground)
                 }

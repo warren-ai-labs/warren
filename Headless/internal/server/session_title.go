@@ -720,19 +720,24 @@ func (s *Service) startEarlySessionTitles() {
 	if len(requests) == 0 {
 		return
 	}
-	state := s.Store.Snapshot()
-	for _, request := range requests {
-		for _, session := range state.Sessions {
-			if session.ID != request.sessionID {
-				continue
+	var launch []earlyRequest
+	s.Store.Read(func(state api.State) {
+		for _, request := range requests {
+			for _, session := range state.Sessions {
+				if session.ID != request.sessionID {
+					continue
+				}
+				// A session that already shows a title, including one restored for a
+				// resumed conversation, does not need a provisional one.
+				if strings.TrimSpace(session.CustomTitle) == "" && session.Lifecycle == "running" {
+					launch = append(launch, request)
+				}
+				break
 			}
-			// A session that already shows a title, including one restored for a
-			// resumed conversation, does not need a provisional one.
-			if strings.TrimSpace(session.CustomTitle) == "" && session.Lifecycle == "running" {
-				go s.generateSessionTitle(request.sessionID, request.generation, s.titleConfig(), request.input, true)
-			}
-			break
 		}
+	})
+	for _, request := range launch {
+		go s.generateSessionTitle(request.sessionID, request.generation, s.titleConfig(), request.input, true)
 	}
 }
 

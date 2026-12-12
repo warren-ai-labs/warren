@@ -335,15 +335,23 @@ func (s *AgentEventStore) appendCanonicalEvents(
 	}
 	defer tx.Rollback()
 
-	var head uint64
-	_ = tx.QueryRowContext(ctx,
-		`SELECT head_sequence FROM agent_stream_state WHERE stream_id = ?`, streamID,
-	).Scan(&head)
-	if head == 0 {
+	var head, retained uint64
+	if cached, ok := s.streamCache[streamID]; ok {
+		head = cached.head
+		retained = cached.retained
+	} else {
 		_ = tx.QueryRowContext(ctx,
-			`SELECT COALESCE(MAX(sequence), 0) FROM agent_event_journal WHERE stream_id = ?`, streamID,
-		).Scan(&head)
+			`SELECT head_sequence, retained_from_sequence FROM agent_stream_state WHERE stream_id = ?`, streamID,
+		).Scan(&head, &retained)
+		if head == 0 {
+			_ = tx.QueryRowContext(ctx,
+				`SELECT COALESCE(MIN(sequence), 0), COALESCE(MAX(sequence), 0) FROM agent_event_journal WHERE stream_id = ?`, streamID,
+			).Scan(&retained, &head)
+		}
 	}
+
+	insertStmt := tx.StmtContext(ctx, s.stmtInsertEvent)
+	defer insertStmt.Close()
 
 	resolved := make([]api.CanonicalAgentEvent, 0, len(events))
 	now := time.Now().UTC()
@@ -371,12 +379,46 @@ func (s *AgentEventStore) appendCanonicalEvents(
 			event.OccurredAt = event.RecordedAt
 		}
 
-		// An existing event ID is checked before sequence assignment. This is
-		// what makes retries with a zero sequence resolve to their original
-		// Host position.
+		// Optimistic insert: on the common path (new event), INSERT OR IGNORE
+		// avoids a prior SELECT round-trip through SQLite. Only when a UNIQUE
+		// constraint suppresses the insert (RowsAffected == 0) do we fall back
+		// to the identity/sequence replay & conflict checks.
+		explicitSeq := event.Sequence
+		if explicitSeq == 0 {
+			event.Sequence = head + 1
+		}
+		encoded, err := json.Marshal(event)
+		if err != nil {
+			return nil, fmt.Errorf("marshal canonical event %s: %w", event.EventID, err)
+		}
+		res, err := insertStmt.ExecContext(ctx,
+			streamID, executionID, event.Sequence, event.EventID, event.Type, string(encoded), event.RecordedAt.UnixMilli(),
+		)
+		if err != nil {
+			return nil, fmt.Errorf("insert canonical event %s: %w", event.EventID, err)
+		}
+		if affected, _ := res.RowsAffected(); affected == 1 {
+			if event.Sequence > head {
+				head = event.Sequence
+			}
+			if retained == 0 || event.Sequence < retained {
+				retained = event.Sequence
+			}
+			// Only newly inserted rows reach here; replays handle below. That is
+			// what makes accounting idempotent without a cursor of its own, since
+			// the watcher re-reads every transcript from offset zero on restart.
+			if err := s.accumulateUsage(ctx, tx, streamID, event); err != nil {
+				return nil, err
+			}
+			resolved = append(resolved, event)
+			continue
+		}
+
+		// Conflict or replay path: restore original explicit sequence before checks.
+		event.Sequence = explicitSeq
 		var existingSequence uint64
 		var existingJSON string
-		err := tx.QueryRowContext(ctx,
+		err = tx.QueryRowContext(ctx,
 			`SELECT sequence, event_json FROM agent_event_journal WHERE stream_id = ? AND event_id = ?`,
 			streamID, event.EventID,
 		).Scan(&existingSequence, &existingJSON)
@@ -392,10 +434,6 @@ func (s *AgentEventStore) appendCanonicalEvents(
 			if event.Sequence != 0 && event.Sequence != existingSequence {
 				return nil, fmt.Errorf("%w: stream=%s sequence=%d", ErrCanonicalSequenceConflict, streamID, event.Sequence)
 			}
-			// The one sanctioned mutation of an otherwise immutable row: a
-			// re-observation may supply the causation the stored copy lacked.
-			// It may only add CausedBy, never change anything else, and the
-			// sequence never moves.
 			if causedBy != existing.CausedBy {
 				existing.CausedBy = causedBy
 				encoded, encodeErr := json.Marshal(existing)
@@ -417,63 +455,26 @@ func (s *AgentEventStore) appendCanonicalEvents(
 			return nil, fmt.Errorf("lookup canonical event identity: %w", err)
 		}
 
-		if event.Sequence == 0 {
-			head++
-			event.Sequence = head
-		} else {
-			var positionJSON, positionEventID string
-			positionErr := tx.QueryRowContext(ctx,
-				`SELECT event_id, event_json FROM agent_event_journal WHERE stream_id = ? AND sequence = ?`,
-				streamID, event.Sequence,
-			).Scan(&positionEventID, &positionJSON)
-			if positionErr == nil {
-				var position api.CanonicalAgentEvent
-				if json.Unmarshal([]byte(positionJSON), &position) != nil || positionEventID != event.EventID || !canonicalEventsEquivalent(position, event) {
-					return nil, fmt.Errorf("%w: stream=%s sequence=%d", ErrCanonicalSequenceConflict, streamID, event.Sequence)
-				}
-				resolved = append(resolved, event)
-				if event.Sequence > head {
-					head = event.Sequence
-				}
-				continue
+		// event_id was not found, so the conflict was on (stream_id, sequence).
+		var positionJSON, positionEventID string
+		positionErr := tx.QueryRowContext(ctx,
+			`SELECT event_id, event_json FROM agent_event_journal WHERE stream_id = ? AND sequence = ?`,
+			streamID, event.Sequence,
+		).Scan(&positionEventID, &positionJSON)
+		if positionErr == nil {
+			var position api.CanonicalAgentEvent
+			if json.Unmarshal([]byte(positionJSON), &position) != nil || positionEventID != event.EventID || !canonicalEventsEquivalent(position, event) {
+				return nil, fmt.Errorf("%w: stream=%s sequence=%d", ErrCanonicalSequenceConflict, streamID, event.Sequence)
 			}
-			if positionErr != sql.ErrNoRows {
-				return nil, fmt.Errorf("lookup canonical event position: %w", positionErr)
-			}
+			resolved = append(resolved, event)
 			if event.Sequence > head {
 				head = event.Sequence
 			}
+			continue
 		}
-
-		encoded, err := json.Marshal(event)
-		if err != nil {
-			return nil, fmt.Errorf("marshal canonical event %s: %w", event.EventID, err)
-		}
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO agent_event_journal
-			(stream_id, execution_id, sequence, event_id, event_type, event_json, recorded_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)
-		`, streamID, executionID, event.Sequence, event.EventID, event.Type, string(encoded), event.RecordedAt.UnixMilli()); err != nil {
-			return nil, fmt.Errorf("insert canonical event %s: %w", event.EventID, err)
-		}
-		// Only newly inserted rows reach here; replays returned above. That is
-		// what makes accounting idempotent without a cursor of its own, since
-		// the watcher re-reads every transcript from offset zero on restart.
-		if err := s.accumulateUsage(ctx, tx, streamID, event); err != nil {
-			return nil, err
-		}
-		resolved = append(resolved, event)
+		return nil, fmt.Errorf("lookup canonical event position: %w", positionErr)
 	}
 
-	var retained uint64
-	_ = tx.QueryRowContext(ctx,
-		`SELECT retained_from_sequence FROM agent_stream_state WHERE stream_id = ?`, streamID,
-	).Scan(&retained)
-	if retained == 0 {
-		_ = tx.QueryRowContext(ctx,
-			`SELECT COALESCE(MIN(sequence), 0) FROM agent_event_journal WHERE stream_id = ?`, streamID,
-		).Scan(&retained)
-	}
 	checkpointSequence := uint64(0)
 	var checkpointJSON any
 	if checkpoint != nil {
@@ -484,21 +485,18 @@ func (s *AgentEventStore) appendCanonicalEvents(
 		checkpointSequence = head
 		checkpointJSON = string(encoded)
 	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO agent_stream_state
-		(stream_id, execution_id, retained_from_sequence, head_sequence, checkpoint_sequence, checkpoint_json, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(stream_id) DO UPDATE SET
-			execution_id = excluded.execution_id,
-			head_sequence = MAX(agent_stream_state.head_sequence, excluded.head_sequence),
-			checkpoint_sequence = CASE WHEN excluded.checkpoint_sequence > 0 THEN excluded.checkpoint_sequence ELSE agent_stream_state.checkpoint_sequence END,
-			checkpoint_json = CASE WHEN excluded.checkpoint_sequence > 0 THEN excluded.checkpoint_json ELSE agent_stream_state.checkpoint_json END,
-			updated_at = excluded.updated_at
-	`, streamID, executionID, retained, head, checkpointSequence, checkpointJSON, now.UnixMilli()); err != nil {
+	upsertStmt := tx.StmtContext(ctx, s.stmtUpsertStream)
+	defer upsertStmt.Close()
+	if _, err := upsertStmt.ExecContext(ctx,
+		streamID, executionID, retained, head, checkpointSequence, checkpointJSON, now.UnixMilli(),
+	); err != nil {
 		return nil, fmt.Errorf("update canonical stream state: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("commit canonical append tx: %w", err)
+	}
+	if s.streamCache != nil {
+		s.streamCache[streamID] = streamStateMeta{head: head, retained: retained}
 	}
 	return resolved, nil
 }

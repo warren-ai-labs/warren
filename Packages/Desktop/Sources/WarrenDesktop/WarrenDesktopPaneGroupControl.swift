@@ -867,39 +867,6 @@ private struct WarrenDesktopPaneGroupShelfInlineButtonStyle: ButtonStyle {
     }
 }
 
-/// A pane's place in its layout, as a miniature of the whole arrangement with
-/// that pane lit.
-struct WarrenDesktopPanePositionGlyph: View {
-    let unitFrame: CGRect
-    let tokens: WarrenColorTokens
-    /// Every pane of the layout, so the miniature draws the whole grid.
-    var allUnitFrames: [CGRect] = []
-
-    var body: some View {
-        Canvas { context, size in
-            let outer = Path(roundedRect: CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5), cornerRadius: 2)
-            context.stroke(outer, with: .color(tokens.foreground.opacity(0.12)), lineWidth: 1)
-            let innerSize = CGSize(width: size.width - 3, height: size.height - 3)
-            let frames = allUnitFrames.isEmpty ? [unitFrame] : allUnitFrames
-            for frame in frames {
-                let rect = CGRect(
-                    x: 1.5 + frame.minX * innerSize.width,
-                    y: 1.5 + frame.minY * innerSize.height,
-                    width: frame.width * innerSize.width,
-                    height: frame.height * innerSize.height
-                ).insetBy(dx: 0.75, dy: 0.75)
-                let path = Path(roundedRect: rect, cornerRadius: 1.5)
-                context.fill(
-                    path,
-                    with: .color(frame == unitFrame ? tokens.foreground.opacity(0.85) : tokens.foreground.opacity(0.14))
-                )
-            }
-        }
-        .frame(width: 20, height: 14)
-        .accessibilityHidden(true)
-    }
-}
-
 extension SplitLayoutTree {
     /// Every pane's frame as a share of the whole layout, keyed by Tab.
     func unitFrames() -> [String: CGRect] {

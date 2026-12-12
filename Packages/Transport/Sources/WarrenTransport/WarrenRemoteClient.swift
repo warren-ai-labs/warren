@@ -774,7 +774,7 @@ private actor WarrenRemoteSocket {
                 limit: WarrenRemoteClient.maximumJSONMessageBytes
             )
         }
-        if let message = try? JSONDecoder().decode(WarrenRemoteRoster.StreamMessage.self, from: data) {
+        if let message = try? WarrenThreadJSONCodec.decoder.decode(WarrenRemoteRoster.StreamMessage.self, from: data) {
             if message.type == "roster", let state = message.state {
                 _ = continuation?.yield(.roster(state))
                 return
@@ -858,7 +858,7 @@ private actor WarrenRemoteSocket {
                     guard let raw = object["details"],
                           JSONSerialization.isValidJSONObject(raw),
                           let data = try? JSONSerialization.data(withJSONObject: raw) else { return nil }
-                    return try? JSONDecoder().decode([String: WarrenRemoteJSONValue].self, from: data)
+                    return try? WarrenThreadJSONCodec.decoder.decode([String: WarrenRemoteJSONValue].self, from: data)
                 }()
                 requestTimeoutTasks.removeValue(forKey: id)?.cancel()
                 if let code, !code.isEmpty {
@@ -956,7 +956,7 @@ private actor WarrenRemoteSocket {
                             limit: WarrenRemoteClient.maximumAgentEventBytes
                         )
                     }
-                    return try JSONDecoder().decode(WarrenRemoteAgentEvent.self, from: encoded)
+                    return try WarrenThreadJSONCodec.decoder.decode(WarrenRemoteAgentEvent.self, from: encoded)
                 }
             } catch let error as WarrenRemoteClientError {
                 if case .messageTooLarge = error { throw error }
@@ -1593,14 +1593,14 @@ public actor WarrenRemoteClient {
 
     private func decode<Value: Decodable>(_ data: Data, as type: Value.Type) throws -> Value {
         do {
-            return try JSONDecoder().decode(Value.self, from: data)
+            return try WarrenThreadJSONCodec.decoder.decode(Value.self, from: data)
         } catch {
             throw WarrenRemoteClientError.invalidResponse
         }
     }
 
     private func jsonObject<Value: Encodable>(_ value: Value) -> Data {
-        guard let data = try? JSONEncoder().encode(value),
+        guard let data = try? WarrenThreadJSONCodec.encoder.encode(value),
               (try? JSONSerialization.jsonObject(with: data)) != nil else {
             return Data("{}".utf8)
         }
@@ -1906,7 +1906,7 @@ public actor WarrenRemoteClient {
             )
         }
         for event in events {
-            guard let encoded = try? JSONEncoder().encode(event) else {
+            guard let encoded = try? WarrenThreadJSONCodec.encoder.encode(event) else {
                 throw WarrenRemoteClientError.invalidResponse
             }
             guard encoded.count <= maximumAgentEventBytes else {
@@ -2139,7 +2139,7 @@ public actor WarrenRemoteClient {
     }
 
     private func jsonCompatible<Value: Encodable>(_ value: Value) -> Any {
-        guard let data = try? JSONEncoder().encode(value),
+        guard let data = try? WarrenThreadJSONCodec.encoder.encode(value),
               let object = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else {
             return NSNull()
         }
@@ -2468,7 +2468,7 @@ public actor WarrenRemoteClient {
             let (data, response) = try await urlSession.data(for: request)
             guard let http = response as? HTTPURLResponse else { return .unreachable }
             guard (200..<300).contains(http.statusCode) else { return .rejected }
-            let value = try JSONDecoder().decode(WarrenRelaySessionExchange.self, from: data)
+            let value = try WarrenThreadJSONCodec.decoder.decode(WarrenRelaySessionExchange.self, from: data)
             return adoptRelaySession(value) ? .rotated : .rejected
         } catch {
             return .unreachable
@@ -2523,7 +2523,7 @@ public actor WarrenRemoteClient {
             } else {
                 do {
                     let data = try await socket.request("roster", params: [:])
-                    let next = try JSONDecoder().decode(WarrenRemoteRoster.self, from: data)
+                    let next = try WarrenThreadJSONCodec.decoder.decode(WarrenRemoteRoster.self, from: data)
                     rosterStorage = next
                     emit(.roster(next))
                 } catch {

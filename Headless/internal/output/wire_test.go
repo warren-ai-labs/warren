@@ -181,3 +181,31 @@ func TestSplitPayloadBoundsChunks(t *testing.T) {
 		t.Fatalf("chunk sizes = %d, %d", len(chunks[0]), len(chunks[1]))
 	}
 }
+
+
+func BenchmarkEncodeOutput(b *testing.B) {
+	payload := make([]byte, 4096)
+	b.ReportAllocs()
+	for b.Loop() {
+		_, err := EncodeOutput("a0000000-0000-4000-8000-000000000008", 1, 42, payload)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkEncodeOutputGeneric(b *testing.B) {
+	payload := make([]byte, 4096)
+	b.ReportAllocs()
+	for b.Loop() {
+		_, err := encodeEnvelope(DirectionHostToClient, KindOutput, outputHeader{
+			SessionID:     "a0000000-0000-4000-8000-000000000008",
+			Epoch:         1,
+			Sequence:      42,
+			PayloadLength: len(payload),
+		}, payload)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}

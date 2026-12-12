@@ -3,14 +3,11 @@ package agent
 import (
 	"context"
 	"database/sql"
-	"net/url"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
-
-	_ "github.com/ncruces/go-sqlite3/driver"
 )
 
 // readCodexThreadName returns the name Codex generated for one thread. Codex
@@ -36,34 +33,16 @@ func readCodexThreadName(home, threadID string) string {
 	if path == "" {
 		return ""
 	}
-	// The store has a live writer, so the reader is opened read-only with a
-	// bounded busy timeout, and query_only protects against a future accidental
-	// mutation. An unknown schema fails the query on purpose: a conversation
-	// nobody can read a name for is still named by the Host's own request.
-	uri := url.URL{
-		Scheme:   "file",
-		Path:     filepath.ToSlash(path),
-		RawQuery: "mode=ro&_pragma=busy_timeout(1000)",
-	}
-	db, err := sql.Open("sqlite3", uri.String())
-	if err != nil {
-		return ""
-	}
-	defer db.Close()
-	db.SetMaxOpenConns(1)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	if _, err := db.ExecContext(ctx, "PRAGMA query_only = ON"); err != nil {
-		return ""
-	}
 	var name sql.NullString
-	// thread_source marks the subagent threads a Codex multi-agent run spawns.
-	// Their name describes the delegated task, never the conversation a Warren
-	// Session is showing.
-	err = db.QueryRowContext(ctx,
-		"SELECT name FROM threads WHERE id = ? AND (thread_source IS NULL OR thread_source != 'subagent')",
-		threadID,
-	).Scan(&name)
+	err := withCachedReadOnlySQLite(path, time.Second, func(ctx context.Context, db *sql.DB) error {
+		// thread_source marks the subagent threads a Codex multi-agent run spawns.
+		// Their name describes the delegated task, never the conversation a Warren
+		// Session is showing.
+		return db.QueryRowContext(ctx,
+			"SELECT name FROM threads WHERE id = ? AND (thread_source IS NULL OR thread_source != 'subagent')",
+			threadID,
+		).Scan(&name)
+	})
 	if err != nil || !name.Valid {
 		return ""
 	}

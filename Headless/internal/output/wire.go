@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"strconv"
 
 	"github.com/abcdlsj/warren/Headless/internal/protocol"
 )
@@ -93,13 +94,55 @@ type InputMetadata struct {
 	Sequence      uint64
 }
 
+func isSimpleJSONString(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c < 0x20 || c >= 0x7f || c == '"' || c == '\\' || c == '<' || c == '>' || c == '&' {
+			return false
+		}
+	}
+	return true
+}
+
 func EncodeOutput(sessionID string, epoch, sequence uint64, payload []byte) ([]byte, error) {
-	return encodeEnvelope(DirectionHostToClient, KindOutput, outputHeader{
-		SessionID:     sessionID,
-		Epoch:         epoch,
-		Sequence:      sequence,
-		PayloadLength: len(payload),
-	}, payload)
+	if len(payload) > MaxPayload {
+		return nil, fmt.Errorf("binary payload too large: %d > %d", len(payload), MaxPayload)
+	}
+	if !isSimpleJSONString(sessionID) {
+		return encodeEnvelope(DirectionHostToClient, KindOutput, outputHeader{
+			SessionID:     sessionID,
+			Epoch:         epoch,
+			Sequence:      sequence,
+			PayloadLength: len(payload),
+		}, payload)
+	}
+	// Fast path: format the fixed-schema JSON header directly into a stack
+	// buffer without reflection-based json.Marshal, then assemble the entire
+	// binary frame in one allocation.
+	var hdrBuf [256]byte
+	hdr := hdrBuf[:0]
+	hdr = append(hdr, `{"sessionID":"`...)
+	hdr = append(hdr, sessionID...)
+	hdr = append(hdr, `","epoch":`...)
+	hdr = strconv.AppendUint(hdr, epoch, 10)
+	hdr = append(hdr, `,"sequence":`...)
+	hdr = strconv.AppendUint(hdr, sequence, 10)
+	hdr = append(hdr, `,"payloadLength":`...)
+	hdr = strconv.AppendInt(hdr, int64(len(payload)), 10)
+	hdr = append(hdr, '}')
+	if len(hdr) > MaxHeader {
+		return nil, fmt.Errorf("binary header too large: %d > %d", len(hdr), MaxHeader)
+	}
+	result := make([]byte, binaryPrefixLength+len(hdr)+len(payload))
+	offset := copy(result, BinaryMagic)
+	result[offset] = Version
+	result[offset+1] = DirectionHostToClient
+	result[offset+2] = KindOutput
+	binary.BigEndian.PutUint32(result[offset+3:offset+7], uint32(len(hdr)))
+	binary.BigEndian.PutUint32(result[offset+7:offset+11], uint32(len(payload)))
+	copy(result[binaryPrefixLength:], hdr)
+	copy(result[binaryPrefixLength+len(hdr):], payload)
+	return result, nil
 }
 
 func EncodeAtomicState(sessionID string, epoch, sequence uint64, format string, payload []byte) ([]byte, error) {

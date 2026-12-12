@@ -152,9 +152,11 @@ public actor WarrenAgentEventStore {
         _ events: [WarrenRemoteAgentEvent],
         namespace: Namespace,
         streamID: String,
+        headSequence: UInt64? = nil,
         checkpointSequence: UInt64 = 0,
         checkpoint: [String: WarrenRemoteJSONValue]? = nil,
-        retainedFromSequence: UInt64? = nil
+        retainedFromSequence: UInt64? = nil,
+        seedContiguousWindow: Bool = false
     ) throws -> SyncState {
         guard namespace.isValid else { throw WarrenAgentEventStoreError.invalidNamespace }
         let streamID = streamID.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -216,7 +218,13 @@ public actor WarrenAgentEventStore {
         var state = readState(db, namespace: namespace, streamID: streamID)
             ?? SyncState(namespace: namespace, streamID: streamID)
         let summary = queryStreamSummary(db, namespace: namespace, streamID: streamID)
-        let explicitBoundary = retainedFromSequence.map { min($0, UInt64(Int64.max)) }
+        // Sequence numbers are 1-based; 0 means no retained events yet.
+        let explicitBoundary = retainedFromSequence.flatMap { $0 > 0 ? min($0, UInt64(Int64.max)) : nil }
+        let authoritativeHead = headSequence.map { min($0, UInt64(Int64.max)) }
+        let explicitBaseline: UInt64 = explicitBoundary.map { $0 - 1 } ?? 0
+        let seededBaseline: UInt64 = (seedContiguousWindow && !events.isEmpty)
+            ? ((events.map(\.sequence).min() ?? 1) - 1)
+            : 0
         if let maxSequence = summary.maxSequence {
             let localRetained = summary.minSequence ?? maxSequence
             // A page returned by a modern Host carries its authoritative
@@ -228,12 +236,20 @@ public actor WarrenAgentEventStore {
             let boundaryIsAuthoritative = explicitBoundary != nil || state.retainedFromSequence > 0
             let retained = explicitBoundary
                 ?? (state.retainedFromSequence > 0 ? state.retainedFromSequence : localRetained)
-            let baseline = explicitBoundary.map { max(0, $0 - 1) } ?? state.contiguousThrough
+            // Never regress contiguousThrough below an already-verified cursor
+            // when a Host reports an older retention boundary (e.g. retained=1
+            // after local cache pruning evicted earlier rows).
+            let baseline = max(state.contiguousThrough, explicitBaseline, seededBaseline)
+            let resolvedHead: UInt64 = if let authoritativeHead {
+                max(maxSequence, authoritativeHead)
+            } else {
+                max(state.headSequence, maxSequence)
+            }
             state = SyncState(
                 namespace: namespace,
                 streamID: streamID,
                 retainedFromSequence: retained,
-                headSequence: max(state.headSequence, maxSequence),
+                headSequence: resolvedHead,
                 contiguousThrough: advanceContiguousThrough(
                     db,
                     namespace: namespace,
@@ -247,12 +263,25 @@ public actor WarrenAgentEventStore {
                     : localRetained > 1
             )
         } else if let explicitBoundary {
+            let resolvedHead = authoritativeHead ?? state.headSequence
+            let cursor = max(state.contiguousThrough, explicitBoundary - 1)
             state = SyncState(
                 namespace: namespace,
                 streamID: streamID,
                 retainedFromSequence: explicitBoundary,
-                headSequence: state.headSequence,
-                contiguousThrough: max(state.contiguousThrough, max(0, explicitBoundary - 1)),
+                headSequence: resolvedHead,
+                contiguousThrough: authoritativeHead != nil ? min(cursor, resolvedHead) : cursor,
+                checkpointSequence: state.checkpointSequence,
+                checkpoint: state.checkpoint,
+                hasMoreBefore: false
+            )
+        } else if let authoritativeHead {
+            state = SyncState(
+                namespace: namespace,
+                streamID: streamID,
+                retainedFromSequence: state.retainedFromSequence,
+                headSequence: authoritativeHead,
+                contiguousThrough: min(state.contiguousThrough, authoritativeHead),
                 checkpointSequence: state.checkpointSequence,
                 checkpoint: state.checkpoint,
                 hasMoreBefore: false
@@ -260,11 +289,16 @@ public actor WarrenAgentEventStore {
         }
         if let checkpoint {
             let checkpointSequence = min(checkpointSequence, UInt64(Int64.max))
+            let updatedHead: UInt64 = if let authoritativeHead {
+                max(state.headSequence, min(checkpointSequence, authoritativeHead))
+            } else {
+                max(state.headSequence, checkpointSequence)
+            }
             state = SyncState(
                 namespace: namespace,
                 streamID: streamID,
                 retainedFromSequence: state.retainedFromSequence,
-                headSequence: max(state.headSequence, checkpointSequence),
+                headSequence: updatedHead,
                 // A projection checkpoint does not prove that every event row
                 // before it is present locally. Keep the contiguous cursor
                 // derived from the actual immutable rows; the checkpoint is
@@ -477,6 +511,7 @@ public actor WarrenAgentEventStore {
             }
             sqlite3_finalize(statement)
         }
+        let retainedBaseline: UInt64 = retained > 0 ? retained - 1 : 0
         let state = SyncState(
             namespace: namespace,
             streamID: streamID,
@@ -486,7 +521,7 @@ public actor WarrenAgentEventStore {
             // does not prove that journal rows up to that sequence exist on
             // this device. Resume from the retained prefix and fetch the
             // immutable rows explicitly.
-            contiguousThrough: min(max(0, retained - 1), max(head, checkpointSequence)),
+            contiguousThrough: min(retainedBaseline, max(head, checkpointSequence)),
             checkpointSequence: checkpointSequence,
             checkpoint: checkpoint,
             hasMoreBefore: false

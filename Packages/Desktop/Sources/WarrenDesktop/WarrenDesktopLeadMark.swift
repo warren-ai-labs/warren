@@ -14,7 +14,7 @@ struct WarrenDesktopLeadMark: View {
         Text("LEAD")
             .font(WarrenTypography.badge)
             .tracking(0.6)
-            .foregroundStyle(tokens.sessionMetaIdleText)
+            .foregroundStyle(tokens.ink4)
             .lineLimit(1)
             .padding(.horizontal, 4)
             .frame(height: height)

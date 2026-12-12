@@ -184,7 +184,7 @@ struct WarrenDesktopBuildBadge: View {
                 RoundedRectangle(cornerRadius: WarrenRadius.xs)
                     .stroke(
                         color(for: updateStatus, tokens: tokens)
-                            .opacity(hovered ? 0.5 : 0.3),
+                            .opacity(hovered ? 0.38 : 0.2),
                         lineWidth: WarrenSpacing.hairline
                     )
             }
@@ -194,44 +194,39 @@ struct WarrenDesktopBuildBadge: View {
 
     @ViewBuilder
     private func statusLabel(label: String, tokens: WarrenColorTokens) -> some View {
+        let tint = color(for: updateStatus, tokens: tokens)
         HStack(spacing: WarrenSpacing.xs) {
-            switch updateStatus {
-            case .available:
-                WarrenStatusIndicator(
-                    color: color(for: updateStatus, tokens: tokens),
-                    isActive: true,
-                    size: 4,
-                    accessibilityLabel: "Update ready"
-                )
-            case .downloading:
-                WarrenLoadingIndicator(size: 10, accessibilityLabel: "Downloading update")
-            case .downloaded:
-                WarrenStatusIndicator(
-                    color: color(for: updateStatus, tokens: tokens),
-                    isActive: true,
-                    size: 4,
-                    accessibilityLabel: "Update downloaded"
-                )
-            case .updating:
-                WarrenLoadingIndicator(size: 10, accessibilityLabel: "Updating Warren")
-            case .failed:
-                // A dot cannot say "failed", so the retry state keeps a glyph:
-                // the same slot the other two states fill, at the same weight.
-                WarrenKubaiIcon(systemName: "exclamationmark.circle.fill")
-                    .font(.system(size: 10, weight: .semibold))
+            if let icon = statusIcon {
+                WarrenKubaiIcon(icon, size: 11, lineWidth: 1.5)
+                    .foregroundStyle(tint)
                     .accessibilityHidden(true)
-            case .none:
-                EmptyView()
             }
             Text(label)
                 // One type treatment for every state: a status chip is a
                 // control, and 12pt light made the failed state look like a
                 // different widget from the update it belongs to.
                 .font(WarrenTypography.statusChip)
-                .foregroundStyle(color(for: updateStatus, tokens: tokens))
+                .foregroundStyle(tint)
                 .lineLimit(1)
         }
         .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var statusIcon: WarrenKubaiIconName? {
+        switch updateStatus {
+        case .none:
+            nil
+        case .available:
+            .circleArrowDown
+        case .downloading:
+            .arrowDown
+        case .downloaded:
+            .rotateCw
+        case .updating:
+            .arrowUp
+        case .failed:
+            .circleAlert
+        }
     }
 
     private func color(
@@ -241,12 +236,8 @@ struct WarrenDesktopBuildBadge: View {
         switch status {
         case .none:
             tokens.mutedForeground
-        case .available, .downloading, .downloaded:
-            tokens.info
-        case .updating:
-            tokens.amber
-        case .failed:
-            tokens.destructive
+        case .available, .downloading, .downloaded, .updating, .failed:
+            tokens.foreground
         }
     }
 
@@ -257,31 +248,33 @@ struct WarrenDesktopBuildBadge: View {
     }
 }
 
-/// The update state as one glyph at the sidebar's foot, beside the notice
-/// bell. It is absent while there is nothing to say; otherwise its colour
-/// and motion carry the state without a word:
+/// The update state as one monochrome Kubai line icon at the sidebar's foot,
+/// beside the notice bell. It is absent while there is nothing to say;
+/// otherwise its glyph and subtle ring motion carry the state without colour:
 ///
-/// - available: an accent arrow with a slow halo, and a click downloads;
-/// - downloading: an accent arrow inside a ring that turns, taking no
+/// - available: circle-arrow-down outline, and a click downloads;
+/// - downloading: downward arrow inside a monochrome turning ring, taking no
 ///   clicks;
-/// - downloaded: an accent restart arrow with the halo, and a click
-///   restarts into the update;
-/// - installing: an amber arrow inside a ring that turns;
-/// - failed: a red retry arrow, and a click retries.
+/// - downloaded: clockwise restart arrow outline, and a click restarts into
+///   the update;
+/// - installing: upward arrow inside a monochrome turning ring;
+/// - failed: alert circle outline, and a click retries.
 struct WarrenDesktopUpdateIcon: View {
     let status: WarrenDesktopUpdateStatus
     let onAction: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.warrenWindowMaterial) private var windowMaterial
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isAnimating = false
+    @State private var isHovered = false
 
     static let size: CGFloat = 28
+    private static let glyphSize: CGFloat = 15
+    private static let lineWidth: CGFloat = 1.5
 
     var body: some View {
-        let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
-        let tint = color(tokens: tokens)
+        let t3 = WarrenDesktopT3Theme(colorScheme: colorScheme)
+        let tint = (status.isActionable && isHovered) ? t3.foreground : t3.iconIdle
         // Installing is not a button state, but it keeps the button so the
         // glyph is not dimmed the way a disabled control would be.
         Button(action: { if status.isActionable { onAction() } }) {
@@ -292,6 +285,7 @@ struct WarrenDesktopUpdateIcon: View {
         }
         .buttonStyle(WarrenChromeButtonStyle())
         .frame(width: Self.size, height: WarrenLayoutMetrics.tabPillHeight)
+        .onHover { isHovered = $0 }
         .warrenTooltip(status.helpText ?? "")
         .accessibilityLabel(status.accessibilityLabel ?? "")
         .accessibilityHint(status.isActionable ? "Restart to update Warren, or retry a failed update" : "")
@@ -319,63 +313,32 @@ struct WarrenDesktopUpdateIcon: View {
         case .none:
             EmptyView()
         case .available:
-            haloedDisc("arrow.down.circle.fill", tint: tint)
-        case .downloading, .updating:
-            // The download mark most apps use: an arrow inside a ring whose arc
-            // turns. Turned by Core Animation, like the halo: a SwiftUI
-            // `repeatForever` would redraw the hosting view every frame.
-            ZStack {
-                Circle()
-                    .stroke(tint.opacity(0.22), lineWidth: 1.5)
-                WarrenDesktopUpdateRing(color: tint, isAnimating: isAnimating)
-                WarrenKubaiIcon(systemName: "arrow.down")
-                    .font(.system(size: 7.5, weight: .bold))
-                    .foregroundStyle(tint)
-            }
-            .frame(width: 14, height: 14)
+            WarrenKubaiIcon(.circleArrowDown, size: Self.glyphSize, lineWidth: Self.lineWidth)
+                .foregroundStyle(tint)
+        case .downloading:
+            progressRing(icon: .arrowDown, tint: tint)
         case .downloaded:
-            haloedDisc("arrow.clockwise.circle.fill", tint: tint)
+            WarrenKubaiIcon(.rotateCw, size: Self.glyphSize, lineWidth: Self.lineWidth)
+                .foregroundStyle(tint)
+        case .updating:
+            progressRing(icon: .arrowUp, tint: tint)
         case .failed:
-            // The same mark the header's chip wears: a red exclamation says
-            // "something went wrong" at a glance, where a circular arrow said
-            // "refresh" and left the failure to the tooltip.
-            WarrenKubaiIcon(systemName: "exclamationmark.circle.fill")
-                .font(.system(size: 14, weight: .regular))
+            WarrenKubaiIcon(.circleAlert, size: Self.glyphSize, lineWidth: Self.lineWidth)
                 .foregroundStyle(tint)
         }
     }
 
-    /// A filled disc with a slow halo swelling out from behind it.
-    ///
-    /// An update can wait for days, so the disc itself holds still: the motion
-    /// is the Core Animation pulse every activity dot uses, which also stops
-    /// the moment Reduce Motion is turned on. The halo draws a solid core in
-    /// the same tint, and the glyph in a `.circle.fill` symbol is a cut-out,
-    /// so the glyph is painted in its own colour; left as a cut-out, the core
-    /// filled it and the mark read as a plain dot.
-    private func haloedDisc(_ symbol: String, tint: Color) -> some View {
-        WarrenKubaiIcon(systemName: symbol, size: 14, lineWidth: 1.6)
-            .foregroundStyle(tint)
-            .background {
-                WarrenStatusIndicator(
-                    color: tint,
-                    isActive: true,
-                    size: 12,
-                    intensity: .quiet,
-                    accessibilityLabel: ""
-                )
-                .accessibilityHidden(true)
-            }
-    }
-
-    private func color(tokens: WarrenColorTokens) -> Color {
-        switch status {
-        case .none: tokens.mutedForeground
-        case .available, .downloaded: tokens.info
-        case .downloading: tokens.info
-        case .updating: tokens.amber
-        case .failed: tokens.destructive
+    /// A monochrome Kubai arrow inside a subtle turning arc. Driven by Core
+    /// Animation so SwiftUI does not invalidate the hosting view every frame.
+    private func progressRing(icon: WarrenKubaiIconName, tint: Color) -> some View {
+        ZStack {
+            Circle()
+                .stroke(tint.opacity(0.22), lineWidth: 1.35)
+            WarrenDesktopUpdateRing(color: tint, isAnimating: isAnimating)
+            WarrenKubaiIcon(icon, size: 8.5, lineWidth: 1.6)
+                .foregroundStyle(tint)
         }
+        .frame(width: Self.glyphSize, height: Self.glyphSize)
     }
 }
 
@@ -399,7 +362,7 @@ private struct WarrenDesktopUpdateRing: NSViewRepresentable {
 @MainActor
 private final class WarrenDesktopUpdateRingView: NSView {
     private static let animationKey = "warren.update-ring"
-    private static let lineWidth: CGFloat = 1.5
+    private static let lineWidth: CGFloat = 1.35
     /// The share of the circle the arc covers.
     private static let arcLength: CGFloat = 0.28
     private static let turnDuration: CFTimeInterval = 0.9

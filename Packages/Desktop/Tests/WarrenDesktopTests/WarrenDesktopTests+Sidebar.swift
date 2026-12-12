@@ -114,44 +114,6 @@ extension WarrenDesktopTests {
             "Nothing changed means no new projection"
         )
     }
-    /// Folded groups pack into a compact list: each knows whether the group
-    /// above it is folded, so only an open group draws the hairline.
-    func testTreeGroupNeighboursReportTheFoldAbove() {
-        struct Group: Identifiable { let id: String; let folded: Bool }
-        let groups = [
-            Group(id: "open", folded: false),
-            Group(id: "quiet", folded: true),
-            Group(id: "nexo", folded: true),
-            Group(id: "last", folded: true),
-        ]
-        let neighbours = groups.map {
-            WarrenDesktopTreeGroupNeighbours(of: $0, in: groups, isFolded: \.folded)
-        }
-        XCTAssertEqual(neighbours.map(\.isFirst), [true, false, false, false])
-        XCTAssertEqual(
-            neighbours.map(\.followsFolded),
-            [false, false, true, true],
-            "Only a folded group under another folded group skips the hairline"
-        )
-        XCTAssertEqual(neighbours.map(\.isLast), [false, false, false, true])
-        XCTAssertEqual(
-            2 * WarrenDesktopSidebarMetrics.foldedGroupInset,
-            2,
-            "Two folded neighbours sit 2pt apart"
-        )
-    }
-    /// The other Hosts' tiles stay flat without vertical jump or scale bounce.
-    func testOtherHostStackFansOutWhenLifted() {
-        typealias Metrics = WarrenDesktopSidebarHostStackMetrics
-        XCTAssertEqual(Metrics.tileOffset(index: 2, isLifted: false, hotIndex: nil), CGSize(width: 14, height: 0))
-        XCTAssertEqual(Metrics.tileOffset(index: 2, isLifted: true, hotIndex: 1), CGSize(width: 48, height: 0))
-        XCTAssertEqual(Metrics.tileOffset(index: 1, isLifted: true, hotIndex: 1), CGSize(width: 24, height: 0))
-        XCTAssertEqual(Metrics.tileScale(index: 1, isLifted: true, hotIndex: 1), 1)
-        XCTAssertEqual(Metrics.tileScale(index: 1, isLifted: false, hotIndex: 1), 1)
-        XCTAssertEqual(Metrics.tileIndex(atX: 30, tileCount: 3), 1)
-        XCTAssertNil(Metrics.tileIndex(atX: 22, tileCount: 3), "The gap between tiles names no Host")
-        XCTAssertNil(Metrics.tileIndex(atX: 80, tileCount: 3))
-    }
     /// The panel names where each Host is reached and whether it is online,
     /// and only an actionable Session lights the foot's dot.
     func testOtherHostDescribesItsAddressAndState() {
@@ -368,245 +330,9 @@ extension WarrenDesktopTests {
         }
         XCTAssertTrue(settledDrawer.value?.contains("2") == true)
     }
-    @MainActor
-    func testMultiHostProjectPrimaryActionOnlyTogglesDisclosure() throws {
-        let localHost = Host(name: "Local Mac")
-        let remoteHost = Host(name: "Build VPS")
-        let project = Project(
-            hostID: localHost.id,
-            name: "Project",
-            rootPath: "/tmp/project"
-        )
-        let workspace = Workspace(
-            projectID: project.id,
-            name: "Workspace",
-            path: "/tmp/project"
-        )
-        let group = WarrenDesktopProjectGroup(project: project, workspaces: [workspace])
-        let state = SidebarHostRowsTestState(
-            hosts: [
-                WarrenDesktopSidebarHostProjection(
-                    endpointID: "local",
-                    endpointLabel: "Local",
-                    host: localHost,
-                    connectionState: .attached,
-                    projectGroups: [group],
-                    // Each worktree has a Session, so the project keeps its full rows.
-                    activeWorkspaceIDs: Set(group.workspaces.map(\.id))
-                ),
-                WarrenDesktopSidebarHostProjection(
-                    endpointID: "remote",
-                    endpointLabel: "Remote",
-                    host: remoteHost,
-                    connectionState: .attached
-                ),
-            ],
-            selection: nil
-        )
-        let recorder = WarrenSemanticRecorder()
-        let root = SidebarHostRowsTestHarness(
-            state: state,
-            activeEndpointID: "local"
-        )
-        .environment(\.colorScheme, .dark)
-        .environment(\.warrenSemanticRecorder, recorder)
-        .warrenSemanticObservationRoot(recorder: recorder)
-
-        let hostingView = NSHostingView(rootView: root)
-        hostingView.frame = NSRect(x: 0, y: 0, width: 320, height: 640)
-        hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        hostingView.layoutSubtreeIfNeeded()
-
-        let projectID = "project.host.local.\(project.id.description)"
-        let workspaceID = "workspace.host.local.\(workspace.id.description)"
-        XCTAssertNotNil(recorder.snapshot().node(id: workspaceID))
-
-        try recorder.perform(.press, on: projectID)
-        hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        hostingView.layoutSubtreeIfNeeded()
-
-        let snapshot = recorder.snapshot()
-        XCTAssertTrue(state.selectedResources.isEmpty)
-        XCTAssertTrue(snapshot.node(id: projectID)?.value?.contains("Collapsed") == true)
-        XCTAssertNil(snapshot.node(id: workspaceID))
-    }
-    @MainActor
-    func testMultiHostSidebarRevealsTheScopedSelectionWhenItsRosterArrives() {
-        let sharedProjectID = ProjectID()
-        let sharedWorkspaceID = WorkspaceID()
-        let localHost = Host(name: "Local Mac")
-        let remoteHost = Host(name: "Build VPS")
-        let localProject = Project(
-            id: sharedProjectID,
-            hostID: localHost.id,
-            name: "Local Project",
-            rootPath: "/tmp/local"
-        )
-        let remoteProject = Project(
-            id: sharedProjectID,
-            hostID: remoteHost.id,
-            name: "Remote Project",
-            rootPath: "/tmp/remote"
-        )
-        let localGroup = WarrenDesktopProjectGroup(
-            project: localProject,
-            workspaces: [
-                Workspace(
-                    id: sharedWorkspaceID,
-                    projectID: sharedProjectID,
-                    name: "Local Workspace",
-                    path: "/tmp/local"
-                ),
-            ]
-        )
-        let remoteGroup = WarrenDesktopProjectGroup(
-            project: remoteProject,
-            workspaces: [
-                Workspace(
-                    id: sharedWorkspaceID,
-                    projectID: sharedProjectID,
-                    name: "Remote Workspace",
-                    path: "/tmp/remote"
-                ),
-            ]
-        )
-        let localEmpty = WarrenDesktopSidebarHostProjection(
-            endpointID: "local",
-            endpointLabel: "Local",
-            host: localHost,
-            connectionState: .attached
-        )
-        let remoteProjection = WarrenDesktopSidebarHostProjection(
-            endpointID: "remote",
-            endpointLabel: "Remote",
-            host: remoteHost,
-            connectionState: .attached,
-            projectGroups: [remoteGroup],
-            // Each worktree has a Session, so the project keeps its full rows.
-            activeWorkspaceIDs: Set(remoteGroup.workspaces.map(\.id))
-        )
-        let state = SidebarHostRowsTestState(
-            hosts: [localEmpty, remoteProjection],
-            selection: .project(
-                WarrenDesktopHostResourceRef(
-                    endpointID: "local",
-                    id: sharedProjectID
-                )
-            )
-        )
-        let recorder = WarrenSemanticRecorder()
-        let root = SidebarHostRowsTestHarness(
-            state: state,
-            activeEndpointID: "local"
-        )
-        .environment(\.colorScheme, .dark)
-        .environment(\.warrenSemanticRecorder, recorder)
-        .warrenSemanticObservationRoot(recorder: recorder)
-
-        let hostingView = NSHostingView(rootView: root)
-        hostingView.frame = NSRect(x: 0, y: 0, width: 320, height: 640)
-        hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        hostingView.layoutSubtreeIfNeeded()
-
-        let localWorkspaceID = "workspace.host.local.\(sharedWorkspaceID.description)"
-        let remoteWorkspaceID = "workspace.host.remote.\(sharedWorkspaceID.description)"
-        let localProjectID = "project.host.local.\(sharedProjectID.description)"
-        let initialSnapshot = recorder.snapshot()
-        guard let localEmptyAction = initialSnapshot.node(
-            id: "sidebar.empty.host.local.add-project"
-        ), let localHostHeader = initialSnapshot.node(id: "host.local.toggle") else {
-            XCTFail("Multi-host empty Host must expose its header and add-project action")
-            return
-        }
-        XCTAssertEqual(
-            localEmptyAction.frame.x - localHostHeader.frame.x,
-            Double(
-                WarrenDesktopSidebarMetrics.groupIconSize
-                    + WarrenDesktopSidebarMetrics.groupIconSpacing
-            ),
-            accuracy: 0.01,
-            "The starter row sits in the tree's text column, not on the Host heading's edge"
-        )
-        XCTAssertNil(initialSnapshot.node(id: localWorkspaceID))
-        // Projects start open, so the other Host's copy is listed too.
-        XCTAssertNotNil(recorder.snapshot().node(id: remoteWorkspaceID))
-
-        state.hosts = [
-            WarrenDesktopSidebarHostProjection(
-                endpointID: "local",
-                endpointLabel: "Local",
-                host: localHost,
-                connectionState: .attached,
-                projectGroups: [localGroup],
-                // Each worktree has a Session, so the project keeps its full rows.
-                activeWorkspaceIDs: Set(localGroup.workspaces.map(\.id))
-            ),
-            remoteProjection,
-        ]
-        hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        hostingView.layoutSubtreeIfNeeded()
-
-        let snapshot = recorder.snapshot()
-        XCTAssertTrue(snapshot.node(id: localProjectID)?.value?.contains("Expanded") == true)
-        XCTAssertNotNil(snapshot.node(id: localWorkspaceID))
-        XCTAssertNotNil(snapshot.node(id: remoteWorkspaceID))
-    }
     /// A connected Host this window cannot write to and that holds nothing is
     /// one line: the heading says "no projects" and there is no disclosure to
     /// offer. The active Host keeps its toggle.
-    @MainActor
-    func testBackgroundHostWithNoProjectsDrawsOneQuietRow() throws {
-        let activeHost = Host(name: "Local Mac")
-        let idleHost = Host(name: "Idle Server")
-        let project = Project(
-            hostID: activeHost.id,
-            name: "Project",
-            rootPath: "/tmp/project"
-        )
-        let state = SidebarHostRowsTestState(
-            hosts: [
-                WarrenDesktopSidebarHostProjection(
-                    endpointID: "local",
-                    endpointLabel: "Local",
-                    host: activeHost,
-                    connectionState: .attached,
-                    projectGroups: [
-                        WarrenDesktopProjectGroup(project: project, workspaces: []),
-                    ]
-                ),
-                WarrenDesktopSidebarHostProjection(
-                    endpointID: "idle",
-                    endpointLabel: "Idle",
-                    host: idleHost,
-                    connectionState: .attached
-                ),
-            ],
-            selection: nil
-        )
-        let recorder = WarrenSemanticRecorder()
-        let root = SidebarHostRowsTestHarness(
-            state: state,
-            activeEndpointID: "local"
-        )
-        .environment(\.colorScheme, .dark)
-        .environment(\.warrenSemanticRecorder, recorder)
-        .warrenSemanticObservationRoot(recorder: recorder)
-
-        let hostingView = NSHostingView(rootView: root)
-        hostingView.frame = NSRect(x: 0, y: 0, width: 320, height: 640)
-        hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        hostingView.layoutSubtreeIfNeeded()
-
-        let snapshot = recorder.snapshot()
-        XCTAssertNotNil(snapshot.node(id: "host.local.toggle"))
-        XCTAssertNil(snapshot.node(id: "host.idle.toggle"))
-        XCTAssertNotNil(snapshot.node(id: "host.idle.empty"))
-    }
     @MainActor
     func testSingleSidebarHostUsesLegacyProjectPresentation() throws {
         let host = Host(name: "Local Mac")
@@ -854,66 +580,6 @@ extension WarrenDesktopTests {
             to: CGPoint(x: 23, y: 24)
         ))
     }
-    func testSidebarDragOverlayAcceptsFirstModifiedClick() {
-        let session = WarrenDesktopSidebarDragSession()
-        let view = WarrenDesktopSidebarDragOverlayView(session: session)
-
-        XCTAssertTrue(view.acceptsFirstMouse(for: nil))
-    }
-    func testSidebarDragSessionPublishesMeasurementChangesOncePerState() {
-        let session = WarrenDesktopSidebarDragSession()
-        let clientID = UUID()
-        var measurementStates: [Bool] = []
-
-        session.addClient(id: clientID) { measurementStates.append($0) }
-        session.setActive(true)
-        session.setActive(true)
-        session.setActive(false)
-        session.removeClient(id: clientID)
-
-        XCTAssertEqual(measurementStates, [true, false])
-    }
-    func testSidebarDragAutoCollapseKeepsOnlyValidDestinationsVisible() {
-        let projectID = ProjectID()
-        let otherProjectID = ProjectID()
-        let workspaceID = WorkspaceID()
-        let projectInfo = WarrenSidebarRowDragInfo(
-            id: projectID.description,
-            kind: .project(projectID),
-            name: "Project",
-            isLastOfList: false
-        )
-        let workspaceInfo = WarrenSidebarRowDragInfo(
-            id: workspaceID.description,
-            kind: .workspace(workspaceID, projectID: projectID),
-            name: "Workspace",
-            isLastOfList: false
-        )
-
-        XCTAssertEqual(
-            WarrenSidebarDragPresentation.autoCollapse(for: projectInfo),
-            .allProjects
-        )
-        XCTAssertEqual(
-            WarrenSidebarDragPresentation.autoCollapse(for: workspaceInfo),
-            .projectsExcept(projectID)
-        )
-        XCTAssertTrue(WarrenSidebarDragPresentation.isExpanded(
-            projectID,
-            persistedCollapses: [],
-            autoCollapse: .projectsExcept(projectID)
-        ))
-        XCTAssertFalse(WarrenSidebarDragPresentation.isExpanded(
-            otherProjectID,
-            persistedCollapses: [],
-            autoCollapse: .projectsExcept(projectID)
-        ))
-        XCTAssertFalse(WarrenSidebarDragPresentation.isExpanded(
-            projectID,
-            persistedCollapses: [otherProjectID],
-            autoCollapse: .allProjects
-        ))
-    }
     func testSidebarStateUsesSupersetSnapAndRestoreValues() {
         var state = WarrenDesktopSidebarState()
         XCTAssertEqual(state.width, WarrenLayoutMetrics.sidebarExpandedWidth)
@@ -1134,194 +800,6 @@ extension WarrenDesktopTests {
         XCTAssertEqual(request.title, "Rename Task")
         XCTAssertEqual(request.fieldLabel, "Task name")
         XCTAssertTrue(request.message.contains("linked workspaces"))
-    }
-    @MainActor
-    func testProjectsSectionLeavesTaskWorkspacesToTheirTask() throws {
-        let host = WarrenDomain.Host(name: "Task Host")
-        let task = WarrenTask(hostID: host.id, name: "Delivery")
-        let project = Project(hostID: host.id, name: "API", rootPath: "/tmp/api")
-        let assigned = Workspace(
-            projectID: project.id,
-            taskID: task.id,
-            name: "assigned",
-            path: "/tmp/api-assigned"
-        )
-        let available = Workspace(
-            projectID: project.id,
-            name: "available",
-            path: "/tmp/api-available"
-        )
-        let groups = [WarrenDesktopProjectGroup(project: project, workspaces: [assigned, available])]
-        var selectedTaskID: TaskID?
-        var selectedWorkspaceID: WorkspaceID?
-        var taskTree = WarrenDesktopSidebarTreeState(
-            tasksCollapsed: true
-        )
-        func mount(_ tab: WarrenDesktopSidebarTab) -> WarrenSemanticSnapshot {
-        let recorder = WarrenSemanticRecorder()
-        let rows = WarrenDesktopSidebarRows(
-            taskGroups: [WarrenDesktopTaskGroup(task: task, workspaces: [assigned])],
-            groups: groups,
-            workspaceActivitySummaries: [:],
-            // A Session keeps the project out of the inactive list.
-            activeWorkspaceIDs: [available.id],
-            tree: .constant(WarrenDesktopSidebarTreeState(selectedTab: tab)),
-            selection: nil,
-            deletingProjectIDs: [],
-            deletingWorkspaceIDs: [],
-            endpointCapabilities: .local,
-            isInteractionDisabled: false,
-            onAddProject: {},
-            onRequestTaskCreate: {},
-            onFocusTask: { taskID in
-                selectedTaskID = taskID
-                WarrenDesktopSidebar.revealTask(taskID, in: &taskTree)
-            },
-            onAction: { action in
-                if case .selectWorkspace(let workspaceID) = action {
-                    selectedWorkspaceID = workspaceID
-                }
-            },
-            onRequestRename: { _ in },
-            onRequestDeletion: { _ in }
-        )
-        .frame(width: 420, height: 500)
-        .warrenSemanticObservationRoot(recorder: recorder)
-        .environment(\.warrenSemanticRecorder, recorder)
-
-        let hostingView = NSHostingView(rootView: rows)
-        hostingView.frame = NSRect(x: 0, y: 0, width: 420, height: 500)
-        hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        return recorder.snapshot()
-        }
-
-        var snapshot = mount(.projects)
-        // A Task's Workspace is listed under the Task only: the Projects
-        // section neither repeats it nor links back to the Task.
-        XCTAssertNil(snapshot.node(id: "workspace.project-list.\(assigned.id.description)"))
-        XCTAssertNil(snapshot.node(id: "workspace-task.project-list.\(assigned.id.description)"))
-        _ = selectedTaskID
-        _ = selectedWorkspaceID
-
-        let availableProjectNode = snapshot.node(
-            id: "workspace.project-list.\(available.id.description)"
-        )
-        XCTAssertEqual(availableProjectNode?.label, "Workspace available")
-        XCTAssertFalse(availableProjectNode?.value?.contains("Belongs to task") == true)
-        XCTAssertNil(snapshot.node(id: "workspace-task.project-list.\(available.id.description)"))
-
-        snapshot = mount(.tasks)
-        let assignedTaskNode = snapshot.node(
-            id: "workspace.task-list.\(assigned.id.description)"
-        )
-        XCTAssertEqual(assignedTaskNode?.label, "Workspace API · assigned")
-        XCTAssertFalse(assignedTaskNode?.label.contains("Delivery") == true)
-        XCTAssertFalse(assignedTaskNode?.value?.contains("Belongs to task") == true)
-        XCTAssertNil(snapshot.node(id: "workspace-task.task-list.\(assigned.id.description)"))
-    }
-    func testSidebarWorkspaceScrollTargetPrefersTaskListForAttachedWorkspace() {
-        let host = WarrenDomain.Host(name: "Task Host")
-        let task = WarrenTask(hostID: host.id, name: "Delivery")
-        let project = Project(hostID: host.id, name: "API", rootPath: "/tmp/api")
-        let assigned = Workspace(
-            projectID: project.id,
-            taskID: task.id,
-            name: "assigned",
-            path: "/tmp/api-assigned"
-        )
-        let available = Workspace(
-            projectID: project.id,
-            name: "available",
-            path: "/tmp/api-available"
-        )
-
-        XCTAssertEqual(
-            WarrenDesktopSidebar.workspaceScrollTarget(for: assigned, tab: .tasks),
-            "workspace.task-list.\(assigned.id.description)"
-        )
-        XCTAssertEqual(
-            WarrenDesktopSidebar.workspaceScrollTarget(for: assigned, tab: .projects),
-            "workspace.project-list.\(assigned.id.description)"
-        )
-        XCTAssertEqual(
-            WarrenDesktopSidebar.workspaceScrollTarget(for: available, tab: .tasks),
-            "workspace.project-list.\(available.id.description)"
-        )
-    }
-    func testHostScopedTaskWorkspaceScrollsToItsTaskRowRatherThanTheProjectTree() {
-        let host = WarrenDomain.Host(name: "Task Host")
-        let task = WarrenTask(hostID: host.id, name: "Delivery")
-        let project = Project(hostID: host.id, name: "API", rootPath: "/tmp/api")
-        let assigned = Workspace(
-            projectID: project.id,
-            taskID: task.id,
-            name: "assigned",
-            path: "/tmp/api-assigned"
-        )
-        let available = Workspace(
-            projectID: project.id,
-            name: "available",
-            path: "/tmp/api-available"
-        )
-
-        // The Host tree renders a task-linked row unselectable, so navigation
-        // has to land on the Task row instead of the Projects subtree.
-        XCTAssertEqual(
-            WarrenDesktopSidebar.hostWorkspaceScrollTarget(
-                endpointID: "local",
-                workspaceID: assigned.id,
-                owningTaskID: task.id
-            ),
-            "workspace.task-list.\(assigned.id.description)"
-        )
-        XCTAssertEqual(
-            WarrenDesktopSidebar.hostWorkspaceScrollTarget(
-                endpointID: "local",
-                workspaceID: available.id,
-                owningTaskID: nil
-            ),
-            "host.local.workspace.\(available.id.description)"
-        )
-        // Tasks are current-Host-only, so a background Host keeps its own row
-        // as the activation path even for a task-linked workspace.
-        XCTAssertEqual(
-            WarrenDesktopSidebar.hostWorkspaceScrollTarget(
-                endpointID: "vps",
-                workspaceID: assigned.id,
-                owningTaskID: nil
-            ),
-            "host.vps.workspace.\(assigned.id.description)"
-        )
-    }
-    func testTaskWorkspaceOptionsKeepOnlyUnassignedWorkspacesGroupedByProject() {
-        let host = WarrenDomain.Host(name: "Task Host")
-        let task = WarrenTask(hostID: host.id, name: "Delivery")
-        let firstProject = Project(hostID: host.id, name: "API", rootPath: "/tmp/api")
-        let secondProject = Project(hostID: host.id, name: "Web", rootPath: "/tmp/web")
-        let availableWorkspace = Workspace(
-            projectID: firstProject.id,
-            name: "available",
-            path: "/tmp/api-available"
-        )
-        let assignedWorkspace = Workspace(
-            projectID: firstProject.id,
-            taskID: task.id,
-            name: "assigned",
-            path: "/tmp/api-assigned"
-        )
-        let groups = [
-            WarrenDesktopProjectGroup(
-                project: firstProject,
-                workspaces: [availableWorkspace, assignedWorkspace]
-            ),
-            WarrenDesktopProjectGroup(project: secondProject),
-        ]
-
-        let availableGroups = WarrenDesktopTaskWorkspaceOptions.availableGroups(from: groups)
-
-        XCTAssertEqual(availableGroups.map(\.project.id), [firstProject.id])
-        XCTAssertEqual(availableGroups.flatMap(\.workspaces).map(\.id), [availableWorkspace.id])
     }
     @MainActor
     func testTaskCreationSubmitRejectsUnpairedReferenceAndInvalidURL() async {
@@ -1676,17 +1154,18 @@ extension WarrenDesktopTests {
         let fixture = WarrenDesktopFixture.preview
         let empty = WarrenDesktopProjection.empty(host: fixture.host)
 
-        let emptyState = WarrenDesktopSelectionReconciler.reconcile(
-            selection: nil,
-            selectedTabID: nil,
+        let emptyState = WarrenDesktopNavigationReducer.reconcile(
+            WarrenDesktopNavigationState(selection: nil, selectedTabID: nil),
             with: empty
         )
         XCTAssertNil(emptyState.selection)
         XCTAssertNil(emptyState.selectedTabID)
 
-        let loadedState = WarrenDesktopSelectionReconciler.reconcile(
-            selection: emptyState.selection,
-            selectedTabID: emptyState.selectedTabID,
+        let loadedState = WarrenDesktopNavigationReducer.reconcile(
+            WarrenDesktopNavigationState(
+                selection: emptyState.selection,
+                selectedTabID: emptyState.selectedTabID
+            ),
             with: fixture.projection
         )
         XCTAssertEqual(
@@ -1701,9 +1180,11 @@ extension WarrenDesktopTests {
         let firstWorkspaceID = fixture.groups[0].workspaces[0].id
         let secondWorkspaceID = fixture.groups[1].workspaces[0].id
 
-        let current = WarrenDesktopSelectionReconciler.reconcile(
-            selection: .workspace(firstWorkspaceID),
-            selectedTabID: "tab-main",
+        let current = WarrenDesktopNavigationReducer.reconcile(
+            WarrenDesktopNavigationState(
+                selection: .workspace(firstWorkspaceID),
+                selectedTabID: "tab-main"
+            ),
             with: fixture.projection
         )
         XCTAssertEqual(current.selection, .workspace(firstWorkspaceID))
@@ -1717,17 +1198,21 @@ extension WarrenDesktopTests {
             tabs: fixture.projection.tabs.filter { $0.id != "tab-main" },
             sessionWorkspaceIDs: fixture.projection.sessionWorkspaceIDs
         )
-        let reduced = WarrenDesktopSelectionReconciler.reconcile(
-            selection: current.selection,
-            selectedTabID: current.selectedTabID,
+        let reduced = WarrenDesktopNavigationReducer.reconcile(
+            WarrenDesktopNavigationState(
+                selection: current.selection,
+                selectedTabID: current.selectedTabID
+            ),
             with: reducedProjection
         )
         XCTAssertEqual(reduced.selection, .workspace(secondWorkspaceID))
         XCTAssertEqual(reduced.selectedTabID, "tab-review")
 
-        let emptied = WarrenDesktopSelectionReconciler.reconcile(
-            selection: reduced.selection,
-            selectedTabID: reduced.selectedTabID,
+        let emptied = WarrenDesktopNavigationReducer.reconcile(
+            WarrenDesktopNavigationState(
+                selection: reduced.selection,
+                selectedTabID: reduced.selectedTabID
+            ),
             with: WarrenDesktopProjection.empty(host: fixture.host)
         )
         XCTAssertNil(emptied.selection)
@@ -1815,216 +1300,12 @@ extension WarrenDesktopTests {
     /// A project with one worktree has nothing to choose between, so it holds
     /// that worktree's Sessions directly and names the branch beside itself.
     /// A second worktree brings the worktree rows back.
-    @MainActor
-    func testProjectWithOneWorktreeHoldsItsSessionsDirectly() throws {
-        let host = WarrenDomain.Host(name: "Agent Host")
-        let project = Project(hostID: host.id, name: "API", rootPath: "/tmp/api")
-        let main = Workspace(projectID: project.id, name: "main", path: "/tmp/api", branch: "main")
-        let feature = Workspace(projectID: project.id, name: "feature", path: "/tmp/api-feature")
-        let session = WarrenDesktopSession(
-            id: TerminalSessionID(),
-            workspaceID: main.id,
-            title: "Implement API",
-            kind: .codex,
-            activity: .working
-        )
-
-        func nodes(workspaces: [Workspace]) -> [String: WarrenSemanticNode] {
-            let projection = WarrenDesktopProjection(
-                host: host,
-                projects: [project],
-                workspaces: workspaces,
-                sessions: [session]
-            )
-            let recorder = WarrenSemanticRecorder()
-            let rows = WarrenDesktopSidebarRows(
-                taskGroups: [],
-                groups: projection.groups,
-                workspaceActivitySummaries: projection.workspaceActivitySummaries,
-                activeSessionsByWorkspaceID: projection.activeSessionsByWorkspaceID,
-                workspaceDisplayMode: .rich,
-                tree: .constant(WarrenDesktopSidebarTreeState()),
-                selection: nil,
-                deletingProjectIDs: [],
-                deletingWorkspaceIDs: [],
-                endpointCapabilities: .local,
-                isInteractionDisabled: false,
-                onAddProject: {},
-                onRequestTaskCreate: {},
-                onFocusTask: { _ in },
-                onAction: { _ in },
-                onRequestRename: { _ in },
-                onRequestDeletion: { _ in }
-            )
-            .frame(width: 300, height: 500)
-            .warrenSemanticObservationRoot(recorder: recorder)
-            .environment(\.warrenSemanticRecorder, recorder)
-
-            let hostingView = NSHostingView(rootView: rows)
-            hostingView.frame = NSRect(x: 0, y: 0, width: 300, height: 500)
-            hostingView.layoutSubtreeIfNeeded()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-            return Dictionary(
-                recorder.snapshot().nodes.map { ($0.id, $0) },
-                uniquingKeysWith: { first, _ in first }
-            )
-        }
-
-        let mainRowID = "workspace.project-list.\(main.id.description)"
-        let leafID = "workspace-session.project-list.\(main.id.description).\(session.id.description)"
-
-        let solo = nodes(workspaces: [main])
-        XCTAssertNil(solo[mainRowID], "One worktree draws no worktree row")
-        XCTAssertNotNil(solo[leafID], "Its Sessions hang under the project")
-
-        // A second worktree with no Session is one idle worktree, not a
-        // list, so it is drawn as a row beside the live one.
-        let pair = nodes(workspaces: [main, feature])
-        XCTAssertNotNil(pair[mainRowID])
-        XCTAssertNotNil(pair["workspace.project-list.\(feature.id.description)"])
-        XCTAssertNil(pair["project-idle-worktrees.\(project.id.description)"])
-        XCTAssertNotNil(pair[leafID])
-    }
     /// The multi-Host sections hold a one-worktree project's Sessions directly
     /// too, on the current Host and on a background one alike.
-    @MainActor
-    func testHostSectionProjectWithOneWorktreeHoldsItsSessionsDirectly() throws {
-        let host = WarrenDomain.Host(name: "Local")
-        let project = Project(hostID: host.id, name: "API", rootPath: "/tmp/api")
-        let workspace = Workspace(projectID: project.id, name: "main", path: "/tmp/api", branch: "main")
-        let session = WarrenDesktopSession(
-            id: TerminalSessionID(),
-            workspaceID: workspace.id,
-            title: "Implement API",
-            kind: .codex,
-            activity: .working
-        )
-        func section(_ endpointID: String) -> WarrenDesktopSidebarHostProjection {
-            WarrenDesktopSidebarHostProjection(
-                endpointID: endpointID,
-                endpointLabel: endpointID.capitalized,
-                host: host,
-                connectionState: .attached,
-                projectGroups: [WarrenDesktopProjectGroup(project: project, workspaces: [workspace])],
-                activeSessionsByWorkspaceID: [workspace.id: [session]],
-                activeWorkspaceIDs: [workspace.id]
-            )
-        }
-        let state = SidebarHostRowsTestState(hosts: [section("local"), section("remote")], selection: nil)
-        let recorder = WarrenSemanticRecorder()
-        let root = SidebarHostRowsTestHarness(
-            state: state,
-            activeEndpointID: "local",
-            workspaceDisplayMode: .rich
-        )
-        .environment(\.colorScheme, .dark)
-        .environment(\.warrenSemanticRecorder, recorder)
-        .warrenSemanticObservationRoot(recorder: recorder)
-
-        let hostingView = NSHostingView(rootView: root)
-        hostingView.frame = NSRect(x: 0, y: 0, width: 320, height: 640)
-        hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-
-        let ids = Set(recorder.snapshot().nodes.map(\.id))
-        for endpointID in ["local", "remote"] {
-            XCTAssertFalse(
-                ids.contains("workspace.host.\(endpointID).\(workspace.id.description)"),
-                "One worktree draws no worktree row on \(endpointID)"
-            )
-            XCTAssertTrue(
-                ids.contains(
-                    "workspace-session.host.\(endpointID).\(workspace.id.description).\(session.id.description)"
-                ),
-                "Its Sessions hang under the project on \(endpointID)"
-            )
-        }
-    }
     /// The multi-Host sections are a second implementation of the same tree, so
     /// they carry the same rule: the leaf takes the selection, its workspace
     /// states containment. A background Host has nothing open, so none of its
     /// leaves draw as selected even where the tab IDs would collide.
-    @MainActor
-    func testHostSectionLeafTakesTheSelectionFromItsWorkspace() throws {
-        let localHost = WarrenDomain.Host(name: "Local")
-        let project = Project(hostID: localHost.id, name: "API", rootPath: "/tmp/api")
-        let workspace = Workspace(projectID: project.id, name: "feature", path: "/tmp/a")
-        // A second worktree, so the project draws its worktree rows rather than
-        // holding the only one's Sessions directly.
-        let other = Workspace(projectID: project.id, name: "main", path: "/tmp/b")
-        let session = WarrenDesktopSession(
-            id: TerminalSessionID(),
-            workspaceID: workspace.id,
-            tabID: "tab.codex",
-            title: "Implement API",
-            kind: .codex,
-            activity: .working
-        )
-        func projection(endpointID: String) -> WarrenDesktopSidebarHostProjection {
-            WarrenDesktopSidebarHostProjection(
-                endpointID: endpointID,
-                endpointLabel: endpointID.capitalized,
-                host: localHost,
-                connectionState: .attached,
-                projectGroups: [
-                    WarrenDesktopProjectGroup(project: project, workspaces: [workspace, other]),
-                ],
-                activeSessionsByWorkspaceID: [workspace.id: [session]],
-                activeWorkspaceIDs: [workspace.id]
-            )
-        }
-
-        func nodes(activeEndpointID: String) throws -> [String: WarrenSemanticNode] {
-            let recorder = WarrenSemanticRecorder()
-            let state = SidebarHostRowsTestState(
-                hosts: [projection(endpointID: "local"), projection(endpointID: "remote")],
-                selection: .workspace(
-                    WarrenDesktopHostResourceRef(endpointID: "local", id: workspace.id)
-                )
-            )
-            let rows = SidebarHostRowsTestHarness(
-                state: state,
-                activeEndpointID: activeEndpointID,
-                workspaceDisplayMode: .rich,
-                selectedTabID: "tab.codex"
-            )
-            .frame(width: 420, height: 600)
-            .warrenSemanticObservationRoot(recorder: recorder)
-            .environment(\.warrenSemanticRecorder, recorder)
-
-            let hostingView = NSHostingView(rootView: rows)
-            hostingView.frame = NSRect(x: 0, y: 0, width: 420, height: 600)
-            hostingView.layoutSubtreeIfNeeded()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-            return Dictionary(
-                recorder.snapshot().nodes.map { ($0.id, $0) },
-                uniquingKeysWith: { first, _ in first }
-            )
-        }
-
-        let localWorkspaceID = "workspace.host.local.\(workspace.id.description)"
-        let localLeafID = "workspace-session.host.local."
-            + "\(workspace.id.description).\(session.id.description)"
-        let remoteLeafID = "workspace-session.host.remote."
-            + "\(workspace.id.description).\(session.id.description)"
-
-        let onLocal = try nodes(activeEndpointID: "local")
-        XCTAssertEqual(onLocal[localLeafID]?.isSelected, true)
-        XCTAssertEqual(onLocal[localWorkspaceID]?.isSelected, false)
-        // The two Hosts here project the same tab ID, so a leaf that matched on
-        // the tab alone would light up in both sections at once.
-        XCTAssertNotEqual(
-            onLocal[remoteLeafID]?.isSelected,
-            true,
-            "A background Host has nothing open, so no leaf of its own is selected"
-        )
-
-        // With the selected workspace's Host in the background, nothing there is
-        // open either, so its workspace row takes the selection back.
-        let onRemote = try nodes(activeEndpointID: "remote")
-        XCTAssertEqual(onRemote[localLeafID]?.isSelected, false)
-        XCTAssertEqual(onRemote[localWorkspaceID]?.isSelected, true)
-    }
     /// Every combination of the two tree controls has to leave a Session
     /// reachable. The failure that motivated this was silent: compact stops
     /// listing leaves, and the bar had already stopped listing Sessions, so a
@@ -2173,59 +1454,6 @@ extension WarrenDesktopTests {
             remoteOrders
         )
     }
-    func testHostTintAllocatorPreservesVisibleAssignmentsWhenAliasIsAdded() {
-        let allocator = WarrenDesktopHostTintAllocator()
-        let paletteCount = WarrenColorTokens.dark.hostSectionTints.count
-
-        allocator.update(endpointIDs: ["dev", "prod"], paletteCount: paletteCount)
-        let initial = allocator.assignments
-        allocator.update(
-            endpointIDs: ["dev", "prod", "staging"],
-            paletteCount: paletteCount
-        )
-
-        XCTAssertEqual(allocator.assignments["dev"], initial["dev"])
-        XCTAssertEqual(allocator.assignments["prod"], initial["prod"])
-        XCTAssertNotNil(allocator.assignments["staging"])
-    }
-    func testCollapsedHostSummaryCountsProjectsAndKeepsTheMostActionableMark() {
-        let host = Host(name: "vps-01")
-        let project = Project(hostID: host.id, name: "api", rootPath: "/tmp/api")
-        let other = Project(hostID: host.id, name: "web", rootPath: "/tmp/web")
-        let working = Workspace(projectID: project.id, name: "main", path: "/tmp/api")
-        let waiting = Workspace(projectID: other.id, name: "main", path: "/tmp/web")
-        let exited = Workspace(projectID: other.id, name: "old", path: "/tmp/web-old")
-        let projection = WarrenDesktopSidebarHostProjection(
-            endpointID: "prod",
-            endpointLabel: "Production",
-            host: host,
-            connectionState: .attached,
-            projectGroups: [
-                .init(project: project, workspaces: [working]),
-                .init(project: other, workspaces: [waiting, exited]),
-            ],
-            workspaceActivitySummaries: [
-                working.id: .init(mark: .working, activeTabCount: 1),
-                waiting.id: .init(mark: .approvalNeeded),
-                exited.id: .init(mark: .exited),
-            ]
-        )
-
-        let summary = WarrenDesktopSidebarHostSummary(projection)
-        XCTAssertEqual(summary.countLabel, "2 projects")
-        XCTAssertEqual(summary.mark, .approvalNeeded)
-
-        let quiet = WarrenDesktopSidebarHostSummary(WarrenDesktopSidebarHostProjection(
-            endpointID: "prod",
-            endpointLabel: "Production",
-            host: host,
-            connectionState: .attached,
-            projectGroups: [.init(project: other, workspaces: [exited])],
-            workspaceActivitySummaries: [exited.id: .init(mark: .exited)]
-        ))
-        XCTAssertEqual(quiet.countLabel, "1 project")
-        XCTAssertNil(quiet.mark)
-    }
     func testSidebarTreePersistenceIsPerScopeAndRoundTrips() throws {
         let suiteName = "WarrenDesktopTests.sidebarTree.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
@@ -2286,144 +1514,6 @@ extension WarrenDesktopTests {
         )
 
         XCTAssertEqual(projection.activeWorkspaceIDs, Set([activeWorkspace.id]))
-    }
-    @MainActor
-    func testSidebarRowsFiltersInactiveWorkspacesWhenShowsActiveOnlyIsTrue() {
-        let host = WarrenDomain.Host(name: "TestHost")
-        let project = Project(hostID: host.id, name: "Repo", rootPath: "/repo")
-        let activeWorkspace = Workspace(projectID: project.id, name: "active", path: "/repo/active")
-        let idleWorkspace = Workspace(projectID: project.id, name: "idle", path: "/repo/idle")
-
-        let groups = [WarrenDesktopProjectGroup(project: project, workspaces: [activeWorkspace, idleWorkspace])]
-        let recorder = WarrenSemanticRecorder()
-
-        let rows = WarrenDesktopSidebarRows(
-            taskGroups: [],
-            groups: groups,
-            workspaceActivitySummaries: [:],
-            activeWorkspaceIDs: [activeWorkspace.id],
-            tree: .constant(WarrenDesktopSidebarTreeState(
-                showsActiveOnly: true
-            )),
-            selection: nil,
-            deletingProjectIDs: [],
-            deletingWorkspaceIDs: [],
-            endpointCapabilities: .local,
-            isInteractionDisabled: false,
-            onAddProject: {},
-            onRequestTaskCreate: {},
-            onFocusTask: { _ in },
-            onAction: { _ in },
-            onRequestRename: { _ in },
-            onRequestDeletion: { _ in }
-        )
-        .frame(width: 420, height: 500)
-        .warrenSemanticObservationRoot(recorder: recorder)
-        .environment(\.warrenSemanticRecorder, recorder)
-
-        let hostingView = NSHostingView(rootView: rows)
-        hostingView.frame = NSRect(x: 0, y: 0, width: 420, height: 500)
-        hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-
-        let snapshot = recorder.snapshot()
-        XCTAssertNotNil(snapshot.node(id: "workspace.project-list.\(activeWorkspace.id.description)"))
-        XCTAssertNil(snapshot.node(id: "workspace.project-list.\(idleWorkspace.id.description)"))
-    }
-    func testSidebarRowsKeepsTaskGroupsWhenShowsActiveOnlyIsTrue() {
-        let host = WarrenDomain.Host(name: "Task Host")
-        let task = WarrenTask(hostID: host.id, name: "Delivery")
-        let project = Project(hostID: host.id, name: "Repo", rootPath: "/repo")
-        let idleWorkspace = Workspace(
-            projectID: project.id,
-            taskID: task.id,
-            name: "idle",
-            path: "/repo/idle"
-        )
-        let projection = WarrenDesktopProjection(
-            host: host,
-            tasks: [task],
-            projects: [project],
-            workspaces: [idleWorkspace]
-        )
-        let recorder = WarrenSemanticRecorder()
-
-        let rows = WarrenDesktopSidebarRows(
-            taskGroups: projection.taskGroups,
-            groups: projection.groups,
-            workspaceActivitySummaries: projection.workspaceActivitySummaries,
-            activeWorkspaceIDs: [],
-            tree: .constant(WarrenDesktopSidebarTreeState(
-                selectedTab: .tasks,
-                showsActiveOnly: true
-            )),
-            selection: nil,
-            deletingProjectIDs: [],
-            deletingWorkspaceIDs: [],
-            endpointCapabilities: .local,
-            isInteractionDisabled: false,
-            onAddProject: {},
-            onRequestTaskCreate: {},
-            onFocusTask: { _ in },
-            onAction: { _ in },
-            onRequestRename: { _ in },
-            onRequestDeletion: { _ in }
-        )
-        .frame(width: 420, height: 500)
-        .warrenSemanticObservationRoot(recorder: recorder)
-        .environment(\.warrenSemanticRecorder, recorder)
-
-        let hostingView = NSHostingView(rootView: rows)
-        hostingView.frame = NSRect(x: 0, y: 0, width: 420, height: 500)
-        hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-
-        let snapshot = recorder.snapshot()
-        let taskNode = snapshot.node(id: "task.\(task.id.description)")
-        XCTAssertEqual(taskNode?.label, "Task Delivery")
-        XCTAssertEqual(taskNode?.value, "0 workspaces · Expanded")
-        XCTAssertNil(snapshot.node(id: "workspace.task-list.\(idleWorkspace.id.description)"))
-    }
-    func testTaskRowExposesProjectStyleSecondaryActions() {
-        let host = WarrenDomain.Host(name: "Task Host")
-        let task = WarrenTask(hostID: host.id, name: "Delivery")
-        let recorder = WarrenSemanticRecorder()
-        let row = WarrenDesktopTaskRow(
-            task: task,
-            workspaceCount: 2,
-            availableProjectGroups: [],
-            isExpanded: false,
-            isInteractionDisabled: false,
-            onToggleExpansion: {},
-            onAttachWorkspace: { _ in },
-            onCreateWorkspace: { _ in },
-            onRename: {},
-            onTogglePin: {},
-            onDelete: {}
-        )
-        .frame(width: 420, height: WarrenLayoutMetrics.sidebarProjectRowHeight)
-        .warrenSemanticObservationRoot(recorder: recorder)
-        .environment(\.warrenSemanticRecorder, recorder)
-
-        let hostingView = NSHostingView(rootView: row)
-        hostingView.frame = NSRect(
-            x: 0,
-            y: 0,
-            width: 420,
-            height: WarrenLayoutMetrics.sidebarProjectRowHeight
-        )
-        hostingView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-
-        let snapshot = recorder.snapshot()
-        XCTAssertEqual(
-            snapshot.node(id: "task.\(task.id.description).toggle")?.label,
-            "Expand task Delivery"
-        )
-        XCTAssertEqual(
-            snapshot.node(id: "task.\(task.id.description).new-workspace")?.label,
-            "Add workspace to task Delivery"
-        )
     }
     func testNavigationReducerIgnoresSidebarMoves() {
         let projection = WarrenDesktopFixture.preview.projection

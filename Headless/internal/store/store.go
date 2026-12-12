@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -26,8 +27,9 @@ type Store struct {
 	mu sync.RWMutex
 	// writeMu serializes writers and their persistence so a slow disk write can
 	// neither block readers of mu nor let two writers interleave.
-	writeMu  sync.Mutex
-	path     string
+	writeMu       sync.Mutex
+	lastSavedJSON []byte
+	path          string
 	state    api.State
 	revision uint64
 	changed  chan struct{}
@@ -199,8 +201,12 @@ func (s *Store) Update(fn func(*api.State) error) error {
 	stampActivity(&s.state, &next, time.Now().UTC())
 	// Persist before publishing so a failed write leaves the in-memory state
 	// untouched, matching the previous rollback contract.
-	if err := s.save(next); err != nil {
+	written, err := s.saveIfChanged(next)
+	if err != nil {
 		return err
+	}
+	if !written {
+		return nil
 	}
 
 	s.mu.Lock()
@@ -212,25 +218,53 @@ func (s *Store) Update(fn func(*api.State) error) error {
 	return nil
 }
 
-// save persists value to disk. Callers must hold writeMu, or be Open before
-// the Store is shared, so writes stay ordered and the published state only
-// advances after it is durable.
+// save persists value to disk unconditionally (used during Open/migrations).
 func (s *Store) save(value api.State) error {
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
-		return fmt.Errorf("create state directory: %w", err)
-	}
-	data, err := json.MarshalIndent(value, "", "  ")
+	_, err := s.saveBytes(value, false)
+	return err
+}
+
+// saveIfChanged persists value to disk only when its serialized JSON differs
+// from the last durable snapshot written by this Store.
+func (s *Store) saveIfChanged(value api.State) (bool, error) {
+	return s.saveBytes(value, true)
+}
+
+func (s *Store) saveBytes(value api.State, skipUnchanged bool) (bool, error) {
+	data, err := json.Marshal(value)
 	if err != nil {
-		return err
+		return false, err
+	}
+	data = append(data, '\n')
+	if skipUnchanged && len(s.lastSavedJSON) > 0 && bytes.Equal(data, s.lastSavedJSON) {
+		return false, nil
 	}
 	temporary := s.path + ".tmp"
-	if err := os.WriteFile(temporary, append(data, '\n'), 0o600); err != nil {
-		return fmt.Errorf("write state: %w", err)
+	if err := os.WriteFile(temporary, data, 0o600); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			if mkErr := os.MkdirAll(filepath.Dir(s.path), 0o700); mkErr != nil {
+				return false, fmt.Errorf("create state directory: %w", mkErr)
+			}
+			err = os.WriteFile(temporary, data, 0o600)
+		}
+		if err != nil {
+			return false, fmt.Errorf("write state: %w", err)
+		}
 	}
 	if err := os.Rename(temporary, s.path); err != nil {
-		return fmt.Errorf("commit state: %w", err)
+		return false, fmt.Errorf("commit state: %w", err)
 	}
-	return nil
+	s.lastSavedJSON = data
+	return true, nil
+}
+
+// Read executes fn with a read-only view of the current state under RLock
+// without deep-cloning slices or pointer graphs. Callers must not retain or
+// mutate slices/pointers inside state after fn returns.
+func (s *Store) Read(fn func(api.State)) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	fn(s.state)
 }
 
 func NewID() string {
@@ -246,19 +280,66 @@ func NewID() string {
 
 func clone(value api.State) api.State {
 	result := value
-	result.Tasks = append([]api.Task(nil), value.Tasks...)
-	result.Projects = append([]api.Project(nil), value.Projects...)
-	result.Workspaces = append([]api.Workspace(nil), value.Workspaces...)
+	if len(value.Tasks) > 0 {
+		result.Tasks = make([]api.Task, len(value.Tasks))
+		copy(result.Tasks, value.Tasks)
+	} else {
+		result.Tasks = nil
+	}
+	if len(value.Projects) > 0 {
+		result.Projects = make([]api.Project, len(value.Projects))
+		copy(result.Projects, value.Projects)
+	} else {
+		result.Projects = nil
+	}
+	if len(value.Workspaces) > 0 {
+		result.Workspaces = make([]api.Workspace, len(value.Workspaces))
+		copy(result.Workspaces, value.Workspaces)
+	} else {
+		result.Workspaces = nil
+	}
 	// A Pane Group's tree is a pointer graph. Copying the slice element alone
 	// would leave every snapshot sharing the nodes with the published state, so
 	// an in-place edit would be invisible to a before/after comparison and a
 	// reader could observe a half-applied arrangement.
-	result.PaneGroups = make([]api.PaneGroup, len(value.PaneGroups))
-	for index, group := range value.PaneGroups {
-		group.Tree = *clonePaneNode(&group.Tree)
-		result.PaneGroups[index] = group
+	if len(value.PaneGroups) > 0 {
+		result.PaneGroups = make([]api.PaneGroup, len(value.PaneGroups))
+		for index, group := range value.PaneGroups {
+			group.Tree = *clonePaneNode(&group.Tree)
+			result.PaneGroups[index] = group
+		}
+	} else {
+		result.PaneGroups = nil
 	}
-	result.Sessions = append([]api.Session(nil), value.Sessions...)
+	if len(value.Sessions) > 0 {
+		result.Sessions = make([]api.Session, len(value.Sessions))
+		copy(result.Sessions, value.Sessions)
+		endedCount := 0
+		for index := range value.Sessions {
+			if value.Sessions[index].EndedAt != nil {
+				endedCount++
+			}
+		}
+		var endedPool []time.Time
+		if endedCount > 0 {
+			endedPool = make([]time.Time, endedCount)
+		}
+		endedIdx := 0
+		for index := range result.Sessions {
+			if caps := value.Sessions[index].AgentCapabilities; caps != nil {
+				copied := make([]string, len(caps))
+				copy(copied, caps)
+				result.Sessions[index].AgentCapabilities = copied
+			}
+			if value.Sessions[index].EndedAt != nil {
+				endedPool[endedIdx] = *value.Sessions[index].EndedAt
+				result.Sessions[index].EndedAt = &endedPool[endedIdx]
+				endedIdx++
+			}
+		}
+	} else {
+		result.Sessions = nil
+	}
 	if value.GhostlineMigration != nil {
 		migration := *value.GhostlineMigration
 		migration.SkippedSessions = append([]string(nil), value.GhostlineMigration.SkippedSessions...)
@@ -270,23 +351,29 @@ func clone(value api.State) api.State {
 		}
 		result.GhostlineMigration = &migration
 	}
-	result.Operations = append([]api.OperationAudit(nil), value.Operations...)
-	for index := range result.Sessions {
-		if value.Sessions[index].AgentCapabilities != nil {
-			result.Sessions[index].AgentCapabilities = append([]string(nil), value.Sessions[index].AgentCapabilities...)
+	if len(value.Operations) > 0 {
+		result.Operations = make([]api.OperationAudit, len(value.Operations))
+		copy(result.Operations, value.Operations)
+		revertedCount := 0
+		for index := range value.Operations {
+			if value.Operations[index].RevertedAt != nil {
+				revertedCount++
+			}
 		}
-		if value.Sessions[index].EndedAt == nil {
-			continue
+		var revertedPool []time.Time
+		if revertedCount > 0 {
+			revertedPool = make([]time.Time, revertedCount)
 		}
-		endedAt := *value.Sessions[index].EndedAt
-		result.Sessions[index].EndedAt = &endedAt
-	}
-	for index := range result.Operations {
-		if value.Operations[index].RevertedAt == nil {
-			continue
+		revertedIdx := 0
+		for index := range result.Operations {
+			if value.Operations[index].RevertedAt != nil {
+				revertedPool[revertedIdx] = *value.Operations[index].RevertedAt
+				result.Operations[index].RevertedAt = &revertedPool[revertedIdx]
+				revertedIdx++
+			}
 		}
-		revertedAt := *value.Operations[index].RevertedAt
-		result.Operations[index].RevertedAt = &revertedAt
+	} else {
+		result.Operations = nil
 	}
 	return result
 }

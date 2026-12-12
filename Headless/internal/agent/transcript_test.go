@@ -2189,6 +2189,7 @@ func TestRealDataCodexPlayback(t *testing.T) {
 
 	parser := newParser("codex")
 	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	var totalEvents int
 	typeCounts := make(map[string]int)
 

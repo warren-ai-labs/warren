@@ -86,10 +86,22 @@ func (s *AgentEventStore) PruneStreamsStep(
 			return PruneResult{}, fmt.Errorf("delete pruned command records: %w", err)
 		}
 		result.StreamRemoved = true
+	} else if deleted > 0 {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE agent_stream_state
+			SET retained_from_sequence = COALESCE(
+				(SELECT MIN(sequence) FROM agent_event_journal WHERE stream_id = ?),
+				retained_from_sequence
+			)
+			WHERE stream_id = ?
+		`, streamID, streamID); err != nil {
+			return PruneResult{}, fmt.Errorf("update pruned stream retention boundary: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return PruneResult{}, fmt.Errorf("commit journal prune tx: %w", err)
 	}
+	delete(s.streamCache, streamID)
 
 	next, err := selectPrunableStream(ctx, s.db, protect, cutoffMs)
 	if err != nil {

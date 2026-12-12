@@ -304,33 +304,4 @@ final class WarrenDesktopStoppedSessionTests: XCTestCase {
 
     /// A stopped Session's title is quiet whether or not it is selected, so a
     /// Session that can only be resumed reads apart from a running one.
-    @MainActor
-    func testAStoppedSessionTitleIsQuiet() {
-        let tokens = WarrenColorTokens.resolved(for: .dark, material: .opaque)
-        func session(_ state: WarrenDesktopSessionState) -> WarrenDesktopSession {
-            WarrenDesktopSession(
-                id: TerminalSessionID(rawValue: UUID()),
-                workspaceID: WorkspaceID(rawValue: UUID()),
-                title: "Claude Code",
-                kind: .claude,
-                state: state
-            )
-        }
-        for isSelected in [false, true] {
-            XCTAssertEqual(
-                WarrenDesktopWorkspaceSessionRow.titleInk(
-                    session: session(.exited), isSelected: isSelected, tokens: tokens
-                ),
-                tokens.treeQuietText
-            )
-        }
-        // A running Session at rest takes the resting ink; its dot, when
-        // lit, lifts it to the live one.
-        XCTAssertEqual(
-            WarrenDesktopWorkspaceSessionRow.titleInk(
-                session: session(.attached), isSelected: false, tokens: tokens
-            ),
-            tokens.treeSessionRestingText
-        )
-    }
 }

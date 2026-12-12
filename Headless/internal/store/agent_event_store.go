@@ -15,6 +15,11 @@ import (
 //
 // Protocol 4 starts a clean data boundary: canonical stream rows and command
 // admission records are the only persisted Agent state.
+type streamStateMeta struct {
+	head     uint64
+	retained uint64
+}
+
 type AgentEventStore struct {
 	mu sync.RWMutex
 	db *sql.DB
@@ -22,6 +27,9 @@ type AgentEventStore struct {
 	// has no host-state dependency of its own, so the Service injects this and
 	// usage accumulation stays inert until it does.
 	usageAttribution UsageAttributionResolver
+	streamCache      map[string]streamStateMeta
+	stmtInsertEvent  *sql.Stmt
+	stmtUpsertStream *sql.Stmt
 }
 
 const (
@@ -47,7 +55,7 @@ func OpenAgentEventStore(dbPath string) (*AgentEventStore, error) {
 	uri := url.URL{
 		Scheme:   "file",
 		Path:     filepath.ToSlash(dbPath),
-		RawQuery: fmt.Sprintf("_pragma=busy_timeout(60000)&_pragma=synchronous(NORMAL)&_pragma=journal_size_limit(%d)", journalSizeLimit),
+		RawQuery: fmt.Sprintf("_pragma=busy_timeout(60000)&_pragma=synchronous(NORMAL)&_pragma=journal_size_limit(%d)&_pragma=cache_size(-32000)&_pragma=temp_store(MEMORY)", journalSizeLimit),
 	}
 	db, err := sql.Open("sqlite3", uri.String())
 	if err != nil {
@@ -227,7 +235,37 @@ func OpenAgentEventStore(dbPath string) (*AgentEventStore, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("init conversation title schema: %w", err)
 	}
-	return &AgentEventStore{db: db}, nil
+	stmtInsertEvent, err := db.Prepare(`
+		INSERT OR IGNORE INTO agent_event_journal
+		(stream_id, execution_id, sequence, event_id, event_type, event_json, recorded_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+	`)
+	if err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("prepare insert canonical event: %w", err)
+	}
+	stmtUpsertStream, err := db.Prepare(`
+		INSERT INTO agent_stream_state
+		(stream_id, execution_id, retained_from_sequence, head_sequence, checkpoint_sequence, checkpoint_json, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(stream_id) DO UPDATE SET
+			execution_id = excluded.execution_id,
+			head_sequence = MAX(agent_stream_state.head_sequence, excluded.head_sequence),
+			checkpoint_sequence = CASE WHEN excluded.checkpoint_sequence > 0 THEN excluded.checkpoint_sequence ELSE agent_stream_state.checkpoint_sequence END,
+			checkpoint_json = CASE WHEN excluded.checkpoint_sequence > 0 THEN excluded.checkpoint_json ELSE agent_stream_state.checkpoint_json END,
+			updated_at = excluded.updated_at
+	`)
+	if err != nil {
+		_ = stmtInsertEvent.Close()
+		_ = db.Close()
+		return nil, fmt.Errorf("prepare upsert stream state: %w", err)
+	}
+	return &AgentEventStore{
+		db:               db,
+		streamCache:      make(map[string]streamStateMeta),
+		stmtInsertEvent:  stmtInsertEvent,
+		stmtUpsertStream: stmtUpsertStream,
+	}, nil
 }
 
 func enableIncrementalAutoVacuum(db *sql.DB) {
@@ -247,6 +285,15 @@ func enableIncrementalAutoVacuum(db *sql.DB) {
 func (s *AgentEventStore) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.stmtInsertEvent != nil {
+		_ = s.stmtInsertEvent.Close()
+		s.stmtInsertEvent = nil
+	}
+	if s.stmtUpsertStream != nil {
+		_ = s.stmtUpsertStream.Close()
+		s.stmtUpsertStream = nil
+	}
+	s.streamCache = nil
 	if s.db == nil {
 		return nil
 	}

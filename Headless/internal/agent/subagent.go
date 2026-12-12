@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"database/sql"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -292,27 +291,13 @@ func readCodexSubagentRollout(home, threadID string) string {
 	if path == "" {
 		return ""
 	}
-	uri := url.URL{
-		Scheme:   "file",
-		Path:     filepath.ToSlash(path),
-		RawQuery: "mode=ro&_pragma=busy_timeout(1000)",
-	}
-	db, err := sql.Open("sqlite3", uri.String())
-	if err != nil {
-		return ""
-	}
-	defer db.Close()
-	db.SetMaxOpenConns(1)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	if _, err := db.ExecContext(ctx, "PRAGMA query_only = ON"); err != nil {
-		return ""
-	}
 	var rollout sql.NullString
-	err = db.QueryRowContext(ctx,
-		"SELECT rollout_path FROM threads WHERE id = ? AND thread_source = 'subagent'",
-		threadID,
-	).Scan(&rollout)
+	err := withCachedReadOnlySQLite(path, time.Second, func(ctx context.Context, db *sql.DB) error {
+		return db.QueryRowContext(ctx,
+			"SELECT rollout_path FROM threads WHERE id = ? AND thread_source = 'subagent'",
+			threadID,
+		).Scan(&rollout)
+	})
 	if err != nil || !rollout.Valid {
 		return ""
 	}

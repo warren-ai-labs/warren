@@ -4,6 +4,15 @@ All notable changes to Warren are documented here.
 
 ## [Unreleased]
 
+## [0.46.1] - 2026-12-12
+
+Every icon the window shows now comes from the Kubai set, and a normal restart no longer pauses the Agent stream. Notification icons such as info and warning used to fall back silently to the system symbol set because their names were missing from the icon catalog; twenty missing mappings are filled in and a new test scans the source so an unmapped icon fails the build instead of quietly rendering the wrong shape. The paused stream was a restart-only bookkeeping bug: a stream with more than 500 events could have its contiguous window reset to zero, after which the gap recovery asked the Host for a page it already had, got an empty page back and quarantined the stream. Restarting now keeps the window where it was.
+
+### Fixed
+- **Notification icons:** notice tones, Markdown alerts, session kinds, settings sections and the command palette all resolve to Kubai glyphs now, and a source-scanning test fails on any direct SF Symbol use.
+- **`Agent stream paused` on restart:** a stream with more than 500 events keeps its contiguous window across a restart. Recovery no longer treats the reverse page as a fresh gap, no longer loops on an already-empty page, and a transient disconnect retries with backoff instead of pausing the stream.
+- **Quiet quarantine:** a real stream conflict now reports once per stream as a warning instead of repeating an info notice, and a stale Host head silently resets and resubscribes.
+
 ## [0.46.0] - 2026-12-10
 
 A release that rebuilds the Desktop around one quiet session feed and gives the

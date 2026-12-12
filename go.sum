@@ -2,6 +2,8 @@ github.com/abcdlsj/bolthole v0.0.0-20261102072911-82c03ffc384d h1:Zyf03P/xv1fbZ3
 github.com/abcdlsj/bolthole v0.0.0-20261102072911-82c03ffc384d/go.mod h1:0Azk1b0KtpwO+F++obw6Z8gNoyYm0XWuwrYJdxRymTc=
 github.com/abcdlsj/ghostline v1.6.2 h1:ldP20CkIqLR7NT3c/QgRGrmM52jaBGxSlWV1YQ2lXK8=
 github.com/abcdlsj/ghostline v1.6.2/go.mod h1:akYpGp2xSuvml6f0u3wzDIjQRJEcyiTMa3kgF4mV69c=
+github.com/abcdlsj/ryn v0.2.0 h1:Dqsci8bLW9VubDJ4/8Rw/sayBTtK2v5RCPyx7JLBd+0=
+github.com/abcdlsj/ryn v0.2.0/go.mod h1:YU14dU8hOTpyB5cGLZLublyx6snxyKmMLI+PJa42Q38=
 github.com/coder/websocket v1.8.12 h1:5bUXkEPPIbewrnkU8LTCLVaxi4N4J8ahufH2vlo4NAo=
 github.com/coder/websocket v1.8.12/go.mod h1:LNVeNrXQZfe5qhS9ALED3uA+l5pPqvwXg3CKoDBB2gs=
 github.com/creack/pty v1.1.24 h1:bJrF4RRfyJnbTJqzRLHzcGaZK1NeM5kTC9jGgovnR1s=

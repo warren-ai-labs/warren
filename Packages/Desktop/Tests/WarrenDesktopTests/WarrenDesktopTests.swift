@@ -78,53 +78,6 @@ struct TabBarTestHarness: View {
 }
 
 @MainActor
-final class SidebarHostRowsTestState: ObservableObject {
-    @Published var hosts: [WarrenDesktopSidebarHostProjection]
-    let selection: WarrenDesktopSidebarResourceSelection?
-    @Published private(set) var selectedResources: [WarrenDesktopSidebarResourceSelection] = []
-
-    init(
-        hosts: [WarrenDesktopSidebarHostProjection],
-        selection: WarrenDesktopSidebarResourceSelection?
-    ) {
-        self.hosts = hosts
-        self.selection = selection
-    }
-
-    func recordSelection(_ selection: WarrenDesktopSidebarResourceSelection) {
-        selectedResources.append(selection)
-    }
-}
-
-struct SidebarHostRowsTestHarness: View {
-    @ObservedObject var state: SidebarHostRowsTestState
-    let activeEndpointID: String
-    var workspaceDisplayMode: WarrenDesktopWorkspaceDisplayMode = .compact
-    var selectedTabID: String? = nil
-
-    var body: some View {
-        WarrenDesktopSidebarHostRows(
-            hosts: state.hosts,
-            showsActiveOnly: false,
-            workspaceDisplayMode: workspaceDisplayMode,
-            selection: state.selection,
-            activeEndpointID: activeEndpointID,
-            selectedTabID: selectedTabID,
-            deletingProjectIDs: [],
-            deletingWorkspaceIDs: [],
-            onAction: { _ in },
-            onRequestRename: { _ in },
-            onRequestDeletion: { _ in },
-            onSelect: { state.recordSelection($0) },
-            onOpenWorkspace: { _ in },
-            onFocusTask: { _ in },
-            onToggleActiveOnly: {},
-            onRetry: { _ in }
-        )
-    }
-}
-
-@MainActor
 func makeTabBar(
     tabs: [ClientTab],
     selectedTabID: String?,

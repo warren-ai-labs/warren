@@ -364,8 +364,7 @@ func (s *Service) readPeerCursorOutput(
 			continue
 		}
 		if count > 0 {
-			payload := append([]byte(nil), buffer[:count]...)
-			encoded, encodeErr := output.EncodeOutput(sessionID, epoch, sequence, payload)
+			encoded, encodeErr := output.EncodeOutput(sessionID, epoch, sequence, buffer[:count])
 			if encodeErr != nil {
 				return
 			}

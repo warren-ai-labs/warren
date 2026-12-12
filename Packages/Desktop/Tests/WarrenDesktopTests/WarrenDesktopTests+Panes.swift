@@ -10,62 +10,6 @@ import WarrenClientCore
 import WarrenObservation
 
 extension WarrenDesktopTests {
-    /// The plan takes the trailing column, the elapsed time it displaced
-    /// becomes an append, and a full context window joins it.
-    func testSessionSecondLineFoldsPlanContextAndCounts() {
-        let workspaceID = WorkspaceID()
-        let now = Date(timeIntervalSinceReferenceDate: 1_000_000)
-        let session = WarrenDesktopSession(
-            id: TerminalSessionID(),
-            workspaceID: workspaceID,
-            title: "Claude Code",
-            kind: .claude,
-            activity: .working,
-            currentStep: "Running swift build",
-            plan: WarrenDesktopPlanProgress(done: 3, total: 5, currentStep: "Wire the sidebar"),
-            context: WarrenDesktopContextUsage(used: 88, size: 100),
-            turnCounts: ["Edited 2 files", "Ran 3 commands"],
-            turnStartedAt: now.addingTimeInterval(-72)
-        )
-        let line = WarrenDesktopWorkspaceSessionRow.secondLine(for: session, now: now)
-        XCTAssertEqual(line.meta, .plan(done: 3, total: 5), "A plan owns the trailing column")
-        XCTAssertEqual(
-            line.extras.map(\.text),
-            ["88% ctx", "1m", "Edited 2 files"],
-            "The context reminder, the elapsed a plan displaced, then the heaviest count"
-        )
-        XCTAssertTrue(line.extras.first?.isWarning == true)
-    }
-    /// A folded row keeps one dot per Session that has a state, capped so the
-    /// dots still read as individual Sessions, and reserves exactly the room
-    /// it draws in. An idle Session draws nothing and holds no room, and the
-    /// fold keeps no count of the rows it hides.
-    func testLeafDisclosureShowsDotsOnlyWhileFolded() {
-        let marks: [WarrenActivityMark?] = [
-            .working, .exited, .ready, nil, .failed, .working, .ready, .inputNeeded, .working,
-        ]
-        let expanded = WarrenDesktopLeafDisclosure(isExpanded: true, marks: marks, toggle: {})
-        XCTAssertEqual(expanded.visibleMarks, [])
-        XCTAssertEqual(expanded.accessoryWidth, WarrenDesktopLeafDisclosure.chevronWidth)
-
-        let folded = WarrenDesktopLeafDisclosure(isExpanded: false, marks: marks, toggle: {})
-        XCTAssertEqual(
-            folded.visibleMarks,
-            [.working, .ready, .failed, .working, .ready, .inputNeeded],
-            "Idle and exited Sessions draw no dot, and the count stops at the cap"
-        )
-        XCTAssertGreaterThan(folded.accessoryWidth, expanded.accessoryWidth)
-
-        let quiet = WarrenDesktopLeafDisclosure(isExpanded: false, marks: [nil, .exited, nil], toggle: {})
-        XCTAssertEqual(quiet.visibleMarks, [])
-        XCTAssertEqual(
-            quiet.accessoryWidth,
-            WarrenDesktopLeafDisclosure.chevronWidth,
-            "A folded row of idle Sessions keeps only its chevron: no dot, and no count beside it"
-        )
-        XCTAssertFalse(WarrenDesktopTreeFoldDots.drawsAny([nil, .exited]))
-        XCTAssertTrue(WarrenDesktopTreeFoldDots.drawsAny([nil, .ready]))
-    }
     func testExternalIDECatalogHasStableOrderAndBundleIdentifiers() {
         XCTAssertEqual(
             WarrenDesktopExternalIDE.supported.map(\.id),

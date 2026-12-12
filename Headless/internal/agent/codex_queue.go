@@ -4,14 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/abcdlsj/warren/Headless/internal/api"
-	_ "github.com/ncruces/go-sqlite3/driver"
 )
 
 func defaultCodexQueueDBPath() string {
@@ -34,60 +32,44 @@ func readCodexQueuedItems(dbPath string, threadID string) ([]api.AgentQueueItem,
 	if _, err := os.Stat(dbPath); err != nil {
 		return nil, nil
 	}
-	uri := url.URL{
-		Scheme:   "file",
-		Path:     filepath.ToSlash(dbPath),
-		RawQuery: "mode=ro&_pragma=busy_timeout(1000)",
-	}
-	db, err := sql.Open("sqlite3", uri.String())
-	if err != nil {
-		return nil, err
-	}
-	defer db.Close()
-	db.SetMaxOpenConns(1)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
-	defer cancel()
-
-	if _, err := db.ExecContext(ctx, "PRAGMA query_only = ON"); err != nil {
-		return nil, err
-	}
-
-	rows, err := db.QueryContext(ctx,
-		"SELECT id, payload_json, queue_order, created_at_ms FROM queued_items WHERE thread_id = ? ORDER BY queue_order ASC",
-		threadID,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
 	var items []api.AgentQueueItem
-	for rows.Next() {
-		var id, payloadJSON string
-		var queueOrder int
-		var createdAtMs int64
-		if err := rows.Scan(&id, &payloadJSON, &queueOrder, &createdAtMs); err != nil {
-			continue
+	err := withCachedReadOnlySQLite(dbPath, time.Second, func(ctx context.Context, db *sql.DB) error {
+		rows, err := db.QueryContext(ctx,
+			"SELECT id, payload_json, queue_order, created_at_ms FROM queued_items WHERE thread_id = ? ORDER BY queue_order ASC",
+			threadID,
+		)
+		if err != nil {
+			return err
 		}
-		text, attachments := parseCodexQueuedPayload(payloadJSON)
-		var createdAt time.Time
-		if createdAtMs > 0 {
-			createdAt = time.UnixMilli(createdAtMs)
+		defer rows.Close()
+
+		for rows.Next() {
+			var id, payloadJSON string
+			var queueOrder int
+			var createdAtMs int64
+			if err := rows.Scan(&id, &payloadJSON, &queueOrder, &createdAtMs); err != nil {
+				continue
+			}
+			text, attachments := parseCodexQueuedPayload(payloadJSON)
+			var createdAt time.Time
+			if createdAtMs > 0 {
+				createdAt = time.UnixMilli(createdAtMs)
+			}
+			items = append(items, api.AgentQueueItem{
+				ID:          id,
+				SessionID:   threadID,
+				Action:      "enqueue",
+				State:       "queued",
+				Order:       queueOrder,
+				Content:     text,
+				Prompt:      text,
+				Attachments: attachments,
+				CreatedAt:   createdAt,
+			})
 		}
-		items = append(items, api.AgentQueueItem{
-			ID:          id,
-			SessionID:   threadID,
-			Action:      "enqueue",
-			State:       "queued",
-			Order:       queueOrder,
-			Content:     text,
-			Prompt:      text,
-			Attachments: attachments,
-			CreatedAt:   createdAt,
-		})
-	}
-	return items, rows.Err()
+		return rows.Err()
+	})
+	return items, err
 }
 
 // parseCodexQueuedPayload extracts text and attachments from Codex's queued submission payload_json.

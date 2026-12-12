@@ -574,20 +574,3 @@ public enum WarrenDesktopNavigationReducer {
         return projection.groups.first.map { .project($0.project.id) }
     }
 }
-
-// Kept package-internal while probes and older tests migrate to the public API.
-enum WarrenDesktopSelectionReconciler {
-    static func reconcile(
-        selection: WarrenDesktopSidebarSelection?,
-        selectedTabID: String?,
-        with projection: WarrenDesktopProjection
-    ) -> WarrenDesktopNavigationState {
-        WarrenDesktopNavigationReducer.reconcile(
-            WarrenDesktopNavigationState(
-                selection: selection,
-                selectedTabID: selectedTabID
-            ),
-            with: projection
-        )
-    }
-}

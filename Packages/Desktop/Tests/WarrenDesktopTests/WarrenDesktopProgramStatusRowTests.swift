@@ -59,61 +59,11 @@ final class WarrenDesktopProgramStatusRowTests: XCTestCase {
 
     /// The protocol calls the root record's label the window title, so an Agent
     /// that names itself outranks the name Warren generated for the row.
-    func testAnAgentsProgramTitleNamesTheRow() {
-        let row = WarrenDesktopSession(
-            id: TerminalSessionID(),
-            title: "Fix the resize race",
-            kind: .claude,
-            state: .attached,
-            activity: .working,
-            programStatusMark: .working,
-            programStatusMessage: "Uploading 3 of 8",
-            programStatusTitle: "Audit the resize race"
-        )
-        XCTAssertEqual(
-            WarrenDesktopWorkspaceSessionRow.rowTitle(for: row, worktreeRoot: ""),
-            "Audit the resize race"
-        )
-
-        let shell = session(mark: .working)
-        XCTAssertNotEqual(
-            WarrenDesktopWorkspaceSessionRow.rowTitle(for: shell, worktreeRoot: ""),
-            "plan"
-        )
-    }
 
     func testAnAgentStatusOutranksTheProgram() {
         let row = session(mark: .failed, kind: .codex, activity: .working)
         XCTAssertEqual(row.rowStatusMark, .working)
     }
 
-    func testTheProgramMessageLeadsTheSecondLine() {
-        let row = session(
-            mark: .working,
-            message: "Uploading 3 of 8",
-            shell: WarrenDesktopShellState(
-                atPrompt: false,
-                runningCommand: "deploy",
-                commandStartedAt: now.addingTimeInterval(-90)
-            )
-        )
-        let line = WarrenDesktopWorkspaceSessionRow.secondLine(for: row, now: now)
-        XCTAssertEqual(line.primary, "Uploading 3 of 8")
-        XCTAssertEqual(line.tone, .running)
-        XCTAssertFalse(line.isMonospaced)
-        XCTAssertNotEqual(line.meta, .none)
-    }
 
-    func testABlockedMessageRestsAndAMessagelessProgramKeepsTheShellRule() {
-        let blocked = session(mark: .approvalNeeded, message: "Apply 3 to add?")
-        XCTAssertEqual(WarrenDesktopWorkspaceSessionRow.secondLine(for: blocked, now: now).tone, .idle)
-
-        let silent = session(
-            mark: .working,
-            shell: WarrenDesktopShellState(atPrompt: false, runningCommand: "npm run build")
-        )
-        let line = WarrenDesktopWorkspaceSessionRow.secondLine(for: silent, now: now)
-        XCTAssertEqual(line.tone, .running)
-        XCTAssertEqual(line.primary, "running")
-    }
 }

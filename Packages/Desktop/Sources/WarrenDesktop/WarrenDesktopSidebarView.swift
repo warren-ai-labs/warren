@@ -21,23 +21,8 @@ struct WarrenDesktopSidebar: View {
     let onCommandPalette: () -> Void
     let onSettings: () -> Void
     var onOpenUsage: (() -> Void)? = nil
-    /// Which failed shell commands have been looked at; see
-    /// `WarrenDesktopShellAttention`.
-    @StateObject private var shellAttention = WarrenDesktopShellAttention()
-    /// Whether the pointer is over the rail, so an idle row does not collapse
-    /// under it.
-    @State private var pointerInsideSidebar = false
     /// Inline search filter in the sidebar search bar.
     @State private var searchQuery = ""
-    /// What the tab bar's fold action does: the tree on screen reports
-    /// whether all its projects are open, and a bump asks it to toggle them.
-    @State private var allProjectsExpanded: Bool?
-    @State private var toggleAllProjectsRequest = 0
-    /// Rich is the default because the tree is the only session switcher: the
-    /// tab strip controls the panes on screen and no longer lists a workspace's
-    /// other Sessions. Compact remains available for navigating projects
-    /// without their Sessions, at the cost of having to open a workspace to
-    /// reach one.
     let onRequestRename: (WarrenDesktopRenameRequest) -> Void
     let onRequestDeletion: (WarrenDesktopDeletionRequest) -> Void
     let activeEndpointID: String
@@ -91,85 +76,6 @@ struct WarrenDesktopSidebar: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.warrenWindowMaterial) private var windowMaterial
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    /// The list on screen. With Tasks turned off only Projects exists.
-    private var tab: WarrenDesktopSidebarTab {
-        showsTasks ? sidebarTree.selectedTab : .projects
-    }
-
-    private var projectCount: Int {
-        if let sidebarHostProjections, usesSidebarHostSections {
-            return sidebarHostProjections.reduce(0) { $0 + $1.projectGroups.count }
-        }
-        return projection.groups.count
-    }
-
-    private var taskWorkspaceIDs: Set<WorkspaceID> {
-        Set(projection.taskGroups.flatMap { $0.workspaces.map(\.id) })
-    }
-
-    private var projectsNeedYou: Bool {
-        if let sidebarHostProjections, usesSidebarHostSections {
-            return sidebarHostProjections.contains { host in
-                WarrenDesktopSidebarAttention.needsYou(host.activeSessionsByWorkspaceID.values.joined())
-            }
-        }
-        return WarrenDesktopSidebarAttention.needsYou(projection.activeSessionsByWorkspaceID.values.joined())
-    }
-
-    private var tasksNeedYou: Bool {
-        let ids = taskWorkspaceIDs
-        return WarrenDesktopSidebarAttention.needsYou(
-            projection.activeSessionsByWorkspaceID
-                .filter { ids.contains($0.key) }
-                .values
-                .joined()
-        )
-    }
-
-    private var tabBar: some View {
-        let addAction: WarrenDesktopSidebarSectionAction = tab == .tasks
-            ? WarrenDesktopSidebarSectionAction(
-                id: "new-task",
-                image: "plus",
-                label: "New Task…",
-                isEnabled: projection.isConnected,
-                action: onRequestTaskCreate
-            )
-            : WarrenDesktopSidebarSectionAction(
-                id: "add-project",
-                image: "plus",
-                label: "Add Project…",
-                isEnabled: projection.isConnected && endpointCapabilities.canAddProject,
-                action: { onAction(.addProject) }
-            )
-        var additional: [WarrenDesktopSidebarSectionAction] = []
-        if tab == .projects, let expanded = allProjectsExpanded {
-            additional.append(WarrenDesktopSidebarSectionAction(
-                id: "toggle-all-projects",
-                image: expanded ? "rectangle.compress.vertical" : "rectangle.expand.vertical",
-                label: expanded ? "Collapse all projects" : "Expand all projects",
-                isEnabled: true,
-                action: { toggleAllProjectsRequest += 1 }
-            ))
-        }
-        return WarrenDesktopSidebarTabBar(
-            selected: tab,
-            showsTasks: showsTasks,
-            projectCount: projectCount,
-            taskCount: projection.taskGroups.count,
-            projectsNeedYou: projectsNeedYou,
-            tasksNeedYou: tasksNeedYou,
-            addAction: addAction,
-            additionalActions: additional,
-            onSelect: { next in
-                withAnimation(WarrenMotion.animation(.stateChange, reduceMotion: reduceMotion)) {
-                    sidebarTree.selectedTab = next
-                }
-            }
-        )
-    }
 
     var body: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
@@ -228,55 +134,6 @@ struct WarrenDesktopSidebar: View {
             presentation: presentation,
             tokens: tokens
         ))
-        .onHover { pointerInsideSidebar = $0 }
-        .environment(\.warrenPointerInsideSidebar, pointerInsideSidebar)
-        .environment(\.warrenShellAttention, shellAttention)
-    }
-
-    /// The rail's rows by identity: the Tasks, Projects, Workspaces and
-    /// Sessions it lists and which Workspaces count as active. A Session that
-    /// opens or closes, or a Workspace that folds into its project's idle row,
-    /// changes it, so the rows around them move instead of snapping. What a row
-    /// says is left out: a working line changes too often to animate.
-    private var rowStructure: [String] {
-        var ids: [String] = []
-        func append(
-            groups: [WarrenDesktopProjectGroup],
-            sessions: [WorkspaceID: [WarrenDesktopSession]],
-            active: Set<WorkspaceID>
-        ) {
-            for group in groups {
-                ids.append("p:\(group.id.description)")
-                for workspace in group.workspaces {
-                    let mark = active.contains(workspace.id) ? "a" : "i"
-                    ids.append("w\(mark):\(workspace.id.description)")
-                    for session in sessions[workspace.id] ?? [] {
-                        ids.append("s:\(session.id.description)")
-                    }
-                }
-            }
-        }
-        for group in projection.taskGroups {
-            ids.append("t:\(group.id.description)")
-            ids.append(contentsOf: group.workspaces.map { "tw:\($0.id.description)" })
-        }
-        if let sidebarHostProjections, usesSidebarHostSections {
-            for host in sidebarHostProjections {
-                ids.append("h:\(host.endpointID)")
-                append(
-                    groups: host.projectGroups,
-                    sessions: host.activeSessionsByWorkspaceID,
-                    active: host.activeWorkspaceIDs
-                )
-            }
-        } else {
-            append(
-                groups: projection.groups,
-                sessions: projection.listedSessionsByWorkspaceID,
-                active: projection.activeWorkspaceIDs
-            )
-        }
-        return ids
     }
 
     /// The docked column takes the dragged width; the peek copy ignores the
@@ -336,72 +193,10 @@ struct WarrenDesktopSidebar: View {
         .accessibilityValue(message)
     }
 
-    static func revealTask(
-        _ taskID: TaskID,
-        in tree: inout WarrenDesktopSidebarTreeState
-    ) {
-        tree.tasksCollapsed = false
-        tree.collapsedTaskIDs.remove(taskID)
-        tree.selectedTab = .tasks
-    }
-
-    /// Where a selected workspace's row is: under its Task on the Tasks tab,
-    /// under its project otherwise.
-    static func workspaceScrollTarget(for workspace: Workspace, tab: WarrenDesktopSidebarTab) -> String {
-        let scope = tab == .tasks && workspace.taskID != nil ? "task-list" : "project-list"
-        return "workspace.\(scope).\(workspace.id.description)"
-    }
-
-    /// The scroll target for a workspace selected in the Host-scoped tree.
-    ///
-    /// On the Tasks tab a task-linked workspace resolves to its Task row;
-    /// everything else resolves to its Host row.
-    static func hostWorkspaceScrollTarget(
-        endpointID: String,
-        workspaceID: WorkspaceID,
-        owningTaskID: TaskID?
-    ) -> String {
-        owningTaskID == nil
-            ? "host.\(endpointID).workspace.\(workspaceID.description)"
-            : "workspace.task-list.\(workspaceID.description)"
-    }
-
-    /// The Task that owns a selected workspace, when the Task row is the
-    /// navigation target rather than the Host's Projects subtree.
-    ///
-    /// Tasks are current-Host-only in this release, so a workspace on a
-    /// background Host keeps its Host row as the only activation path — which
-    /// is also why that row stays selectable there.
-    private func currentHostTaskID(
-        for reference: WarrenDesktopHostResourceRef<WorkspaceID>
-    ) -> TaskID? {
-        guard showsTasks, reference.endpointID == activeEndpointID else { return nil }
-        return projection.groups
-            .flatMap(\.workspaces)
-            .first(where: { $0.id == reference.id })?
-            .taskID
-    }
-
     private func toggleSidebar() {
         sidebarState.toggleCollapsed()
         onAction(.toggleSidebar)
     }
-
-    private func toggleActiveOnly() {
-        withAnimation(WarrenMotion.animation(
-            .stateChange,
-            reduceMotion: reduceMotion
-        )) {
-            sidebarTree.showsActiveOnly.toggle()
-            if sidebarTree.showsActiveOnly {
-                sidebarTree.collapsedProjectIDs.subtract(projection.groups.map(\.project.id))
-            }
-        }
-    }
-
-    /// The sidebar always lists Sessions under their Workspace; the compact
-    /// tree is no longer offered.
-    private var workspaceDisplayMode: WarrenDesktopWorkspaceDisplayMode { .rich }
 
     /// The foot of the card: Settings / Hosts / Usage on the left, notice bell
     /// and Update on the right.

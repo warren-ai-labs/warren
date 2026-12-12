@@ -159,35 +159,89 @@ public final class WarrenGhosttyOutputWriter: @unchecked Sendable {
         mutating func take(maxBytes: Int) -> Slice? {
             precondition(maxBytes > 0)
             guard !isEmpty, dueMark == nil else { return nil }
-            let chunk = chunks[headIndex]
-            var count = min(maxBytes, chunk.payload.count - headOffset)
-            // Never write bytes produced for the next grid before that grid
-            // is applied.
-            if let mark = marks.first, mark.epoch == epoch {
-                let start = chunk.sequence + UInt64(headOffset)
-                if mark.sequence > start, mark.sequence - start < UInt64(count) {
-                    count = Int(mark.sequence - start)
+            let first = chunks[headIndex]
+            let sliceEpoch = first.epoch
+            let sliceStartSeq = first.sequence + UInt64(headOffset)
+
+            // Cap total bytes so we never cross the next due GridMark boundary.
+            var allowed = maxBytes
+            if let mark = marks.first, mark.epoch == epoch, mark.sequence > sliceStartSeq {
+                let toMark = mark.sequence - sliceStartSeq
+                if toMark < UInt64(allowed) {
+                    allowed = Int(toMark)
                 }
             }
-            let start = headOffset
-            let end = start + count
-            let payload = start == 0 && end == chunk.payload.count
-                ? chunk.payload
-                : Data(chunk.payload[start..<end])
-            let slice = Slice(
-                generation: generation,
-                epoch: chunk.epoch,
-                sequence: chunk.sequence + UInt64(start),
-                endSequence: chunk.sequence + UInt64(end),
-                payload: payload
-            )
-            headOffset = end
-            if headOffset == chunk.payload.count {
-                headIndex += 1
-                headOffset = 0
-                compactIfNeeded()
+
+            let firstAvail = first.payload.count - headOffset
+            let firstTake = min(allowed, firstAvail)
+            let firstEnd = headOffset + firstTake
+
+            // Fast path: single chunk covers allowed budget, or next chunk is
+            // absent / non-contiguous / different epoch. Zero extra copy!
+            let canCoalesceNext: Bool = {
+                guard firstTake < allowed, firstEnd == first.payload.count else { return false }
+                let nextIdx = headIndex + 1
+                guard nextIdx < chunks.count else { return false }
+                let next = chunks[nextIdx]
+                return next.epoch == sliceEpoch && next.sequence == sliceStartSeq + UInt64(firstTake)
+            }()
+
+            if !canCoalesceNext {
+                let payload = headOffset == 0 && firstEnd == first.payload.count
+                    ? first.payload
+                    : Data(first.payload[headOffset..<firstEnd])
+                let slice = Slice(
+                    generation: generation,
+                    epoch: sliceEpoch,
+                    sequence: sliceStartSeq,
+                    endSequence: sliceStartSeq + UInt64(firstTake),
+                    payload: payload
+                )
+                headOffset = firstEnd
+                if headOffset == first.payload.count {
+                    headIndex += 1
+                    headOffset = 0
+                    compactIfNeeded()
+                }
+                return slice
             }
-            return slice
+
+            // Coalesce contiguous same-epoch chunks up to `allowed` bytes into
+            // one Ghostty write so small TUI bursts pay one lock/FFI/yield cycle
+            // instead of one per tiny packet.
+            var combined = Data()
+            combined.reserveCapacity(min(allowed, 64 * 1024))
+            var expectedSeq = sliceStartSeq
+            var remaining = allowed
+            while remaining > 0, headIndex < chunks.count {
+                let chunk = chunks[headIndex]
+                let chunkStart = chunk.sequence + UInt64(headOffset)
+                if chunk.epoch != sliceEpoch || chunkStart != expectedSeq {
+                    break
+                }
+                let avail = chunk.payload.count - headOffset
+                let takeCount = min(remaining, avail)
+                if headOffset == 0 && takeCount == chunk.payload.count {
+                    combined.append(chunk.payload)
+                } else {
+                    combined.append(chunk.payload[headOffset..<(headOffset + takeCount)])
+                }
+                expectedSeq += UInt64(takeCount)
+                remaining -= takeCount
+                headOffset += takeCount
+                if headOffset == chunk.payload.count {
+                    headIndex += 1
+                    headOffset = 0
+                }
+            }
+            compactIfNeeded()
+            return Slice(
+                generation: generation,
+                epoch: sliceEpoch,
+                sequence: sliceStartSeq,
+                endSequence: expectedSeq,
+                payload: combined
+            )
         }
 
         private mutating func compactIfNeeded() {
@@ -577,6 +631,15 @@ public final class WarrenGhosttyOutputWriter: @unchecked Sendable {
         payload.withUnsafeBytes { rawBuffer in
             let bytes = rawBuffer.bindMemory(to: UInt8.self)
             let count = bytes.count
+            // Fast path: if neither the carried tail nor the new payload
+            // contains ESC (0x1B), no DEC 2026 synchronized-output sequence can
+            // match or start here.
+            if !syncScanTail.contains(0x1B) && !bytes.contains(0x1B) {
+                if !syncScanTail.isEmpty {
+                    syncScanTail.removeAll(keepingCapacity: true)
+                }
+                return
+            }
             var payloadStart = 0
 
             if !syncScanTail.isEmpty {

@@ -99,7 +99,10 @@ public struct WarrenDesktopProjectWorktreeImportView: View {
                             .font(WarrenTypography.dialogBody)
                             .foregroundStyle(palette.rowText)
                         if candidate.locked {
-                            Label("Locked", systemImage: "lock.fill")
+                            HStack(spacing: 4) {
+                                WarrenKubaiIcon(systemName: "lock.fill")
+                                Text("Locked")
+                            }
                                 .font(WarrenTypography.dialogMeta)
                                 .foregroundStyle(palette.meta)
                         }

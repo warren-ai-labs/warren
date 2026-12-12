@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"database/sql"
-	"net/url"
 	"path/filepath"
 	"strings"
 	"time"
@@ -63,27 +62,13 @@ func readAntigravityConversationTitle(home, conversationID string) string {
 	if !regularFileExists(path) {
 		return ""
 	}
-	uri := url.URL{
-		Scheme:   "file",
-		Path:     filepath.ToSlash(path),
-		RawQuery: "mode=ro&_pragma=busy_timeout(1000)",
-	}
-	db, err := sql.Open("sqlite3", uri.String())
-	if err != nil {
-		return ""
-	}
-	defer db.Close()
-	db.SetMaxOpenConns(1)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	if _, err := db.ExecContext(ctx, "PRAGMA query_only = ON"); err != nil {
-		return ""
-	}
 	var title sql.NullString
-	if err := db.QueryRowContext(ctx,
-		"SELECT title FROM conversation_summaries WHERE conversation_id = ?",
-		conversationID,
-	).Scan(&title); err != nil || !title.Valid {
+	if err := withCachedReadOnlySQLite(path, time.Second, func(ctx context.Context, db *sql.DB) error {
+		return db.QueryRowContext(ctx,
+			"SELECT title FROM conversation_summaries WHERE conversation_id = ?",
+			conversationID,
+		).Scan(&title)
+	}); err != nil || !title.Valid {
 		return ""
 	}
 	return strings.TrimSpace(title.String)

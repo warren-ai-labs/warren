@@ -32,21 +32,6 @@ public struct WarrenDesktopTaskGroup: Identifiable, Hashable, Sendable {
     }
 }
 
-enum WarrenDesktopTaskWorkspaceOptions {
-    static func availableGroups(
-        from groups: [WarrenDesktopProjectGroup]
-    ) -> [WarrenDesktopProjectGroup] {
-        groups.compactMap { group in
-            let workspaces = group.workspaces.filter { $0.taskID == nil }
-            guard !workspaces.isEmpty else { return nil }
-            return WarrenDesktopProjectGroup(
-                project: group.project,
-                workspaces: workspaces
-            )
-        }
-    }
-}
-
 /// The workspace-level activity presentation keeps the highest-priority
 /// state while also counting visible tabs whose agents are currently working.
 /// A workspace row can therefore show both actionable state and concurrency

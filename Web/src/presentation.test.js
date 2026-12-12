@@ -153,7 +153,7 @@ test("feedback states gate repeated actions and preserve actionable failures", (
   assert.match(app, /appStateRef\.current\.activeWorkspace === workspaceID/);
   assert.match(components, /disabled=\{Boolean\(pendingSessionID\) \|\| creatingSession\}/);
   assert.match(components, /aria-busy=\{creating \|\| undefined\}/);
-  assert.match(components, /className="project-add"[\s\S]*?disabled=\{creatingSession/);
+  assert.match(components, /aria-label="New session"[\s\S]*?onClick=\{onNewSession\}/);
   assert.match(components, /terminal-empty\$\{switching \? " switching" : ""\}/);
   assert.match(app, /hasNewTerminalOutput/);
   assert.match(app, /terminal-new-output/);

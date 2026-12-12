@@ -94,6 +94,12 @@ type Service struct {
 	// each search reads every candidate's conversation summaries.
 	homeScans sync.Map
 
+	// lastReconciledStoreRev remembers the Store revision after the last clean
+	// pane-group / superseded-session reconcile pass so steady 1s ticks skip
+	// cloning state.json again when nothing mutated.
+	lastReconciledStoreRev atomic.Uint64
+	hasReconciledStoreRev  atomic.Bool
+
 	Store          *store.Store
 	AgentStore     *store.AgentEventStore
 	AgentStorePath string

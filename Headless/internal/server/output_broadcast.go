@@ -98,46 +98,34 @@ func (s *Service) recordOutputWithCursorMode(
 	}
 	frames := make([]output.Frame, 0, len(data)/output.MaxPayload+1)
 	var replies [][]byte
+	var programChanged bool
+	outputSession.mu.Lock()
 	for _, chunk := range output.SplitPayload(data) {
-		outputSession.mu.Lock()
 		frame, err := outputSession.ring.Append(sessionID, chunk)
-		// The Host owns OSC 7501 for every session, attached or not. It records
-		// what each program reports so a later attach already knows the status,
-		// and it answers the feature query so a program that waits for support
-		// (pi does) starts reporting. No client emulator in the tree speaks
-		// 7501 yet, so the Host's reply cannot race another terminal's.
-		//
-		// The answer goes ahead of every other reply in the batch. A program
-		// that asks for its device attributes at the same time stops listening
-		// for the feature answer once they arrive — pi does exactly that — so an
-		// answer that followed the device report would be dropped unread.
 		if broadcast {
 			query, changed := outputSession.observeProgramStatus(chunk)
 			if query {
 				replies = append(replies, []byte(programstatus.QueryReply))
 			}
 			if changed {
-				// A program status is live projection data with no durable Store
-				// write, so the observer-facing roster revision has to advance
-				// explicitly or roster-delta clients would reject the update as a
-				// revision that did not move.
-				s.bumpProgramRosterRevision()
+				programChanged = true
 			}
 		}
 		if !clientAnswersQueries && outputSession.responder != nil {
 			replies = append(replies, outputSession.responder.Feed(chunk)...)
 		}
-		outputSession.mu.Unlock()
 		if err != nil {
 			continue
 		}
 		frames = append(frames, frame)
 	}
 	if len(frames) == 0 {
+		outputSession.mu.Unlock()
+		if programChanged {
+			s.bumpProgramRosterRevision()
+		}
 		return
 	}
-
-	outputSession.mu.Lock()
 	if cursor != nil {
 		outputSession.outputCursor = *cursor
 		outputSession.hasOutputCursor = true
@@ -149,6 +137,9 @@ func (s *Service) recordOutputWithCursorMode(
 		outputSession.persistedSequence = sequence
 	}
 	outputSession.mu.Unlock()
+	if programChanged {
+		s.bumpProgramRosterRevision()
+	}
 
 	// Ring first, then clients: recovery is always authoritative even when a
 	// peer cannot keep up and has to reconnect. A v1 cursor is not persisted
@@ -267,8 +258,12 @@ func (s *Service) broadcastFrame(frame output.Frame) {
 func (s *Service) sharedBroadcastPeers(sessionID string) []*wsPeer {
 	s.outputMu.Lock()
 	defer s.outputMu.Unlock()
-	peers := make([]*wsPeer, 0, len(s.peers[sessionID]))
-	for peer := range s.peers[sessionID] {
+	sessionPeers := s.peers[sessionID]
+	if len(sessionPeers) == 0 {
+		return nil
+	}
+	var peers []*wsPeer
+	for peer := range sessionPeers {
 		if streams := s.peerOutputs[peer]; streams != nil {
 			if _, direct := streams[sessionID]; direct {
 				continue

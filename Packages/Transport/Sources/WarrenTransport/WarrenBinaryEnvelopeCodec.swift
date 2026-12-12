@@ -120,7 +120,7 @@ extension WarrenWireCodec {
 
         let headerBytes: Data
         do {
-            headerBytes = try JSONEncoder().encode(header)
+            headerBytes = try WarrenThreadJSONCodec.encoder.encode(header)
         } catch {
             throw WarrenWireCodecError.invalidHeaderJSON
         }
@@ -154,7 +154,7 @@ extension WarrenWireCodec {
     func decodeOutputHeader(_ envelope: ParsedEnvelope) throws -> WarrenDecodedOutputFrame {
         let raw: RawOutputHeader
         do {
-            raw = try JSONDecoder().decode(RawOutputHeader.self, from: Data(envelope.headerBytes))
+            raw = try WarrenThreadJSONCodec.decoder.decode(RawOutputHeader.self, from: Data(envelope.headerBytes))
         } catch {
             throw WarrenWireCodecError.invalidHeaderJSON
         }
@@ -184,7 +184,7 @@ extension WarrenWireCodec {
     func decodeInputHeader(_ envelope: ParsedEnvelope) throws -> WarrenDecodedInputFrame {
         let raw: RawInputHeader
         do {
-            raw = try JSONDecoder().decode(RawInputHeader.self, from: Data(envelope.headerBytes))
+            raw = try WarrenThreadJSONCodec.decoder.decode(RawInputHeader.self, from: Data(envelope.headerBytes))
         } catch {
             throw WarrenWireCodecError.invalidHeaderJSON
         }
@@ -219,7 +219,7 @@ extension WarrenWireCodec {
     func decodeAtomicStateHeader(_ envelope: ParsedEnvelope) throws -> WarrenDecodedAtomicStateFrame {
         let raw: RawAtomicStateHeader
         do {
-            raw = try JSONDecoder().decode(RawAtomicStateHeader.self, from: Data(envelope.headerBytes))
+            raw = try WarrenThreadJSONCodec.decoder.decode(RawAtomicStateHeader.self, from: Data(envelope.headerBytes))
         } catch {
             throw WarrenWireCodecError.invalidHeaderJSON
         }
@@ -283,7 +283,7 @@ extension WarrenWireCodec {
     func decodeBrowserFrameHeader(_ envelope: ParsedEnvelope) throws -> WarrenDecodedBrowserFrame {
         let raw: RawBrowserFrameHeader
         do {
-            raw = try JSONDecoder().decode(RawBrowserFrameHeader.self, from: Data(envelope.headerBytes))
+            raw = try WarrenThreadJSONCodec.decoder.decode(RawBrowserFrameHeader.self, from: Data(envelope.headerBytes))
         } catch {
             throw WarrenWireCodecError.invalidHeaderJSON
         }
@@ -321,4 +321,32 @@ extension WarrenWireCodec {
         return WarrenDecodedBrowserFrame(header: header, payload: envelope.payload)
     }
 
+}
+
+/// Thread-local cached `JSONDecoder` and `JSONEncoder` instances for hot-path
+/// wire framing (terminal output/input, atomic state, browser frames, and
+/// WebSocket messages) without lock contention or per-frame allocations.
+enum WarrenThreadJSONCodec {
+    private static let decoderKey = "warren.transport.jsonDecoder"
+    private static let encoderKey = "warren.transport.jsonEncoder"
+
+    static var decoder: JSONDecoder {
+        let dict = Thread.current.threadDictionary
+        if let existing = dict[decoderKey] as? JSONDecoder {
+            return existing
+        }
+        let created = JSONDecoder()
+        dict[decoderKey] = created
+        return created
+    }
+
+    static var encoder: JSONEncoder {
+        let dict = Thread.current.threadDictionary
+        if let existing = dict[encoderKey] as? JSONEncoder {
+            return existing
+        }
+        let created = JSONEncoder()
+        dict[encoderKey] = created
+        return created
+    }
 }

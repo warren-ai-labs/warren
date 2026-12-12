@@ -228,26 +228,6 @@ public enum WarrenDesktopHostTint {
     }
 }
 
-/// Main-actor-owned presentation state for Host tint slots. It deliberately
-/// retains assignments across roster/configuration updates instead of
-/// deriving them from the current array order.
-@MainActor
-public final class WarrenDesktopHostTintAllocator: ObservableObject {
-    @Published public private(set) var assignments: [String: Int] = [:]
-
-    public init() {}
-
-    public func update(endpointIDs: [String], paletteCount: Int) {
-        let next = WarrenDesktopHostTint.indices(
-            for: endpointIDs,
-            count: paletteCount,
-            preserving: assignments
-        )
-        guard next != assignments else { return }
-        assignments = next
-    }
-}
-
 private extension String {
     var nilIfEmpty: String? { isEmpty ? nil : self }
 }

@@ -402,7 +402,10 @@ private struct WarrenInspectorBranchCard: View {
                     .disabled(panel.remote == nil && panel.upstream == nil)
             }
             if let operation = panel.operation, !operation.isEmpty {
-                Label("A \(operation) is in progress", systemImage: "exclamationmark.triangle.fill")
+                HStack(spacing: 6) {
+                    WarrenKubaiIcon(systemName: "exclamationmark.triangle.fill")
+                    Text("A \(operation) is in progress")
+                }
                     .font(WarrenTypography.statusChip)
                     .foregroundStyle(tokens.warning)
             }

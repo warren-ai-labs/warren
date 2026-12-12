@@ -337,3 +337,11 @@ final class WarrenDesktopTabDragHandleView: NSView, NSDraggingSource {
         return image
     }
 }
+
+enum WarrenSidebarDragGesture {
+    static let threshold: CGFloat = 5
+
+    static func hasExceededThreshold(from origin: CGPoint, to current: CGPoint) -> Bool {
+        hypot(current.x - origin.x, current.y - origin.y) >= threshold
+    }
+}

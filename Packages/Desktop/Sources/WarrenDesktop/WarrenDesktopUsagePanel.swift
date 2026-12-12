@@ -584,7 +584,10 @@ public struct WarrenDesktopUsagePanel: View {
             Button {
                 onLoad(range.days, selectedDay, true)
             } label: {
-                Label(state == .loading ? "Updating…" : "Refresh", systemImage: "arrow.clockwise")
+                HStack(spacing: 6) {
+                    WarrenKubaiIcon(systemName: "arrow.clockwise")
+                    Text(state == .loading ? "Updating…" : "Refresh")
+                }
             }
             // The page's own button, like Rebuild beside it, rather than the
             // system's bordered style.
@@ -1207,7 +1210,10 @@ public struct WarrenDesktopUsagePanel: View {
 
     private func failureNotice(_ message: String) -> some View {
         VStack(alignment: .leading, spacing: WarrenSpacing.compact) {
-            Label(message, systemImage: "exclamationmark.triangle")
+            HStack(spacing: 6) {
+                WarrenKubaiIcon(systemName: "exclamationmark.triangle")
+                Text(message)
+            }
                 .font(WarrenTypography.settingsSupporting)
                 .foregroundStyle(tokens.destructive)
             Button("Try Again") { onLoad(range.days, selectedDay, true) }

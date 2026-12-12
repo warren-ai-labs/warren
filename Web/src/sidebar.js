@@ -1,149 +1,15 @@
 import {
   activityMarkTier,
-  activityMarkWord,
   resolveActivityMark,
 } from "./activity.js";
-import { programStatusDetail, resolveProgramStatusMark } from "./program-status.js";
-import { resolvedCommand } from "./title.js";
+import { resolveProgramStatusMark } from "./program-status.js";
+import { sessionProvider } from "./search.js";
+import { terminalTabTitle } from "./title.js";
 
-// The sidebar reads like the Desktop's: a Project, its Workspaces, and under
-// each Workspace the Sessions running there on two lines. These helpers decide
-// what those lines say; the component only lays them out.
+// Desktop-aligned flat Session Feed model (mirrors WarrenDesktopSidebarFeedView).
+// Live sessions stay in place as 3-line cards with inline status badges;
+// stopped sessions and idle workspaces live in the collapsible Settled drawer.
 
-const attentionReasonWords = {
-  question: "Question",
-  permission: "Permission",
-  approval: "Permission",
-};
-
-/// The second line of a Session row, and the tone it is drawn in.
-///
-/// A request for a person comes first and is drawn in the attention tone, since
-/// it is the one thing on the line worth acting on. A finished or failed turn
-/// says so. Otherwise the line names what the terminal is running, and a plain
-/// idle shell leaves it empty rather than restating "Shell".
-///
-/// Acknowledgments are ignored on purpose: reading a Session retires its dot,
-/// not the fact the line states, so a row never collapses under the pointer
-/// that just selected it.
-export function sessionRowSummary(session = {}) {
-  const agentMark = resolveActivityMark(session.agentStatus);
-  const programMark = agentMark ? null : resolveProgramStatusMark(session.programStatus);
-  const mark = agentMark || programMark;
-  const tier = activityMarkTier(mark);
-  if (tier === "actionable") {
-    if (programMark) {
-      const text = programStatusDetail(session.programStatus, programMark) || activityMarkWord(programMark) || "Needs attention";
-      return { tone: programMark === "failed" ? "danger" : "attention", text };
-    }
-    const word = activityMarkWord(mark) || "Needs attention";
-    const reason = String(session.agentStatus?.attention?.reason || "").trim().toLowerCase();
-    const detail = attentionReasonWords[reason];
-    return { tone: mark === "failed" ? "danger" : "attention", text: detail && detail !== word ? `${word} · ${detail}` : word };
-  }
-  // An Agent's command is its own name, which the row's icon and title already
-  // carry; only a shell's command adds anything.
-  const resolved = resolvedCommand(session);
-  const command = resolved.toLowerCase() === String(session.kind || "").toLowerCase() ? "" : resolved;
-  if (tier === "live") {
-    if (programMark) {
-      const message = typeof session.programStatus?.message === "string" ? session.programStatus.message.trim() : "";
-      return { tone: "live", text: message || (command ? `Working · ${command}` : "Working") };
-    }
-    return { tone: "live", text: command ? `Working · ${command}` : "Working" };
-  }
-  // A resting Agent says what its turn accomplished when the Host could ask a
-  // model for a sentence. That is the line the Desktop draws, and it is worth
-  // more than restating the state the dot already carries.
-  const accomplished = String(session.resultSentence || "").trim();
-  if (accomplished) return { tone: "plain", text: accomplished };
-  if (mark === "ready") {
-    if (programMark) {
-      const message = typeof session.programStatus?.message === "string" ? session.programStatus.message.trim() : "";
-      return { tone: "plain", text: message || (command ? `Done · ${command}` : "Done") };
-    }
-    return { tone: "plain", text: command ? `Done · ${command}` : "Done" };
-  }
-  return { tone: "plain", text: command };
-}
-
-/// Splits a Project's Workspaces into the ones the sidebar always shows and the
-/// idle ones it folds behind "N idle worktrees".
-///
-/// The first Workspace is the Project's main checkout and always shows, as does
-/// the selected one and any with a Session; a worktree with nothing running is
-/// noise until asked for.
-export function partitionWorkspaces(workspaces = [], sessionCount = () => 0, activeWorkspaceID = null) {
-  const shown = [];
-  const idle = [];
-  workspaces.forEach((workspace, index) => {
-    if (index === 0 || workspace.id === activeWorkspaceID || sessionCount(workspace.id) > 0) {
-      shown.push(workspace);
-    } else {
-      idle.push(workspace);
-    }
-  });
-  return { shown, idle };
-}
-
-/// A Project's Workspaces split the way the Desktop splits them, and the
-/// Projects themselves in three bands: pinned, active, and everything else.
-///
-/// A Project is active while one of its Workspaces holds a Session, or while it
-/// is the one on screen: a row someone is looking at is never folded away.
-/// Active Projects keep the Host's own order (`activeSince`) so rows do not
-/// move while they are read; the rest are ordered by when they last had
-/// activity, newest first, and drawn behind one folded row.
-export function projectBands(projects = [], { isActive = () => false, lastActiveAt = () => null } = {}) {
-  const pinned = [];
-  const active = [];
-  const inactive = [];
-  projects.forEach((project, offset) => {
-    if (project.pinned) pinned.push({ project, offset });
-    else if (isActive(project)) active.push({ project, offset });
-    else inactive.push({ project, offset, last: lastActiveAt(project) });
-  });
-  const stamp = entry => {
-    const value = entry.project.activeSince;
-    const time = value ? Date.parse(value) : NaN;
-    return Number.isFinite(time) ? time : Number.POSITIVE_INFINITY;
-  };
-  active.sort((lhs, rhs) => {
-    const left = stamp(lhs);
-    const right = stamp(rhs);
-    return left === right ? lhs.offset - rhs.offset : left - right;
-  });
-  inactive.sort((lhs, rhs) => {
-    const left = lhs.last ?? Number.NEGATIVE_INFINITY;
-    const right = rhs.last ?? Number.NEGATIVE_INFINITY;
-    return left === right ? lhs.offset - rhs.offset : right - left;
-  });
-  return {
-    pinned: pinned.map(entry => entry.project),
-    active: active.map(entry => entry.project),
-    inactive: inactive.map(entry => entry.project),
-  };
-}
-
-/// When a Project last had activity, from its Workspaces' own stamps.
-export function projectLastActiveAt(workspaces = []) {
-  let latest = null;
-  for (const workspace of workspaces) {
-    const time = workspace?.lastActiveAt ? Date.parse(workspace.lastActiveAt) : NaN;
-    if (Number.isFinite(time) && (latest === null || time > latest)) latest = time;
-  }
-  return latest;
-}
-
-/// The letter a Project or Host tile carries.
-export function monogram(name) {
-  const match = String(name || "").trim().match(/[\p{L}\p{N}]/u);
-  return match ? match[0].toUpperCase() : "·";
-}
-
-/// The Desktop's identity hues for a Project tile (WarrenColorTokens.dark's
-/// identityTints), in the Desktop's order so a Project wears the same colour in
-/// both clients.
 export const identityTints = [
   "#689dbc",
   "#b280ad",
@@ -155,9 +21,8 @@ export const identityTints = [
   "#91a06f",
 ];
 
-/// The tint a Project wears, picked as WarrenDesktopProjectAvatar picks it: a
-/// 32-bit FNV-1a hash of the Project's ID over its UTF-8 bytes, modulo the
-/// palette. Stable across reloads and reorderings.
+/// The tint a Project wears, matching WarrenDesktopProjectAvatar:
+/// a 32-bit FNV-1a hash of the Project's ID over its UTF-8 bytes.
 export function identityTint(identity) {
   let hash = 2166136261;
   for (const byte of new TextEncoder().encode(String(identity ?? ""))) {
@@ -166,11 +31,194 @@ export function identityTint(identity) {
   return identityTints[hash % identityTints.length];
 }
 
-/// A branch cut where the Desktop dims it: everything up to the last slash is
-/// the quieter prefix, the rest is the name.
-export function branchParts(branch) {
-  const text = String(branch || "");
-  const cut = text.lastIndexOf("/");
-  if (cut <= 0 || cut === text.length - 1) return { prefix: "", name: text };
-  return { prefix: text.slice(0, cut + 1), name: text.slice(cut + 1) };
+/// The monogram a Project or Host tile carries (1 or 2 alphanumeric characters).
+export function monogram(name, length = 1) {
+  const cleaned = String(name || "").trim();
+  const letters = cleaned.match(/[\p{L}\p{N}]/gu);
+  if (!letters || !letters.length) return "·";
+  return letters.slice(0, Math.max(1, length)).join("").toUpperCase();
+}
+
+function parseTimestamp(value) {
+  if (!value) return null;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/// Relative age matching WarrenDesktopActivityAge:
+/// `now`, `5m`, `2h`, `3d`, `2w`, and `Oct 3` / `Oct 3, 2025` past five weeks.
+export function formatRelativeAge(timestamp, now = Date.now()) {
+  const ts = parseTimestamp(timestamp);
+  if (ts === null) return "";
+  const seconds = Math.max(0, (now - ts) / 1000);
+  const minute = 60;
+  const hour = 60 * minute;
+  const day = 24 * hour;
+  const week = 7 * day;
+  if (seconds < minute) return "now";
+  if (seconds < hour) return `${Math.floor(seconds / minute)}m`;
+  if (seconds < day) return `${Math.floor(seconds / hour)}h`;
+  if (seconds < week) return `${Math.floor(seconds / day)}d`;
+  if (seconds < 6 * week) return `${Math.floor(seconds / week)}w`;
+  const date = new Date(ts);
+  const nowDate = new Date(now);
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const monthDay = `${months[date.getMonth()]} ${date.getDate()}`;
+  return date.getFullYear() === nowDate.getFullYear()
+    ? monthDay
+    : `${monthDay}, ${date.getFullYear()}`;
+}
+
+/// Resolves the quiet inline status badge kind for a Session feed card,
+/// mirroring WarrenDesktopSidebarFeedItem.statusKind.
+export function feedStatusKind(session = {}, workspace = null) {
+  const agentMark = resolveActivityMark(session.agentStatus);
+  const programMark = agentMark ? null : resolveProgramStatusMark(session.programStatus);
+  const mark = agentMark || programMark;
+  const activity = String(session.agentStatus?.activity || "").toLowerCase();
+
+  if (mark === "failed" || activity === "failed") {
+    return { kind: "failed" };
+  }
+  if (mark && activityMarkTier(mark) === "actionable") {
+    return { kind: "waiting" };
+  }
+  if (activity === "blocked") {
+    return { kind: "waiting" };
+  }
+  if (mark === "working" || activity === "working") {
+    return { kind: "working" };
+  }
+  if (mark === "ready" || activity === "ready") {
+    return { kind: "done" };
+  }
+  const ts = parseTimestamp(session.activityUpdatedAt)
+    ?? parseTimestamp(session.updatedAt)
+    ?? parseTimestamp(session.createdAt)
+    ?? parseTimestamp(workspace?.lastActiveAt);
+  return { kind: "age", timestamp: ts };
+}
+
+/// Prominence rule matching WarrenDesktopSidebarFeedItem.isReceded:
+/// - Selected, working, and waiting cards stay prominent in place.
+/// - `done` and `failed` stay prominent while unread and recede once acknowledged.
+/// - Idle (`age`) cards recede so active work stands out without moving rows.
+export function isFeedItemReceded({ isSelected, statusKind, acknowledgedLifecycle = null }) {
+  if (isSelected) return false;
+  switch (statusKind.kind) {
+    case "working":
+    case "waiting":
+      return false;
+    case "done":
+      return acknowledgedLifecycle === "ready";
+    case "failed":
+      return acknowledgedLifecycle === "failed";
+    default:
+      return true;
+  }
+}
+
+export function matchesFeedQuery(item, rawQuery = "") {
+  const query = String(rawQuery || "").trim().toLowerCase();
+  if (!query) return true;
+  const haystacks = [
+    item.title,
+    item.project?.name,
+    item.workspace?.name,
+    item.workspace?.branch,
+    item.provider,
+  ];
+  return haystacks.some(value => value && String(value).toLowerCase().includes(query));
+}
+
+function sessionSortTimestamp(session, workspace) {
+  return parseTimestamp(session.activityUpdatedAt)
+    ?? parseTimestamp(session.updatedAt)
+    ?? parseTimestamp(session.createdAt)
+    ?? parseTimestamp(workspace?.lastActiveAt)
+    ?? 0;
+}
+
+/// Projects the catalog into Desktop's Session Feed buckets:
+/// - `feed`: live sessions sorted by pinned -> most recent activity -> title
+/// - `settled`: stopped sessions
+/// - `idleWorkspaces`: workspaces with no live sessions, sorted by lastActiveAt desc
+export function buildFeedItems(
+  catalog,
+  { activeSessionID = null, activeWorkspaceID = null, acknowledgments = {}, query = "" } = {},
+) {
+  const feed = [];
+  const settled = [];
+  const liveWorkspaceIDs = new Set();
+
+  const projectsByID = catalog?.projectsByID || new Map();
+  const workspacesByID = new Map((catalog?.workspaces || []).map(w => [w.id, w]));
+
+  for (const session of catalog?.tabs || []) {
+    const workspace = workspacesByID.get(session.workspace) || null;
+    const project = workspace ? projectsByID.get(workspace.project) || null : null;
+    const isStopped = Boolean(session.lifecycle && session.lifecycle !== "running");
+    const isSelected = Boolean(activeSessionID && session.id === activeSessionID);
+    const title = terminalTabTitle(session, workspace || {});
+    const branch = workspace?.branch || workspace?.name || "main";
+    const provider = sessionProvider(session);
+    const statusKind = feedStatusKind(session, workspace);
+    const acknowledgedLifecycle = acknowledgments[session.id] ?? null;
+    const receded = isFeedItemReceded({ isSelected, statusKind, acknowledgedLifecycle });
+    const sortTime = sessionSortTimestamp(session, workspace);
+
+    const item = {
+      id: session.id,
+      session,
+      workspace,
+      project,
+      title,
+      branch,
+      provider,
+      statusKind,
+      isSelected,
+      isReceded: receded,
+      pinned: Boolean(session.pinned),
+      sortTime,
+    };
+
+    if (!isStopped && workspace) {
+      liveWorkspaceIDs.add(workspace.id);
+    }
+    if (!matchesFeedQuery(item, query)) continue;
+    if (isStopped) {
+      settled.push(item);
+    } else {
+      feed.push(item);
+    }
+  }
+
+  const sortFeed = (lhs, rhs) => {
+    if (lhs.pinned !== rhs.pinned) return lhs.pinned ? -1 : 1;
+    if (lhs.sortTime !== rhs.sortTime) return rhs.sortTime - lhs.sortTime;
+    return lhs.title.localeCompare(rhs.title, undefined, { sensitivity: "base" });
+  };
+  feed.sort(sortFeed);
+  settled.sort(sortFeed);
+
+  const idleWorkspaces = [];
+  for (const workspace of catalog?.workspaces || []) {
+    if (liveWorkspaceIDs.has(workspace.id)) continue;
+    const project = projectsByID.get(workspace.project) || null;
+    const item = {
+      id: workspace.id,
+      workspace,
+      project,
+      title: workspace.branch || workspace.name || "main",
+      branch: workspace.branch || workspace.name || "main",
+      isSelected: Boolean(activeWorkspaceID && workspace.id === activeWorkspaceID && !activeSessionID),
+      sortTime: parseTimestamp(workspace.lastActiveAt) ?? parseTimestamp(workspace.createdAt) ?? 0,
+    };
+    if (!matchesFeedQuery(item, query)) continue;
+    idleWorkspaces.push(item);
+  }
+  idleWorkspaces.sort((lhs, rhs) => rhs.sortTime - lhs.sortTime);
+
+  return { feed, settled, idleWorkspaces };
 }

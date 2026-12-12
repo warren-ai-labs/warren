@@ -29,13 +29,22 @@ func (s *Service) metadataLoop(ctx context.Context) {
 }
 
 func (s *Service) refreshMetadata(ctx context.Context) {
+	var active []api.Session
+	s.Store.Read(func(state api.State) {
+		for _, session := range state.Sessions {
+			if session.Lifecycle == "running" {
+				active = append(active, session)
+			}
+		}
+	})
+	if len(active) == 0 {
+		s.metadataCache.prune(nil)
+		return
+	}
 	probeContext, cancel := context.WithTimeout(ctx, metadataProbeTimeout)
 	defer cancel()
-	running := make(map[string]bool)
-	for _, session := range s.Store.Snapshot().Sessions {
-		if session.Lifecycle != "running" {
-			continue
-		}
+	running := make(map[string]bool, len(active))
+	for _, session := range active {
 		running[session.ID] = true
 		if session.Kind == sessionKindBrowser || isACPSession(session) {
 			// A browser has no foreground process to probe. Its live state is
@@ -58,6 +67,26 @@ func (s *Service) refreshMetadata(ctx context.Context) {
 }
 
 func (s *Service) reconcile(ctx context.Context) {
+	var hasRunning bool
+	s.Store.Read(func(state api.State) {
+		for _, session := range state.Sessions {
+			if session.Lifecycle == "running" {
+				hasRunning = true
+				break
+			}
+		}
+	})
+	if !hasRunning {
+		s.outputMu.Lock()
+		hasOutputs := len(s.outputs) > 0
+		s.outputMu.Unlock()
+		s.agentsMu.Lock()
+		hasAgents := len(s.agents) > 0
+		s.agentsMu.Unlock()
+		if !hasOutputs && !hasAgents {
+			return
+		}
+	}
 	probeContext, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
 	running := s.runningSessions(probeContext)
@@ -137,6 +166,10 @@ func (s *Service) reconcile(ctx context.Context) {
 	// was down, or one whose owner was removed, is pruned here; the write only
 	// happens when an arrangement actually changed, so a steady Host does not
 	// rewrite state.json once per tick.
+	currentRev := s.Store.Revision()
+	if s.hasReconciledStoreRev.Load() && s.lastReconciledStoreRev.Load() == currentRev {
+		return
+	}
 	outdated := s.Store.Snapshot()
 	needsPaneGroupReconcile := reconcilePaneGroups(&outdated)
 	needsSupersededRetire := retireSupersededSessions(&outdated)
@@ -147,6 +180,8 @@ func (s *Service) reconcile(ctx context.Context) {
 			return nil
 		})
 	}
+	s.lastReconciledStoreRev.Store(s.Store.Revision())
+	s.hasReconciledStoreRev.Store(true)
 }
 
 // stopMissingAgents closes provider handles whose Session was deleted from

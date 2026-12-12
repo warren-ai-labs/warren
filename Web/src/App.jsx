@@ -10,7 +10,6 @@ import "./style.css";
 import {
   applyRosterDelta,
   buildCatalog,
-  moveInCatalog,
   rosterFromMessage,
   workspaceTabs,
 } from "./catalog.js";
@@ -134,7 +133,6 @@ import {
   EmptyTerminal,
   ContextMenu,
   InstallHint,
-  MobileInbox,
   MobileShell,
   MobileKeys,
   SearchPanel,
@@ -172,7 +170,6 @@ const storageKeys = {
   activeWorkspace: "warren.activeWorkspace",
   activeSession: "warren.activeSession",
   navigationMemory: "warren.navigationMemory",
-  expandedProjects: "warren.expandedProjects",
   fontFamily: "warren.terminalFontFamily",
   fontSize: "warren.terminalFontSize",
   titleTemplate: "warren.terminalTitleTemplate",
@@ -323,7 +320,6 @@ export default function App() {
   // rendered completely.
   const [terminalReadySession, setTerminalReadySession] = useState(null);
   const [hasNewTerminalOutput, setHasNewTerminalOutput] = useState(false);
-  const [expandedProjects, setExpandedProjects] = useState(() => loadSet(storageKeys.expandedProjects));
   const [fontFamily, setFontFamily] = useState(() => localStorage.getItem(storageKeys.fontFamily) || defaultFontFamily);
   const [fontSize, setFontSize] = useState(() => Number(localStorage.getItem(storageKeys.fontSize)) || defaultFontSize);
   const [titleTemplate, setTitleTemplate] = useState(() => localStorage.getItem(storageKeys.titleTemplate) || defaultTitleTemplate);
@@ -373,16 +369,6 @@ export default function App() {
   // says so instead.
   const [credentialAtLaunch] = useState(() => runtime.usesControlPlane || Boolean(runtime.token));
   const [hostReached, setHostReached] = useState(false);
-  // On a phone the app opens on the inbox, unless the link names a target.
-  const [inboxOpen, setInboxOpen] = useState(() => !hasNavigationQuery(window.location.search));
-  const [inboxGrouping, setInboxGrouping] = useState(() => {
-    try {
-      return localStorage.getItem("warren.inbox.grouping") === "project" ? "project" : "status";
-    } catch {
-      return "status";
-    }
-  });
-  const closeInboxOnNextSessionRef = useRef(false);
   const [installHintVisible, setInstallHintVisible] = useState(() => shouldOfferInstallHint({
     standalone: isStandaloneDisplay(),
     appleMobile: isAppleMobileWebKit(),
@@ -575,7 +561,11 @@ export default function App() {
           if (!request("agent.events.history", { streamId: streamID, afterSequence: state.contiguousThrough, beforeSequence, limit: 200 }, resolve, reject)) reject(new Error("Host is disconnected"));
         });
         const events = result.events;
-        if (!events?.length) throw new Error("Host did not return the missing Agent events");
+        if (!events?.length) {
+          const hostHead = Number(result?.headSequence || 0);
+          if (hostHead <= state.contiguousThrough) break;
+          throw new Error("Host did not return the missing Agent events");
+        }
         const next = await persistAgentEvents(streamID, events, {}, namespace);
         if (agentReplicaNamespaceRef.current !== namespace
           || agentConnectionGenerationRef.current !== connectionGeneration) break;
@@ -625,7 +615,6 @@ export default function App() {
   const inputQueueRef = useRef(null);
   const navigationBeforeSettingsRef = useRef(null);
   const autoFocusOnAttachRef = useRef(true);
-  const projectDragRef = useRef(null);
   const agentTurnCompletionTrackerRef = useRef(null);
   const agentCompletionEventsRef = useRef(null);
   const agentCompletionSoundRef = useRef(null);
@@ -2862,14 +2851,6 @@ export default function App() {
       restoreGitUIForWorkspace(nextWorkspaceID);
     }
     setEmptyOverride(null);
-    if (nextWorkspaceID) {
-      const workspace = nextCatalog.workspaces.find(value => value.id === nextWorkspaceID);
-      if (workspace && !projectDragRef.current) {
-        setExpandedProjects(previous => previous.has(workspace.project)
-          ? previous
-          : new Set([...previous, workspace.project]));
-      }
-    }
 
     if (activeTabWasRemoved) {
       state.activeSession = null;
@@ -3838,13 +3819,6 @@ export default function App() {
   }, [activeSession]);
 
   useEffect(() => {
-    if (!selectedWorkspace || projectDragRef.current) return;
-    setExpandedProjects(previous => previous.has(selectedWorkspace.project)
-      ? previous
-      : new Set([...previous, selectedWorkspace.project]));
-  }, [selectedWorkspace]);
-
-  useEffect(() => {
     localStorage.setItem(storageKeys.activeWorkspace, selectedWorkspaceID || "");
   }, [selectedWorkspaceID]);
 
@@ -3947,10 +3921,6 @@ export default function App() {
   }, [navigationMemory]);
 
   useEffect(() => {
-    localStorage.setItem(storageKeys.expandedProjects, JSON.stringify([...expandedProjects]));
-  }, [expandedProjects]);
-
-  useEffect(() => {
     localStorage.setItem(storageKeys.fontFamily, fontFamily);
     localStorage.setItem(storageKeys.fontSize, String(fontSize));
   }, [fontFamily, fontSize]);
@@ -4032,39 +4002,6 @@ export default function App() {
     if (isStandaloneDisplay()) requestPersistentStorage();
   }, []);
 
-  const changeInboxGrouping = useCallback(value => {
-    setInboxGrouping(value);
-    try {
-      localStorage.setItem("warren.inbox.grouping", value);
-    } catch {
-      // The grouping is a convenience; losing it costs one tap.
-    }
-  }, []);
-
-  const openSessionFromInbox = useCallback((workspaceID, sessionID) => {
-    if (!workspaceID) return;
-    chooseWorkspace(workspaceID, sessionID);
-    setInboxOpen(false);
-  }, [chooseWorkspace]);
-
-  // A Session started from the inbox opens once the Host has created it; a
-  // cancelled picker leaves the inbox where it was.
-  const newSessionFromInbox = useCallback(() => {
-    if (!selectedWorkspaceID && catalog.workspaces[0]) chooseWorkspace(catalog.workspaces[0].id);
-    closeInboxOnNextSessionRef.current = true;
-    openSessionSheet();
-  }, [catalog.workspaces, chooseWorkspace, openSessionSheet, selectedWorkspaceID]);
-
-  useEffect(() => {
-    if (!closeInboxOnNextSessionRef.current || !creatingSessionKind) return;
-    closeInboxOnNextSessionRef.current = false;
-    setInboxOpen(false);
-  }, [creatingSessionKind]);
-
-  useEffect(() => {
-    if (!sessionSheetOpen && !creatingSessionKind) closeInboxOnNextSessionRef.current = false;
-  }, [creatingSessionKind, sessionSheetOpen]);
-
   const dismissInstallHint = useCallback(() => {
     writeInstallHintDismissedAt();
     setInstallHintVisible(false);
@@ -4104,15 +4041,6 @@ export default function App() {
       setConnectionStatus({ message: "unauthorized", online: false });
       throw error;
     }
-  }, []);
-
-  const toggleProject = useCallback(projectID => {
-    setExpandedProjects(previous => {
-      const next = new Set(previous);
-      if (next.has(projectID)) next.delete(projectID);
-      else next.add(projectID);
-      return next;
-    });
   }, []);
 
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
@@ -4446,33 +4374,6 @@ export default function App() {
     }));
   }, [deleteSession, openTerminalSearch, renameSession, setGitOpenState, showContextMenu, toggleSessionPin]);
 
-  const beginProjectDrag = useCallback(previousExpanded => {
-    projectDragRef.current = { previousExpanded };
-    setExpandedProjects(new Set());
-  }, []);
-
-  const endProjectDrag = useCallback(() => {
-    const previous = projectDragRef.current?.previousExpanded;
-    projectDragRef.current = null;
-    if (previous) setExpandedProjects(previous);
-  }, []);
-
-  const moveProject = useCallback((projectID, beforeProjectID) => {
-    request("project.move", {
-      id: projectID,
-      ...(beforeProjectID ? { before: beforeProjectID } : {}),
-    });
-    setCatalog(current => moveInCatalog(current, "projects", projectID, beforeProjectID));
-  }, [request]);
-
-  const moveWorkspace = useCallback((workspaceID, beforeWorkspaceID) => {
-    request("workspace.move", {
-      id: workspaceID,
-      ...(beforeWorkspaceID ? { before: beforeWorkspaceID } : {}),
-    });
-    setCatalog(current => moveInCatalog(current, "workspaces", workspaceID, beforeWorkspaceID));
-  }, [request]);
-
   const openSettings = useCallback(() => {
     navigationBeforeSettingsRef.current = captureNavigationPosition(appStateRef.current);
     setSearchOpen(false);
@@ -4549,7 +4450,6 @@ export default function App() {
 
   const chooseSearchWorkspace = useCallback(workspaceID => {
     closeSearch();
-    setInboxOpen(false);
     chooseWorkspace(workspaceID);
   }, [chooseWorkspace, closeSearch]);
 
@@ -4569,7 +4469,6 @@ export default function App() {
     if (target.kind === "session") {
       if (!target.workspace) return;
       closeSearch();
-      setInboxOpen(false);
       chooseWorkspace(target.workspace, target.id);
       return;
     }
@@ -4658,31 +4557,14 @@ export default function App() {
   catalogSessionsRef.current = catalog?.sessions;
   const agentSessionExists = useCallback(sessionID => Boolean(catalogSessionsRef.current?.get?.(sessionID)), []);
   const handleNewSession = useCallback(() => openSessionSheet(), [openSessionSheet]);
-  // Stable navigation props, so the memoized Sidebar and TopBar skip the
-  // renders driven by terminal output and Agent batches. Each workspace's
-  // tabs are derived once per catalog.
-  const tabsForWorkspace = useMemo(() => {
-    const cache = new Map();
-    return workspaceID => {
-      if (!cache.has(workspaceID)) cache.set(workspaceID, workspaceTabs(catalog, workspaceID));
-      return cache.get(workspaceID);
-    };
-  }, [catalog]);
   const openSessionFromSidebar = useCallback((workspaceID, sessionID) => {
-    setInboxOpen(false);
     chooseWorkspace(workspaceID, sessionID);
   }, [chooseWorkspace]);
   const chooseWorkspaceFromSidebar = useCallback(workspaceID => {
-    setInboxOpen(false);
     chooseWorkspace(workspaceID);
   }, [chooseWorkspace]);
   const openWorkspaceFromSidebar = useCallback(workspaceID => {
-    setInboxOpen(false);
     openWorkspace(workspaceID);
-  }, [openWorkspace]);
-  const openNewSessionInWorkspace = useCallback(workspaceID => {
-    setInboxOpen(false);
-    openWorkspace(workspaceID, true);
   }, [openWorkspace]);
   const openSearchPanel = useCallback(() => setSearchOpen(true), []);
   const toggleGitPanel = useCallback(() => setGitOpenState(open => !open), [setGitOpenState]);
@@ -4910,24 +4792,15 @@ export default function App() {
           activeWorkspace={selectedWorkspaceID}
           activeSession={activeSession}
           hostName={hostName}
+          connection={connectionView}
           onOpenSession={openSessionFromSidebar}
           onSessionContextMenu={sessionContextMenu}
-          expandedProjects={expandedProjects}
-          tabsForWorkspace={tabsForWorkspace}
-          connection={connectionView}
-          onToggleProject={toggleProject}
           onChooseWorkspace={chooseWorkspaceFromSidebar}
           onOpenWorkspace={openWorkspaceFromSidebar}
-          onNewSessionInWorkspace={openNewSessionInWorkspace}
           onNewSession={handleNewSession}
           onOpenSearch={openSearchPanel}
           onOpenSettings={openSettings}
-          onProjectContextMenu={projectContextMenu}
           onWorkspaceContextMenu={workspaceContextMenu}
-          onMoveProject={moveProject}
-          onMoveWorkspace={moveWorkspace}
-          onBeginProjectDrag={beginProjectDrag}
-          onEndProjectDrag={endProjectDrag}
           creatingWorkspaceIDs={creatingWorkspaceIDs}
           creatingSession={Boolean(creatingSessionKind)}
         />
@@ -4951,7 +4824,6 @@ export default function App() {
               onSessionContextMenu={sessionContextMenu}
               pendingSessionID={pendingSessionID}
               creatingSession={Boolean(creatingSessionKind)}
-              onBack={() => setInboxOpen(true)}
             />
           ) : (
             <>
@@ -5085,25 +4957,6 @@ export default function App() {
             )}
           </section>
           {!agentViewActive && <MobileKeys onInput={sendInput} />}
-          {isMobile && (
-            <MobileInbox
-              open={inboxOpen}
-              catalog={catalog}
-              hostName={hostName}
-              connection={connectionView}
-              activeSession={activeSession}
-              grouping={inboxGrouping}
-              onGroupingChange={changeInboxGrouping}
-              onOpenMenu={openDrawer}
-              onOpenSession={openSessionFromInbox}
-              onNewSession={newSessionFromInbox}
-              onOpenSearch={openSearchPanel}
-              onOpenSettings={openSettings}
-              onSessionContextMenu={sessionContextMenu}
-              creatingSession={Boolean(creatingSessionKind)}
-              installHint={installHintVisible ? <InstallHint inline onDismiss={dismissInstallHint} /> : null}
-            />
-          )}
         </main>
         {gitOpen && (!isMobile || !fileView) && (
           <GitPanel

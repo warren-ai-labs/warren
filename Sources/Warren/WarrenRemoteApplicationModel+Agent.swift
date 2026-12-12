@@ -14,6 +14,22 @@ import WarrenProtocol
 import WarrenClientCore
 import WarrenTransport
 
+protocol WarrenAgentStreamTransport: AnyObject, Sendable {
+    func subscribeAgentEvents(
+        streamID: String,
+        afterSequence: UInt64,
+        limit: Int
+    ) async throws -> WarrenRemoteAgentEventsSubscriptionResult
+    func agentEventsHistory(
+        streamID: String,
+        afterSequence: UInt64?,
+        beforeSequence: UInt64?,
+        limit: Int
+    ) async throws -> WarrenRemoteAgentEventsHistoryResult
+}
+
+extension WarrenRemoteClient: WarrenAgentStreamTransport {}
+
 extension WarrenRemoteApplicationModel {
     /// person opened is still open when they come back.
     func inspector(for workspace: Workspace) -> WarrenInspectorModel {
@@ -148,7 +164,7 @@ extension WarrenRemoteApplicationModel {
               feed.seededStreamID != streamID else { return }
         feed.seededStreamID = streamID
         Task { @MainActor [weak feed] in
-            let cached = await WarrenAgentEventStore.shared.loadRecentEvents(
+            let cached = await self.agentEventStore.loadRecentEvents(
                 namespace: namespace,
                 streamID: streamID,
                 limit: 2000
@@ -2807,7 +2823,9 @@ extension WarrenRemoteApplicationModel {
     }
 
     func applyAgentProjection(_ status: AgentStatus, for sessionID: TerminalSessionID) {
-            conversationFeeds[sessionID]?.status = status
+            if let feed = conversationFeeds[sessionID], feed.status != status {
+                feed.status = status
+            }
             drainConversationQueue(sessionID)
             let previousActivity = lastObservedActivityBySessionID[sessionID]
             lastObservedActivityBySessionID[sessionID] = status.activity
@@ -3037,20 +3055,23 @@ extension WarrenRemoteApplicationModel {
         agentInteractionEventsByStreamID = agentInteractionEventsByStreamID.filter { activeStreamIDs.contains($0.key) }
         agentOpenDecisionByStreamID = agentOpenDecisionByStreamID.filter { activeStreamIDs.contains($0.key) }
         publishPendingDecisions()
-        await WarrenAgentEventStore.shared.purgeOrphanStreams(
+        await agentEventStore.purgeOrphanStreams(
             namespace: namespace,
             activeStreamIDs: activeStreamIDs
         )
+        let generation = agentConnectionGeneration
         for streamID in activeStreamIDs
             where !agentSubscribedStreamIDs.contains(streamID)
                 && !agentQuarantinedStreamIDs.contains(streamID) {
+            agentRetryTasks.removeValue(forKey: streamID)?.cancel()
             agentSubscribedStreamIDs.insert(streamID)
             let task = Task { @MainActor [weak self] in
                 defer { self?.agentSubscriptionTasks.removeValue(forKey: streamID) }
                 await self?.bootstrapAgentStream(
                     streamID: streamID,
                     namespace: namespace,
-                    wire: wire
+                    wire: wire,
+                    generation: generation
                 )
             }
             agentSubscriptionTasks[streamID] = task
@@ -3092,42 +3113,59 @@ extension WarrenRemoteApplicationModel {
     func receiveAgentEvents(
         _ events: [WarrenRemoteAgentEvent],
         streamID: String,
-        using wire: WarrenRemoteClient?
+        using wire: (any WarrenAgentStreamTransport)?
     ) async {
         guard let namespace = agentNamespace,
               let wire,
               agentSessionByStreamID[streamID] != nil,
               !agentQuarantinedStreamIDs.contains(streamID) else { return }
+        let generation = agentConnectionGeneration
         do {
-            _ = try await WarrenAgentEventStore.shared.saveEvents(
+            let saved = try await agentEventStore.saveEvents(
                 events,
                 namespace: namespace,
                 streamID: streamID
             )
+            guard isCurrentAgentStream(streamID: streamID, namespace: namespace, generation: generation) else { return }
             await projectAgentEvents(events, streamID: streamID)
-            await recoverAgentGapIfNeeded(streamID: streamID, namespace: namespace, wire: wire)
+            if saved.contiguousThrough < saved.headSequence {
+                await recoverAgentGapIfNeeded(
+                    streamID: streamID,
+                    namespace: namespace,
+                    wire: wire,
+                    generation: generation
+                )
+            }
         } catch {
-            quarantineAgentStream(streamID: streamID, error: error)
+            handleAgentStreamError(
+                error,
+                streamID: streamID,
+                namespace: namespace,
+                wire: wire,
+                generation: generation
+            )
         }
     }
 
     func bootstrapAgentStream(
         streamID: String,
         namespace: WarrenAgentEventStore.Namespace,
-        wire: WarrenRemoteClient
+        wire: any WarrenAgentStreamTransport,
+        generation: UInt64? = nil
     ) async {
-        guard agentNamespace == namespace,
-              agentSessionByStreamID[streamID] != nil else { return }
+        let generation = generation ?? agentConnectionGeneration
+        guard isCurrentAgentStream(streamID: streamID, namespace: namespace, generation: generation) else { return }
         do {
-            var state = await WarrenAgentEventStore.shared.syncState(
+            var state = await agentEventStore.syncState(
                 namespace: namespace,
                 streamID: streamID
             )
-            let cached = await WarrenAgentEventStore.shared.loadRecentEvents(
+            let cached = await agentEventStore.loadRecentEvents(
                 namespace: namespace,
                 streamID: streamID,
                 limit: 100
             )
+            guard isCurrentAgentStream(streamID: streamID, namespace: namespace, generation: generation) else { return }
             if let retained = state?.retainedFromSequence {
                 seedAgentProjectionBoundary(streamID: streamID, retainedFromSequence: retained)
             }
@@ -3140,11 +3178,12 @@ extension WarrenRemoteApplicationModel {
                 )
             }
 
+            var requestedAfter = state?.contiguousThrough ?? 0
             var result: WarrenRemoteAgentEventsSubscriptionResult
             do {
                 result = try await wire.subscribeAgentEvents(
                     streamID: streamID,
-                    afterSequence: state?.contiguousThrough ?? 0,
+                    afterSequence: requestedAfter,
                     limit: 500
                 )
             } catch {
@@ -3154,25 +3193,50 @@ extension WarrenRemoteApplicationModel {
                     namespace: namespace,
                     streamID: streamID
                 )
+                guard isCurrentAgentStream(streamID: streamID, namespace: namespace, generation: generation) else { return }
                 applyAgentCheckpoint(
                     sequence: boundary.checkpoint,
                     state: boundary.state,
                     streamID: streamID
                 )
+                requestedAfter = state?.contiguousThrough ?? 0
                 result = try await wire.subscribeAgentEvents(
                     streamID: streamID,
-                    afterSequence: state?.contiguousThrough ?? 0,
+                    afterSequence: requestedAfter,
                     limit: 500
                 )
             }
-            _ = try await WarrenAgentEventStore.shared.saveEvents(
+            guard isCurrentAgentStream(streamID: streamID, namespace: namespace, generation: generation) else { return }
+
+            // If the Host's stream head moved behind our cached cursor (for
+            // example after a Host journal reset/restart), clear the stale
+            // local replica and re-subscribe from the Host's current state
+            // rather than flagging an integrity failure.
+            let localHighest = max(state?.contiguousThrough ?? 0, cached.map(\.sequence).max() ?? 0)
+            if (requestedAfter > 0 && result.headSequence < requestedAfter)
+                || (result.events.isEmpty && localHighest > result.headSequence) {
+                await resetLocalAgentStream(streamID: streamID, namespace: namespace)
+                guard isCurrentAgentStream(streamID: streamID, namespace: namespace, generation: generation) else { return }
+                requestedAfter = 0
+                result = try await wire.subscribeAgentEvents(
+                    streamID: streamID,
+                    afterSequence: 0,
+                    limit: 500
+                )
+                guard isCurrentAgentStream(streamID: streamID, namespace: namespace, generation: generation) else { return }
+            }
+
+            let savedState = try await agentEventStore.saveEvents(
                 result.events,
                 namespace: namespace,
                 streamID: streamID,
+                headSequence: result.headSequence,
                 checkpointSequence: result.checkpoint.sequence,
                 checkpoint: result.checkpoint.state,
-                retainedFromSequence: result.retainedFromSequence
+                retainedFromSequence: result.retainedFromSequence,
+                seedContiguousWindow: requestedAfter == 0 && !result.events.isEmpty
             )
+            guard isCurrentAgentStream(streamID: streamID, namespace: namespace, generation: generation) else { return }
             await projectAgentEvents(result.events, streamID: streamID)
             // State older than the replica's window: the selectors, plan,
             // and context the Conversation shows however far back they were set.
@@ -3193,45 +3257,158 @@ extension WarrenRemoteApplicationModel {
                 state: result.checkpoint.state,
                 streamID: streamID
             )
-            await recoverAgentGapIfNeeded(streamID: streamID, namespace: namespace, wire: wire)
+            agentRetryAttemptsByStreamID.removeValue(forKey: streamID)
+            if savedState.contiguousThrough < savedState.headSequence {
+                await recoverAgentGapIfNeeded(
+                    streamID: streamID,
+                    namespace: namespace,
+                    wire: wire,
+                    generation: generation
+                )
+            }
         } catch {
-            quarantineAgentStream(streamID: streamID, error: error)
+            handleAgentStreamError(
+                error,
+                streamID: streamID,
+                namespace: namespace,
+                wire: wire,
+                generation: generation
+            )
         }
     }
 
     func recoverAgentGapIfNeeded(
         streamID: String,
         namespace: WarrenAgentEventStore.Namespace,
-        wire: WarrenRemoteClient
+        wire: any WarrenAgentStreamTransport,
+        generation: UInt64? = nil
     ) async {
-        guard let state = await WarrenAgentEventStore.shared.syncState(
+        let generation = generation ?? agentConnectionGeneration
+        guard isCurrentAgentStream(streamID: streamID, namespace: namespace, generation: generation),
+              !agentQuarantinedStreamIDs.contains(streamID) else { return }
+        if let existing = agentGapRecoveryTasks[streamID] {
+            await existing.value
+            return
+        }
+        let task = Task { @MainActor [weak self] in
+            defer { self?.agentGapRecoveryTasks.removeValue(forKey: streamID) }
+            await self?.runAgentGapRecovery(
+                streamID: streamID,
+                namespace: namespace,
+                wire: wire,
+                generation: generation
+            )
+        }
+        agentGapRecoveryTasks[streamID] = task
+        await task.value
+    }
+
+    private func runAgentGapRecovery(
+        streamID: String,
+        namespace: WarrenAgentEventStore.Namespace,
+        wire: any WarrenAgentStreamTransport,
+        generation: UInt64
+    ) async {
+        guard let initialState = await agentEventStore.syncState(
             namespace: namespace,
             streamID: streamID
-        ), state.contiguousThrough < state.headSequence else { return }
-        var after = state.contiguousThrough
-        var boundaryBefore: UInt64 = 0
-        while !Task.isCancelled {
+        ), initialState.contiguousThrough < initialState.headSequence else { return }
+        var after = initialState.contiguousThrough
+        var emptyGapRetries = 0
+        var didResetStaleStream = false
+        while isCurrentAgentStream(streamID: streamID, namespace: namespace, generation: generation) {
             do {
                 let page = try await wire.agentEventsHistory(
                     streamID: streamID,
                     afterSequence: after,
-                    beforeSequence: boundaryBefore == 0 ? nil : boundaryBefore,
+                    beforeSequence: nil,
                     limit: 500
                 )
-                guard !page.events.isEmpty else {
-                    throw WarrenRemoteClientError.requestFailed("Host returned an empty Agent history page while a gap remained.")
+                guard isCurrentAgentStream(streamID: streamID, namespace: namespace, generation: generation) else { return }
+                if page.events.isEmpty {
+                    // Case 1: Host confirms there are no events past `after`.
+                    // Reconcile stale local metadata (or reset if Host head
+                    // dropped below our local cursor) without notifying.
+                    if page.headSequence <= after {
+                        if page.headSequence < after && !didResetStaleStream {
+                            await resetLocalAgentStream(streamID: streamID, namespace: namespace)
+                            didResetStaleStream = true
+                            guard page.headSequence > 0 else { return }
+                            after = 0
+                            continue
+                        }
+                        _ = try await agentEventStore.saveEvents(
+                            [],
+                            namespace: namespace,
+                            streamID: streamID,
+                            headSequence: page.headSequence,
+                            retainedFromSequence: page.retainedFromSequence
+                        )
+                        return
+                    }
+
+                    // Case 2: Host retained prefix moved ahead of `after`.
+                    if let retained = page.retainedFromSequence, retained > after + 1 {
+                        _ = try await agentEventStore.installHistoryBoundary(
+                            namespace: namespace,
+                            streamID: streamID,
+                            retainedFromSequence: retained,
+                            headSequence: page.headSequence,
+                            checkpointSequence: page.headSequence,
+                            checkpoint: nil
+                        )
+                        after = retained - 1
+                        emptyGapRetries = 0
+                        continue
+                    }
+
+                    // Case 3: Host reports head > after yet returned an empty
+                    // page. Retry briefly in case the Host journal was in flux,
+                    // then try one clean reset from after=0 before failing.
+                    if emptyGapRetries < 2 {
+                        emptyGapRetries += 1
+                        try await Task.sleep(nanoseconds: UInt64(emptyGapRetries) * 200_000_000)
+                        continue
+                    }
+                    if !didResetStaleStream {
+                        await resetLocalAgentStream(streamID: streamID, namespace: namespace)
+                        didResetStaleStream = true
+                        emptyGapRetries = 0
+                        after = 0
+                        continue
+                    }
+                    throw WarrenRemoteClientError.requestFailed(
+                        "Host returned an empty Agent history page while a gap remained."
+                    )
                 }
-                _ = try await WarrenAgentEventStore.shared.saveEvents(
+
+                emptyGapRetries = 0
+                let saved = try await agentEventStore.saveEvents(
                     page.events,
                     namespace: namespace,
                     streamID: streamID,
-                    retainedFromSequence: page.retainedFromSequence
+                    headSequence: page.headSequence,
+                    retainedFromSequence: page.retainedFromSequence,
+                    seedContiguousWindow: after == 0
                 )
+                guard isCurrentAgentStream(streamID: streamID, namespace: namespace, generation: generation) else { return }
                 await projectAgentEvents(page.events, streamID: streamID)
+                if saved.contiguousThrough >= saved.headSequence {
+                    break
+                }
+                if after == 0 {
+                    // `afterSequence == 0` queries the newest page in reverse;
+                    // `page.hasMore` means older rows before the window, not
+                    // newer rows after `last`. Only continue forward if rows
+                    // are still missing between `saved.contiguousThrough` and
+                    // `saved.headSequence`.
+                    guard saved.contiguousThrough > 0 else { break }
+                    after = saved.contiguousThrough
+                    continue
+                }
                 guard let last = page.events.map(\.sequence).max(), last > after else { break }
-                after = last
-                if !page.hasMore { break }
-                boundaryBefore = 0
+                after = max(last, saved.contiguousThrough)
+                if !page.hasMore && after >= page.headSequence { break }
             } catch {
                 if let boundary = agentHistoryBoundary(from: error) {
                     do {
@@ -3240,6 +3417,7 @@ extension WarrenRemoteApplicationModel {
                             namespace: namespace,
                             streamID: streamID
                         )
+                        guard isCurrentAgentStream(streamID: streamID, namespace: namespace, generation: generation) else { return }
                         applyAgentCheckpoint(
                             sequence: boundary.checkpoint,
                             state: boundary.state,
@@ -3248,16 +3426,141 @@ extension WarrenRemoteApplicationModel {
                         after = boundary.retainedFrom > 0
                             ? boundary.retainedFrom - 1
                             : boundary.checkpoint
-                        boundaryBefore = 0
+                        emptyGapRetries = 0
                         continue
                     } catch {
-                        quarantineAgentStream(streamID: streamID, error: error)
+                        handleAgentStreamError(
+                            error,
+                            streamID: streamID,
+                            namespace: namespace,
+                            wire: wire,
+                            generation: generation
+                        )
                     }
                 } else {
-                    quarantineAgentStream(streamID: streamID, error: error)
+                    handleAgentStreamError(
+                        error,
+                        streamID: streamID,
+                        namespace: namespace,
+                        wire: wire,
+                        generation: generation
+                    )
                 }
                 return
             }
+        }
+    }
+
+    private func isCurrentAgentStream(
+        streamID: String,
+        namespace: WarrenAgentEventStore.Namespace,
+        generation: UInt64
+    ) -> Bool {
+        !Task.isCancelled
+            && agentConnectionGeneration == generation
+            && agentNamespace == namespace
+            && agentSessionByStreamID[streamID] != nil
+    }
+
+    private func resetLocalAgentStream(
+        streamID: String,
+        namespace: WarrenAgentEventStore.Namespace
+    ) async {
+        await agentEventStore.clearStream(namespace: namespace, streamID: streamID)
+        agentProjectionSequenceByStreamID.removeValue(forKey: streamID)
+        agentPendingProjectionByStreamID.removeValue(forKey: streamID)
+        agentCurrentStepByStreamID.removeValue(forKey: streamID)
+        agentTurnByStreamID.removeValue(forKey: streamID)
+        agentTurnStepsByStreamID.removeValue(forKey: streamID)
+        agentPlanByStreamID.removeValue(forKey: streamID)
+        agentContextByStreamID.removeValue(forKey: streamID)
+        agentSubagentsByStreamID.removeValue(forKey: streamID)
+        agentInteractionEventsByStreamID.removeValue(forKey: streamID)
+        agentOpenDecisionByStreamID.removeValue(forKey: streamID)
+        conversationStateEventsByStreamID.removeValue(forKey: streamID)
+        if let sessionID = agentSessionByStreamID[streamID] {
+            conversationFeeds[sessionID]?.reset(streamID: streamID)
+        }
+    }
+
+    private func handleAgentStreamError(
+        _ error: Error,
+        streamID: String,
+        namespace: WarrenAgentEventStore.Namespace,
+        wire: any WarrenAgentStreamTransport,
+        generation: UInt64
+    ) {
+        if error is CancellationError { return }
+        guard isCurrentAgentStream(streamID: streamID, namespace: namespace, generation: generation) else { return }
+        if Self.isTransientAgentStreamError(error) {
+            agentSubscribedStreamIDs.remove(streamID)
+            scheduleAgentStreamRetry(
+                streamID: streamID,
+                namespace: namespace,
+                wire: wire,
+                generation: generation
+            )
+            return
+        }
+        quarantineAgentStream(streamID: streamID, error: error)
+    }
+
+    nonisolated static func isTransientAgentStreamError(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if error is URLError { return true }
+        if let storeError = error as? WarrenAgentEventStoreError {
+            if case .unavailable = storeError { return true }
+            return false
+        }
+        if let clientError = error as? WarrenRemoteClientError {
+            switch clientError {
+            case .notConnected, .closed, .hostOffline, .requestTimedOut:
+                return true
+            case .requestFailed(let message), .requestFailedWithCode(_, let message, _):
+                let lower = message.lowercased()
+                return lower.contains("not found")
+                    || lower.contains("disconnected")
+                    || lower.contains("closed")
+                    || lower.contains("timeout")
+                    || lower.contains("timed out")
+                    || lower.contains("canceled")
+                    || lower.contains("cancelled")
+            default:
+                return false
+            }
+        }
+        return false
+    }
+
+    private func scheduleAgentStreamRetry(
+        streamID: String,
+        namespace: WarrenAgentEventStore.Namespace,
+        wire: any WarrenAgentStreamTransport,
+        generation: UInt64
+    ) {
+        guard agentRetryTasks[streamID] == nil else { return }
+        let attempt = (agentRetryAttemptsByStreamID[streamID] ?? 0) + 1
+        guard attempt <= 5 else { return }
+        agentRetryAttemptsByStreamID[streamID] = attempt
+        let delaySeconds = min(4.0, 0.5 * pow(2.0, Double(attempt - 1)))
+        agentRetryTasks[streamID] = Task { @MainActor [weak self] in
+            defer { self?.agentRetryTasks.removeValue(forKey: streamID) }
+            try? await Task.sleep(nanoseconds: UInt64(delaySeconds * 1_000_000_000))
+            guard let self,
+                  self.isCurrentAgentStream(streamID: streamID, namespace: namespace, generation: generation),
+                  !self.agentSubscribedStreamIDs.contains(streamID),
+                  !self.agentQuarantinedStreamIDs.contains(streamID) else { return }
+            self.agentSubscribedStreamIDs.insert(streamID)
+            let task = Task { @MainActor [weak self] in
+                defer { self?.agentSubscriptionTasks.removeValue(forKey: streamID) }
+                await self?.bootstrapAgentStream(
+                    streamID: streamID,
+                    namespace: namespace,
+                    wire: wire,
+                    generation: generation
+                )
+            }
+            self.agentSubscriptionTasks[streamID] = task
         }
     }
 
@@ -3729,12 +4032,14 @@ extension WarrenRemoteApplicationModel {
     }
 
     func quarantineAgentStream(streamID: String, error: Error) {
-        agentQuarantinedStreamIDs.insert(streamID)
+        guard agentQuarantinedStreamIDs.insert(streamID).inserted else { return }
         agentSubscribedStreamIDs.remove(streamID)
+        agentRetryTasks.removeValue(forKey: streamID)?.cancel()
         let detail = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
         addNotice(
             title: "Agent stream paused",
-            message: detail.isEmpty ? "Agent stream (streamID) failed its integrity check." : detail
+            message: detail.isEmpty ? "Agent stream \(streamID) failed its integrity check." : detail,
+            kind: .warning
         )
     }
 
@@ -3770,7 +4075,7 @@ extension WarrenRemoteApplicationModel {
         namespace: WarrenAgentEventStore.Namespace,
         streamID: String
     ) async throws -> WarrenAgentEventStore.SyncState {
-        try await WarrenAgentEventStore.shared.installHistoryBoundary(
+        try await agentEventStore.installHistoryBoundary(
             namespace: namespace,
             streamID: streamID,
             retainedFromSequence: boundary.retainedFrom,
@@ -3876,14 +4181,20 @@ extension WarrenRemoteApplicationModel {
         }
         let liveProjectIDs = Set(projects.map(\.id))
         let liveWorkspaceIDs = Set(workspaces.map(\.id))
-        deletingProjectIDs = Self.reconcileDeletionIDs(
+        let nextDeletingProjectIDs = Self.reconcileDeletionIDs(
             deletingProjectIDs,
             against: liveProjectIDs
         )
-        deletingWorkspaceIDs = Self.reconcileDeletionIDs(
+        if nextDeletingProjectIDs != deletingProjectIDs {
+            deletingProjectIDs = nextDeletingProjectIDs
+        }
+        let nextDeletingWorkspaceIDs = Self.reconcileDeletionIDs(
             deletingWorkspaceIDs,
             against: liveWorkspaceIDs
         )
+        if nextDeletingWorkspaceIDs != deletingWorkspaceIDs {
+            deletingWorkspaceIDs = nextDeletingWorkspaceIDs
+        }
         // Pane groups are Host state, so the projection carries them verbatim:
         // the client renders the arrangement the Host owns instead of keeping a
         // device-local copy that no other client can see.

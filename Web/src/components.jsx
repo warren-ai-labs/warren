@@ -10,8 +10,7 @@ import { createSearch, fieldRole, highlightSegments } from "./search.js";
 import { acpProviders } from "./conversation.js";
 import { placeMenu } from "./contextmenu.js";
 import { sessionProvider } from "./search.js";
-import { branchParts, identityTint, monogram, partitionWorkspaces, projectBands, projectLastActiveAt, sessionRowSummary } from "./sidebar.js";
-import { inboxSections, inboxSummary } from "./inbox.js";
+import { buildFeedItems, formatRelativeAge, identityTint, monogram } from "./sidebar.js";
 import {
   activityMarkIsAnimated,
   activityMarkLabel,
@@ -50,8 +49,6 @@ const agentChatIcon = <KubaiIcon name="message-square" />;
 const folderIcon = <KubaiIcon name="folder" />;
 
 const pinIcon = <KubaiIcon name="pin" />;
-
-const mergeIcon = <KubaiIcon name="git-pull-request" />;
 
 const moreIcon = <KubaiIcon name="more-horizontal" />;
 
@@ -348,25 +345,6 @@ export function SessionStatusDot({ session }) {
   return <ProgramStatusDot programStatus={session?.programStatus} />;
 }
 
-function mergedBadgeTitle(tabs, acknowledgments) {
-  const count = tabs.length;
-  const parts = ["Merged to default branch"];
-  if (count) parts.push(`${count} active`);
-  const activity = activityMarkWord(highestMark(tabs, acknowledgments));
-  if (activity) parts.push(activity);
-  return parts.join(" · ");
-}
-
-export function MergedBadge({ tabs = [] }) {
-  const acknowledgments = useContext(ActivityAcknowledgmentsContext);
-  const label = mergedBadgeTitle(tabs, acknowledgments);
-  return (
-    <span className="merge-badge" data-tooltip={label} aria-label={label} role="img">
-      {mergeIcon}
-    </span>
-  );
-}
-
 /**
  * The tile each Session kind wears, matching the Desktop's app icons: the
  * brand's mark in white on a tile of the brand's colour. Marks drawn in more
@@ -398,102 +376,88 @@ function SessionPresetIcon({ kind }) {
   );
 }
 
-const foldStorageKeys = {
-  idleWorktrees: "warren.sidebar.idleWorktrees",
-  inactiveProjects: "warren.sidebar.inactiveProjects",
-};
-
-/// The folds this browser last left open, so a reload lands on the same tree.
-function readRevealedFold(key) {
-  try {
-    const stored = JSON.parse(localStorage.getItem(key) || "[]");
-    return new Set(Array.isArray(stored) ? stored.filter(value => typeof value === "string") : []);
-  } catch {
-    return new Set();
+function FeedStatusBadge({ statusKind }) {
+  switch (statusKind.kind) {
+    case "done":
+      return (
+        <span className="feed-status feed-status-done">
+          <KubaiIcon name="circle-check" className="feed-status-icon" />
+          <span>Done</span>
+        </span>
+      );
+    case "waiting":
+      return (
+        <span className="feed-status feed-status-waiting">
+          <KubaiIcon name="circle-dot-dashed" className="feed-status-icon" />
+          <span>Waiting</span>
+        </span>
+      );
+    case "working":
+      return (
+        <span className="feed-status feed-status-working">
+          <KubaiIcon name="circle-dashed" className="feed-status-icon spin" />
+          <span>Working</span>
+        </span>
+      );
+    case "failed":
+      return (
+        <span className="feed-status feed-status-failed">
+          <KubaiIcon name="circle-alert" className="feed-status-icon" />
+          <span>Failed</span>
+        </span>
+      );
+    default: {
+      const label = formatRelativeAge(statusKind.timestamp);
+      return label ? <span className="feed-status feed-status-age">{label}</span> : null;
+    }
   }
 }
 
-function writeRevealedFold(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify([...value]));
-  } catch {
-    // Private browsing may refuse storage; the fold then starts closed.
-  }
-}
-
-/// A Session under its Workspace, on the Desktop's grid: the app tile in the
-/// 18px icon column with its status dot on the corner, then the title and,
-/// when there is something to say, a second line. State only changes colour;
-/// a row keeps its height.
-function SidebarSessionRow({ session, workspace, active, acknowledgedLifecycle, onOpen, onContextMenu }) {
-  const summary = sessionRowSummary(session);
-  const mark = resolveDrawnActivityMark(session.agentStatus, acknowledgedLifecycle)
-    || resolveProgramStatusMark(session.programStatus);
-  // Working, waiting, failed, or done and not yet seen: the title steps up a
-  // tier so the rows that want something stand out of a long list.
-  const live = Boolean(mark && mark !== "exited");
-  const lineTone = { attention: "ask", danger: "fail", live: "work" }[summary.tone] || (live ? "lively" : "rest");
-  const title = terminalTabTitle(session, workspace);
-  const cjkRe = /[\u1100-\u115F\u2E80-\u2FDF\u2FF0-\u2FFF\u3000-\u303F\u3041-\u30FF\u3100-\u312F\u3130-\u318F\u31A0-\u31BF\u3400-\u4DBF\u4E00-\u9FFF\uA960-\uA97F\uAC00-\uD7FF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/;
+function SidebarFeedCard({ item, onSelect, onContextMenu }) {
+  const emphasized = item.isSelected || !item.isReceded;
   return (
     <button
       type="button"
-      className={`session-row${active ? " active" : ""}${live ? " live" : ""}${summary.text ? " two" : ""}`}
-      aria-current={active ? "page" : undefined}
-      onClick={onOpen}
+      className={`feed-card${item.isSelected ? " active" : ""}${item.isReceded ? " receded" : ""}`}
+      aria-current={item.isSelected ? "page" : undefined}
+      onClick={onSelect}
       onContextMenu={onContextMenu}
     >
-      <span className="tree-icon session-row-icon">
-        <SessionPresetIcon kind={sessionProvider(session)} />
-        <SessionStatusDot session={session} />
-      </span>
-      <span className="session-row-text">
-        <span className="session-row-title" data-cjk={cjkRe.test(title) ? "true" : undefined}>{title}</span>
-        {summary.text && (
-          <span
-            className={`session-row-summary ${lineTone}`}
-            data-cjk={cjkRe.test(summary.text) ? "true" : undefined}
-          >
-            {summary.text}
+      <span className="feed-card-top">
+        {item.project ? (
+          <span className="feed-project">
+            <span
+              className="feed-project-avatar"
+              style={{ "--tint": identityTint(item.project.id) }}
+              aria-hidden="true"
+            >
+              {monogram(item.project.name, 2)}
+            </span>
+            <span className="feed-project-name">{item.project.name}</span>
+          </span>
+        ) : (
+          <span className="feed-project">
+            <span className="feed-project-empty" aria-hidden="true" />
+            <span className="feed-project-name">No project</span>
           </span>
         )}
+        <FeedStatusBadge statusKind={item.statusKind} />
+      </span>
+      <span className={`feed-card-title${emphasized ? " emphasized" : ""}`}>
+        {item.title}
+      </span>
+      <span className="feed-card-bottom">
+        <span className="feed-branch">{item.branch}</span>
+        <span className={`feed-provider${emphasized ? " emphasized" : ""}`}>
+          <SessionPresetIcon kind={item.provider} />
+        </span>
       </span>
     </button>
   );
 }
 
-/// A branch in Avenir Next Condensed with its `feat/…/` prefix a step quieter.
-function BranchName({ branch }) {
-  const { prefix, name } = branchParts(branch);
-  return (
-    <span className="branch lane-branch">
-      {prefix && <span className="branch-prefix">{prefix}</span>}
-      {name}
-    </span>
-  );
-}
-
-/// What a folded Project keeps of what it hides: a dot per Session with a
-/// state, then how many Sessions there are.
-function FoldSummary({ sessions, acknowledgments }) {
-  const marks = sessions
-    .map(session => (
-      resolveDrawnActivityMark(session.agentStatus, acknowledgments[session.id] ?? null)
-      || resolveProgramStatusMark(session.programStatus)
-    ))
-    .filter(mark => mark && mark !== "exited")
-    .slice(0, 6);
-  if (!sessions.length) return null;
-  return (
-    <span className="fold-summary" aria-label={`${sessions.length} session${sessions.length === 1 ? "" : "s"}`}>
-      {marks.map((mark, index) => <ActivityDot key={index} mark={mark} />)}
-      <span className="fold-count">{sessions.length}</span>
-    </span>
-  );
-}
-
 // Memoized: App re-renders on every terminal and Agent update, and the
-// navigation only changes with the roster, the selection, or a drag.
+// navigation only changes with the roster, selection, or search query.
 export const Sidebar = memo(SidebarView);
 
 function SidebarView({
@@ -501,132 +465,39 @@ function SidebarView({
   activeWorkspace,
   activeSession = null,
   hostName = "",
-  expandedProjects,
-  tabsForWorkspace,
   connection,
   onOpenSession,
   onSessionContextMenu,
-  onToggleProject,
   onChooseWorkspace,
   onOpenWorkspace,
-  onNewSessionInWorkspace,
   onNewSession,
   onOpenSearch,
   onOpenSettings,
-  onProjectContextMenu,
   onWorkspaceContextMenu,
-  onMoveProject,
-  onMoveWorkspace,
-  onBeginProjectDrag,
-  onEndProjectDrag,
   creatingWorkspaceIDs = new Set(),
   creatingSession = false,
 }) {
   const isBuild = useBuildVariant();
   const acknowledgments = useContext(ActivityAcknowledgmentsContext);
   const scrollRef = useRef(null);
-  const scrollOverflows = useOverflowFlag(scrollRef, [catalog, expandedProjects]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [settledExpanded, setSettledExpanded] = useState(false);
+
+  const { feed, settled, idleWorkspaces } = useMemo(
+    () => buildFeedItems(catalog, {
+      activeSessionID: activeSession,
+      activeWorkspaceID: activeWorkspace,
+      acknowledgments,
+      query: searchQuery,
+    }),
+    [acknowledgments, activeSession, activeWorkspace, catalog, searchQuery],
+  );
+  const settledCount = settled.length + idleWorkspaces.length;
+  const scrollOverflows = useOverflowFlag(scrollRef, [feed.length, settledCount, settledExpanded]);
   const roving = useRovingFocus(scrollRef, ".sidebar-scroll button:not(:disabled)");
-  const [dragState, setDragState] = useState(null);
-  const [dragOverID, setDragOverID] = useState(null);
-  const [dragOverPosition, setDragOverPosition] = useState(null);
-  // Which folds the person opened. These are view preferences of this browser,
-  // so they live here and persist locally instead of round-tripping through
-  // App state.
-  const [revealedIdle, setRevealedIdle] = useState(() => readRevealedFold(foldStorageKeys.idleWorktrees));
-  const [revealedInactive, setRevealedInactive] = useState(() => readRevealedFold(foldStorageKeys.inactiveProjects));
-
-  const toggleIdle = projectID => setRevealedIdle(previous => {
-    const next = new Set(previous);
-    if (next.has(projectID)) next.delete(projectID);
-    else next.add(projectID);
-    return next;
-  });
-
-  // A Project is active while one of its Workspaces holds a Session, or while
-  // it is the one on screen; the rest fold behind one row, as on the Desktop.
-  const bands = useMemo(() => projectBands(catalog.projects, {
-    isActive: project => {
-      const workspaces = catalog.workspacesByProject.get(project.id) || [];
-      return workspaces.some(workspace => workspace.id === activeWorkspace)
-        || workspaces.some(workspace => tabsForWorkspace(workspace.id).length > 0);
-    },
-    lastActiveAt: project => projectLastActiveAt(catalog.workspacesByProject.get(project.id) || []),
-  }), [activeWorkspace, catalog, tabsForWorkspace]);
-  const inactiveOpen = revealedInactive.has("all") || Boolean(dragState);
-  const listed = inactiveOpen ? [...bands.pinned, ...bands.active, ...bands.inactive] : [...bands.pinned, ...bands.active];
-
-  useEffect(() => {
-    writeRevealedFold(foldStorageKeys.idleWorktrees, revealedIdle);
-  }, [revealedIdle]);
-
-  useEffect(() => {
-    writeRevealedFold(foldStorageKeys.inactiveProjects, revealedInactive);
-  }, [revealedInactive]);
-
-  const beginDrag = (kind, id, projectID, event) => {
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("text/plain", id);
-    setDragOverID(null);
-    setDragOverPosition(null);
-    setDragState({ kind, id, projectID });
-    if (kind === "project") onBeginProjectDrag(expandedProjects);
-  };
-
-  const endDrag = () => {
-    if (dragState?.kind === "project") onEndProjectDrag();
-    setDragState(null);
-    setDragOverID(null);
-    setDragOverPosition(null);
-  };
-
-  const projectDragOver = (projectID, event) => {
-    if (dragState?.kind !== "project") return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = "move";
-    const rect = event.currentTarget.getBoundingClientRect();
-    const position = event.clientY < rect.top + rect.height / 2 ? "before" : "after";
-    if (dragOverID !== projectID || dragOverPosition !== position) {
-      setDragOverID(projectID);
-      setDragOverPosition(position);
-    }
-  };
-
-  const workspaceDragOver = (workspace, event) => {
-    if (dragState?.kind !== "workspace" || dragState.projectID !== workspace.project) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = "move";
-    if (dragOverID !== workspace.id) setDragOverID(workspace.id);
-  };
-
-  const dropProject = (projectID, event) => {
-    if (dragState?.kind !== "project") return;
-    event.preventDefault();
-    const rect = event.currentTarget.getBoundingClientRect();
-    const beforeProjectID = event.clientY < rect.top + rect.height / 2
-      ? projectID
-      : projectAfter(projectID);
-    onMoveProject(dragState.id, beforeProjectID);
-    endDrag();
-  };
-
-  const projectIDs = catalog.projects.map(project => project.id);
-
-  const projectAfter = projectID => {
-    const index = projectIDs.indexOf(projectID);
-    if (index < 0 || index + 1 >= projectIDs.length) return null;
-    return projectIDs[index + 1];
-  };
-
-  const dropWorkspace = (workspace, event) => {
-    if (dragState?.kind !== "workspace" || dragState.projectID !== workspace.project) return;
-    event.preventDefault();
-    onMoveWorkspace(dragState.id, workspace.id);
-    endDrag();
-  };
 
   return (
-    <aside className="sidebar" aria-label="Projects and workspaces">
+    <aside className="sidebar" aria-label="Sessions">
       <div className={connectionClassName("host-identity", connection)}>
         <span className="host-tile" aria-hidden="true">
           {monogram(hostName || "Warren").toLowerCase()}
@@ -638,26 +509,43 @@ function SidebarView({
         </span>
         {isBuild && <span className="build-badge">Build</span>}
         {onOpenSearch && (
-          <button type="button" className="tree-icon-button" aria-label="Search projects" data-tooltip="Search" data-tooltip-shortcut="⌘K" onClick={onOpenSearch}>
+          <button type="button" className="tree-icon-button" aria-label="Command palette" data-tooltip="Quick switch" data-tooltip-shortcut="⌘K" onClick={onOpenSearch}>
             <SearchIcon />
           </button>
         )}
       </div>
-      <div className="sidebar-tabs">
-        <h2 className="sidebar-tab">
-          Projects
-          {catalog.projects.length > 0 && <span className="sidebar-tab-count">{catalog.projects.length}</span>}
-        </h2>
+      <div className="sidebar-search">
+        <label className="sidebar-search-field">
+          <SearchIcon />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={event => setSearchQuery(event.target.value)}
+            placeholder="Search"
+            aria-label="Search sessions and projects"
+            spellCheck={false}
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              className="sidebar-search-clear"
+              aria-label="Clear search"
+              onClick={() => setSearchQuery("")}
+            >
+              <KubaiIcon name="x" />
+            </button>
+          )}
+        </label>
         <button
           type="button"
           className="tree-icon-button"
-          disabled={!activeWorkspace || creatingSession}
+          disabled={(!activeWorkspace && !catalog.workspaces.length) || creatingSession}
           aria-busy={creatingSession || undefined}
           aria-label="New session"
           data-tooltip="New session"
           onClick={onNewSession}
         >
-          <PlusIcon />
+          <KubaiIcon name="square-pen" />
         </button>
       </div>
       <div
@@ -667,194 +555,91 @@ function SidebarView({
         onFocus={roving.onFocus}
         onKeyDown={roving.onKeyDown}
       >
-        {listed.length ? listed.map((project, projectIndex) => {
-          const workspaces = catalog.workspacesByProject.get(project.id) || [];
-          const open = expandedProjects.has(project.id);
-          const previousOpen = projectIndex > 0 && expandedProjects.has(listed[projectIndex - 1].id);
-          const projectSessions = open ? [] : workspaces.flatMap(workspace => tabsForWorkspace(workspace.id));
-          return (
-            <section
-              className={`project${open ? " open" : ""}${!open && projectIndex > 0 && !previousOpen ? " packed" : ""}`}
-              key={project.id}
+        {feed.length > 0 ? (
+          <div className="feed-list">
+            {feed.map(item => (
+              <SidebarFeedCard
+                key={item.id}
+                item={item}
+                onSelect={() => onOpenSession?.(item.session.workspace, item.id)}
+                onContextMenu={event => onSessionContextMenu?.(event, item.session)}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="sidebar-empty">
+            {searchQuery.trim() ? "No matching sessions" : "No active sessions"}
+          </div>
+        )}
+        {settledCount > 0 && (
+          <div className="feed-settled">
+            <button
+              type="button"
+              className="feed-settled-toggle"
+              aria-expanded={settledExpanded}
+              onClick={() => setSettledExpanded(open => !open)}
             >
-              <div
-                className={`project-toggle${dragOverID === project.id ? " drag-over" : ""}${dragOverID === project.id && dragOverPosition === "before" ? " drag-before" : ""}${dragOverID === project.id && dragOverPosition === "after" ? " drag-after" : ""}`}
-                onContextMenu={event => onProjectContextMenu(event, project)}
-                draggable
-                onDragStart={event => beginDrag("project", project.id, null, event)}
-                onDragEnd={endDrag}
-                onDragOver={event => projectDragOver(project.id, event)}
-                onDrop={event => dropProject(project.id, event)}
-              >
-                <button
-                  type="button"
-                  className="project-toggle-main"
-                  aria-expanded={open}
-                  onClick={() => onToggleProject(project.id)}
-                >
-                  <span className="tree-icon">
-                    <span className="project-tile" style={{ "--tint": identityTint(project.id) }} aria-hidden="true">{monogram(project.name)}</span>
-                  </span>
-                  <span className="group-name">{project.name}</span>
-                  {project.pinned && <span className="pin-icon" role="img" aria-label="Pinned" data-tooltip="Pinned">{pinIcon}</span>}
-                </button>
-                {workspaces[0] && (
+              <span className={`feed-settled-chevron${settledExpanded ? " open" : ""}`}>
+                {ChevronDownSmallIcon}
+              </span>
+              <span>Settled</span>
+              <span className="feed-settled-count">{settledCount}</span>
+            </button>
+            {settledExpanded && (
+              <div className="feed-settled-list">
+                {settled.map(item => (
                   <button
+                    key={item.id}
                     type="button"
-                    className="project-add"
-                    disabled={creatingSession || creatingWorkspaceIDs.has(workspaces[0].id)}
-                    aria-busy={creatingWorkspaceIDs.has(workspaces[0].id) || undefined}
-                    aria-label={`New session in ${project.name}`}
-                    data-tooltip="New session"
-                    onClick={event => {
-                      event.stopPropagation();
-                      (onNewSessionInWorkspace || onOpenWorkspace)(workspaces[0].id);
-                    }}
+                    className={`feed-settled-row${item.isSelected ? " active" : ""}`}
+                    onClick={() => onOpenSession?.(item.session.workspace, item.id)}
+                    onContextMenu={event => onSessionContextMenu?.(event, item.session)}
                   >
-                    <PlusIcon />
-                  </button>
-                )}
-                {!open && <FoldSummary sessions={projectSessions} acknowledgments={acknowledgments} />}
-                <span
-                  className="project-chevron"
-                  aria-hidden="true"
-                  onClick={() => onToggleProject(project.id)}
-                >
-                  <span className="chevron">{ChevronDownSmallIcon}</span>
-                </span>
-              </div>
-              <div className="workspace-list">
-                {(() => {
-                  const { shown, idle } = partitionWorkspaces(
-                    workspaces,
-                    workspaceID => tabsForWorkspace(workspaceID).length,
-                    activeWorkspace,
-                  );
-                  const idleOpen = revealedIdle.has(project.id) || Boolean(dragState);
-                  const visible = idleOpen ? workspaces : shown;
-                  return (
-                    <>
-                {visible.map(workspace => {
-                  const creating = creatingWorkspaceIDs.has(workspace.id);
-                  const sessions = tabsForWorkspace(workspace.id);
-                  return (
-                    <div className={`lane${sessions.length ? " has-sessions" : ""}`} key={workspace.id}>
-                    <div
-                      className={`workspace-row${workspace.id === activeWorkspace ? " active" : ""}${sessions.length ? " has-sessions" : ""}${creating ? " pending" : ""}${dragOverID === workspace.id ? " drag-over" : ""}`}
-                      aria-busy={creating || undefined}
-                      onContextMenu={event => onWorkspaceContextMenu(event, workspace)}
-                      draggable
-                      onDragStart={event => beginDrag("workspace", workspace.id, workspace.project, event)}
-                      onDragEnd={endDrag}
-                      onDragOver={event => workspaceDragOver(workspace, event)}
-                      onDrop={event => dropWorkspace(workspace, event)}
-                    >
-                      <button
-                        type="button"
-                        className="workspace-row-main"
-                        disabled={creating}
-                        aria-busy={creating || undefined}
-                        onClick={() => onChooseWorkspace(workspace.id)}
-                        onDoubleClick={() => onOpenWorkspace(workspace.id)}
+                    {item.project && (
+                      <span
+                        className="feed-project-avatar"
+                        style={{ "--tint": identityTint(item.project.id) }}
+                        aria-hidden="true"
                       >
-                        <span className="tree-icon">
-                          {workspace.mergeState === "merged"
-                            ? <MergedBadge tabs={sessions} />
-                            : <BranchIcon />}
-                        </span>
-                        <BranchName branch={workspace.branch || workspace.name || "Workspace"} />
-                        {workspace.pinned && <span className="pin-icon" role="img" aria-label="Pinned" data-tooltip="Pinned">{pinIcon}</span>}
-                      </button>
-                      {creating && <span className="workspace-pending" role="status">Creating…</span>}
-                    </div>
-                    {sessions.map(session => (
-                      <SidebarSessionRow
-                        key={session.id}
-                        session={session}
-                        workspace={workspace}
-                        active={session.id === activeSession && workspace.id === activeWorkspace}
-                        acknowledgedLifecycle={acknowledgments[session.id] ?? null}
-                        onOpen={() => onOpenSession?.(workspace.id, session.id)}
-                        onContextMenu={event => onSessionContextMenu?.(event, session)}
-                      />
-                    ))}
-                    </div>
+                        {monogram(item.project.name, 2)}
+                      </span>
+                    )}
+                    <span className="feed-settled-title">{item.title}</span>
+                    <span className="feed-settled-age">{formatRelativeAge(item.sortTime)}</span>
+                  </button>
+                ))}
+                {idleWorkspaces.map(item => {
+                  const creating = creatingWorkspaceIDs.has(item.id);
+                  return (
+                  <button
+                    key={`idle:${item.id}`}
+                    type="button"
+                    className={`feed-settled-row${item.isSelected ? " active" : ""}`}
+                    disabled={creating}
+                    aria-busy={creating || undefined}
+                    onClick={() => onChooseWorkspace?.(item.id)}
+                    onDoubleClick={() => onOpenWorkspace?.(item.id)}
+                    onContextMenu={event => onWorkspaceContextMenu?.(event, item.workspace)}
+                  >
+                    {item.project && (
+                      <span
+                        className="feed-project-avatar"
+                        style={{ "--tint": identityTint(item.project.id) }}
+                        aria-hidden="true"
+                      >
+                        {monogram(item.project.name, 2)}
+                      </span>
+                    )}
+                    <span className="feed-settled-title">
+                      {item.project ? `${item.project.name} · ${item.branch}` : item.branch}
+                    </span>
+                    <span className="feed-settled-age">{creating ? "Creating…" : formatRelativeAge(item.sortTime)}</span>
+                  </button>
                   );
                 })}
-                {idle.length > 0 && !dragState && (
-                  <button
-                    type="button"
-                    className="idle-worktrees"
-                    aria-expanded={idleOpen}
-                    onClick={() => toggleIdle(project.id)}
-                  >
-                    <span className="tree-icon"><BranchIcon /></span>
-                    {idleOpen
-                      ? <span className="idle-label">Hide idle worktrees</span>
-                      : <span className="idle-label"><b>{idle.length}</b> idle worktree{idle.length === 1 ? "" : "s"}</span>}
-                    <span className={`idle-chevron${idleOpen ? " open" : ""}`}>{ChevronDownSmallIcon}</span>
-                  </button>
-                )}
-                    </>
-                  );
-                })()}
-                {dragState?.kind === "workspace" && dragState.projectID === project.id && (
-                  <div
-                    className={`sidebar-drop-end${dragOverID === "__workspace_end" ? " drag-over" : ""}`}
-                    onDragOver={event => {
-                      event.preventDefault();
-                      event.dataTransfer.dropEffect = "move";
-                      if (dragOverID !== "__workspace_end") setDragOverID("__workspace_end");
-                    }}
-                    onDrop={event => {
-                      if (dragState?.kind !== "workspace") return;
-                      event.preventDefault();
-                      onMoveWorkspace(dragState.id, null);
-                      endDrag();
-                    }}
-                  />
-                )}
               </div>
-            </section>
-          );
-        }) : <div className="sidebar-empty">No projects</div>}
-        {bands.inactive.length > 0 && (
-          <button
-            type="button"
-            className="idle-worktrees inactive-projects"
-            aria-expanded={inactiveOpen}
-            onClick={() => setRevealedInactive(inactiveOpen ? new Set() : new Set(["all"]))}
-          >
-            <span className="tree-icon">
-              <span className="project-stack" aria-hidden="true">
-                {bands.inactive.slice(0, 3).map(project => (
-                  <span className="project-tile" style={{ "--tint": identityTint(project.id) }} key={project.id}>
-                    {monogram(project.name)}
-                  </span>
-                ))}
-              </span>
-            </span>
-            {inactiveOpen
-              ? <span className="idle-label">Hide inactive projects</span>
-              : <span className="idle-label"><b>{bands.inactive.length}</b> inactive project{bands.inactive.length === 1 ? "" : "s"}</span>}
-            <span className={`idle-chevron${inactiveOpen ? " open" : ""}`}>{ChevronDownSmallIcon}</span>
-          </button>
-        )}
-        {dragState?.kind === "project" && (
-          <div
-            className={`sidebar-drop-end${dragOverID === "__project_end" ? " drag-over" : ""}`}
-            onDragOver={event => {
-              event.preventDefault();
-              event.dataTransfer.dropEffect = "move";
-              if (dragOverID !== "__project_end") setDragOverID("__project_end");
-            }}
-            onDrop={event => {
-              if (dragState?.kind !== "project") return;
-              event.preventDefault();
-              onMoveProject(dragState.id, null);
-              endDrag();
-            }}
-          />
+            )}
+          </div>
         )}
       </div>
       <footer className="sidebar-footer">
@@ -936,144 +721,6 @@ function TopBarView({
 }
 
 const backChevron = <KubaiIcon name="chevron-left" />;
-
-const rowChevron = <KubaiIcon name="chevron-right" className="inbox-row-chevron" />;
-
-/// The phone's home: every Session on the Host, by what it asks of you or by
-/// Project. Tapping a row pushes that Session's full-screen view over it.
-///
-/// It stays mounted while a Session is open so coming back keeps the scroll
-/// position, and it is inert then so it cannot take focus or taps.
-export function MobileInbox({
-  open,
-  catalog,
-  hostName = "",
-  connection,
-  activeSession = null,
-  grouping = "status",
-  onGroupingChange,
-  onOpenMenu,
-  onOpenSession,
-  onNewSession,
-  onOpenSearch,
-  onOpenSettings,
-  onSessionContextMenu,
-  creatingSession = false,
-  installHint = null,
-}) {
-  const acknowledgments = useContext(ActivityAcknowledgmentsContext);
-  const sections = useMemo(
-    () => inboxSections(catalog, grouping),
-    [catalog, grouping],
-  );
-  const summary = useMemo(() => inboxSummary(catalog), [catalog]);
-  const empty = sections.length === 0;
-
-  return (
-    <section
-      className={`mobile-inbox${open ? " open" : ""}`}
-      aria-label="Sessions"
-      aria-hidden={open ? undefined : true}
-      inert={open ? undefined : true}
-    >
-      <header className="inbox-bar">
-        {onOpenMenu && (
-          <button type="button" className="inbox-icon-button" aria-label="Projects and workspaces" onClick={onOpenMenu}>
-            {MenuIcon}
-          </button>
-        )}
-        <span className={connectionClassName("inbox-host", connection)} data-tooltip={connection.message}>
-          <span className="inbox-host-tile" aria-hidden="true">
-            {monogram(hostName || "Warren")}
-            {showsConnectionDot(connection) && <span className="connection-dot" />}
-          </span>
-          <span className="inbox-host-text">
-            <span className="inbox-host-name">{hostName || "Warren"}</span>
-            <span className="inbox-host-status">{connection.message}</span>
-          </span>
-        </span>
-        <button type="button" className="inbox-icon-button" aria-label="Search" onClick={onOpenSearch}>
-          <SearchIcon />
-        </button>
-        <button type="button" className="inbox-icon-button" aria-label="Settings" onClick={onOpenSettings}>
-          <SettingsIcon />
-        </button>
-        <button
-          type="button"
-          className="inbox-new"
-          disabled={creatingSession}
-          aria-busy={creatingSession || undefined}
-          onClick={onNewSession}
-        >
-          <PlusIcon />
-          <span>{creatingSession ? "Starting…" : "New"}</span>
-        </button>
-      </header>
-      <div className="inbox-scroll">
-        <div className="inbox-heading">
-          <h2>Sessions</h2>
-          <p>{summary}</p>
-        </div>
-        {installHint}
-        <div className="inbox-grouping" role="radiogroup" aria-label="Group sessions">
-          {[["status", "By status"], ["project", "By project"]].map(([value, label]) => (
-            <button
-              type="button"
-              role="radio"
-              aria-checked={grouping === value}
-              key={value}
-              onClick={() => onGroupingChange?.(value)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        {empty ? (
-          <div className="inbox-empty">
-            <p className="inbox-empty-title">Nothing running yet</p>
-            <p className="inbox-empty-hint">Start a shell or an Agent in one of this Host's Projects.</p>
-          </div>
-        ) : sections.map(section => (
-          <section className={`inbox-section inbox-section-${section.id.split(":")[0]}`} key={section.id} aria-label={section.title}>
-            <h3 className="inbox-section-title">
-              <span>{section.title}</span>
-              <span className="inbox-section-count">{section.rows.length}</span>
-            </h3>
-            <ul className="inbox-list">
-              {section.rows.map(({ session, workspace, project }) => {
-                const summaryLine = sessionRowSummary(session);
-                const context = grouping === "project"
-                  ? (workspace?.branch || workspace?.name || "")
-                  : [project?.name, workspace?.branch || workspace?.name].filter(Boolean).join(" · ");
-                return (
-                  <li key={session.id}>
-                    <button
-                      type="button"
-                      className={`inbox-row${session.id === activeSession ? " current" : ""}`}
-                      onClick={() => onOpenSession?.(session.workspace, session.id)}
-                      onContextMenu={event => onSessionContextMenu?.(event, session)}
-                    >
-                      <span className="inbox-row-icon">
-                        <SessionPresetIcon kind={sessionProvider(session)} />
-                        <SessionStatusDot session={session} />
-                      </span>
-                      <span className="inbox-row-text">
-                        <span className="inbox-row-title">{terminalTabTitle(session, workspace || {})}</span>
-                        {summaryLine.text && <span className={`inbox-row-status ${summaryLine.tone}`}>{summaryLine.text}</span>}
-                        {context && <span className="inbox-row-context">{context}</span>}
-                      </span>
-                      {rowChevron}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ))}
-      </div>
-    </section>
-  );
-}
 
 export function MobileShell({
   workspace,

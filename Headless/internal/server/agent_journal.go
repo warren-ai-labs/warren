@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"time"
+
+	"github.com/abcdlsj/warren/Headless/internal/api"
 )
 
 // startAgentJournalPrune runs at most one background journal sweep. The sweep
@@ -78,10 +80,12 @@ func (s *Service) protectedAgentStreams() map[string]struct{} {
 	if s.Store == nil {
 		return protect
 	}
-	for _, session := range s.Store.Snapshot().Sessions {
-		if id := strings.TrimSpace(session.AgentExecutionID); id != "" {
-			protect[id] = struct{}{}
+	s.Store.Read(func(state api.State) {
+		for _, session := range state.Sessions {
+			if id := strings.TrimSpace(session.AgentExecutionID); id != "" {
+				protect[id] = struct{}{}
+			}
 		}
-	}
+	})
 	return protect
 }

@@ -56,8 +56,11 @@ final class WarrenConversationFeed: ObservableObject {
     }
 
     let sessionID: TerminalSessionID
-    @Published private(set) var conversation = WarrenConversation()
-    @Published private(set) var revision = 0
+    // `conversation` and `revision` mutate atomically inside `merge(_:streamID:)`
+    // with a single manual `objectWillChange.send()` instead of firing three
+    // separate `@Published` invalidations per streaming batch.
+    private(set) var conversation = WarrenConversation()
+    private(set) var revision = 0
     @Published private(set) var loaded = false
     @Published var status: AgentStatus?
     @Published var pendingPrompts: [PendingPrompt] = []
@@ -89,7 +92,11 @@ final class WarrenConversationFeed: ObservableObject {
         self.sessionID = sessionID
     }
 
-    func markLoaded() { loaded = true }
+    func markLoaded() {
+        if !loaded {
+            loaded = true
+        }
+    }
 
     func lead(isKnown: (String) -> Bool) -> WarrenLeadConversation {
         let raw: WarrenLeadConversation
@@ -107,6 +114,18 @@ final class WarrenConversationFeed: ObservableObject {
             pendingDecision: raw.pendingDecision,
             pendingChecks: raw.pendingChecks
         )
+    }
+
+    /// Clears cached events for a stream that was reset by the Host so the
+    /// replacement replay rebuilds the conversation from scratch.
+    func reset(streamID: String) {
+        guard self.streamID == streamID || self.streamID == nil else { return }
+        self.streamID = streamID
+        events.removeAll()
+        projector = WarrenConversation.Projector()
+        objectWillChange.send()
+        conversation = projector.conversation()
+        revision &+= 1
     }
 
     /// Adds a batch from the replica or the live stream. A sequence is an
@@ -128,10 +147,22 @@ final class WarrenConversationFeed: ObservableObject {
             projector = WarrenConversation.Projector()
             _ = projector.append(Array(events.values))
         }
-        conversation = projector.conversation()
-        let echoed = Set(conversation.turns.compactMap(\.promptCausedBy))
-        pendingPrompts.removeAll { echoed.contains($0.id) }
+        let nextConversation = projector.conversation()
+        let shouldPrunePending: Bool
+        let echoed: Set<String>
+        if !pendingPrompts.isEmpty {
+            echoed = Set(nextConversation.turns.compactMap(\.promptCausedBy))
+            shouldPrunePending = pendingPrompts.contains { echoed.contains($0.id) }
+        } else {
+            echoed = []
+            shouldPrunePending = false
+        }
+        objectWillChange.send()
+        conversation = nextConversation
         revision &+= 1
+        if shouldPrunePending {
+            pendingPrompts.removeAll { echoed.contains($0.id) }
+        }
     }
 }
 
@@ -486,7 +517,7 @@ struct WarrenConversationView: View {
     private var transcript: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     if isEmptyConversation {
                         emptySession
                             .padding(.bottom, 28)
@@ -2239,7 +2270,10 @@ struct WarrenConversationMarkdown: View {
                 }
         case .alert(let alert):
             VStack(alignment: .leading, spacing: 4) {
-                Label(alert.title, systemImage: alert.kind.symbol)
+                HStack(spacing: 6) {
+                    WarrenKubaiIcon(systemName: alert.kind.symbol)
+                    Text(alert.title)
+                }
                     .font(WarrenTypography.readingEmphasis)
                     .foregroundStyle(alertTint(alert.kind, tokens: tokens))
                 inlineContent(
@@ -2572,7 +2606,7 @@ private struct WarrenConversationDiffView: View {
         let palette = WarrenConversationPalette.resolved(for: colorScheme)
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false).prefix(400)
         WarrenConversationLeadingScroll([.horizontal, .vertical]) {
-            VStack(alignment: .leading, spacing: 0) {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     Text(String(line).isEmpty ? " " : String(line))
                         .font(WarrenTypography.monoSmall)

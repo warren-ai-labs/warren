@@ -114,6 +114,32 @@ const messages = {
     // Offline fallback; live entries come from the repository changelog API.
     "changelog.entries": [
       {
+        version: "0.46.1",
+        dateISO: "2026-12-12",
+        date: "December 12, 2026",
+        title: "Every icon comes from the Kubai set, and a restart no longer pauses the Agent stream.",
+        summary:
+          "Notification icons such as info and warning used to fall back silently to the system symbol set because their names were missing from the icon catalog; the missing mappings are filled in and a test scans the source so an unmapped icon fails the build instead of quietly drawing the wrong shape. The paused stream was a restart-only bookkeeping bug: a stream with more than 500 events could have its contiguous window reset to zero, after which gap recovery asked the Host for a page it had already seen, received an empty page and quarantined the stream. Restarting now keeps the window where it was.",
+        sections: [
+          {
+            title: "Fixed",
+            items: [
+              "Notification icons, Markdown alerts, session kinds, settings sections and the command palette all draw Kubai glyphs; a source-scanning test fails on any direct system-symbol use, so this cannot drift back.",
+              "A stream with more than 500 events keeps its contiguous window across a restart. Recovery no longer reads the reverse page as a fresh gap and no longer loops on an already-empty page.",
+              "A transient disconnect retries with backoff instead of pausing the stream, and a real conflict reports once per stream as a warning rather than repeating an info notice.",
+            ],
+          },
+          {
+            title: "Release notes",
+            items: [
+              "The JSON control protocol remains at 4.0 and the state schema stays at 4; nothing is migrated and there is nothing to back up before upgrading.",
+              "Both changes are Desktop-side and match the Host's API, so a 0.46.0 Host keeps working with this Desktop.",
+              "Local packaging uses an available Apple Development identity and is not notarised; the build suits internal testing rather than public distribution.",
+            ],
+          },
+        ],
+      },
+      {
         version: "0.46.0",
         dateISO: "2026-12-10",
         date: "December 10, 2026",
@@ -2479,6 +2505,32 @@ const messages = {
     "changelog.error": "更新日志暂时不可用，可以先查看仓库。",
     // Offline fallback; live entries come from the repository changelog API.
     "changelog.entries": [
+      {
+        version: "0.46.1",
+        dateISO: "2026-12-12",
+        date: "2026 年 12 月 12 日",
+        title: "所有图标都来自 Kubai 图标集，重启也不再暂停 Agent 流。",
+        summary:
+          "通知里的 info、warning 这类图标此前会静默退回系统符号集，原因是图标目录里缺了这些名字的映射；这次补齐映射，并新增一个扫描源码的测试，未映射的图标会直接让构建失败，而不是悄悄画成错的形状。暂停流是一个只在重启时出现的记账 bug：事件超过 500 条的流，其连续窗口可能被重置为 0，之后补缺口时向 Host 要了一页已经读过的内容，拿到空页就把流隔离了。现在重启会保住原来的窗口。",
+        sections: [
+          {
+            title: "修正",
+            items: [
+              "通知图标、Markdown 提示框、会话类型、设置分节与命令面板全部改用 Kubai 字形；扫描源码的测试会拦住任何直出的系统符号，这个问题不会再退回来。",
+              "事件超过 500 条的流在重启后保住连续窗口，补缺口不再把反向分页当成新缺口，也不会在已经空了的页上反复请求。",
+              "瞬时断连改为指数退避重连而不是暂停流；真正的冲突按流只报一次警告，不再反复弹信息通知。",
+            ],
+          },
+          {
+            title: "版本说明",
+            items: [
+              "JSON 控制协议仍为 4.0，state schema 仍是 4；本版不迁移状态，升级前没有需要备份的东西。",
+              "两处改动都在 Desktop 侧且贴合 Host 的 API，0.46.0 的 Host 依旧能和这个 Desktop 配合。",
+              "本地打包使用可用的 Apple Development 签名身份，不做公证；这个包适合内部测试，不适合公开分发。",
+            ],
+          },
+        ],
+      },
       {
         version: "0.46.0",
         dateISO: "2026-12-10",

@@ -178,3 +178,29 @@ func TestPruneStreamsStepDropsResolvedCommands(t *testing.T) {
 		t.Fatalf("resolved command found=%v err=%v, want pruned with its stream", found, err)
 	}
 }
+
+func TestPruneStreamsStepAdvancesRetainedFromSequenceOnPartialPrune(t *testing.T) {
+	s := newPruneTestStore(t)
+	ctx := context.Background()
+	appendPruneTestEvents(t, s, "partial", 10)
+
+	cutoff := time.Now().UTC().Add(time.Hour).UnixMilli()
+	step, err := s.PruneStreamsStep(ctx, nil, cutoff, 4)
+	if err != nil {
+		t.Fatalf("PruneStreamsStep: %v", err)
+	}
+	if step.DeletedRows != 4 || step.StreamRemoved {
+		t.Fatalf("step = %#v, want 4 deleted rows and StreamRemoved=false", step)
+	}
+
+	page, err := s.QueryCanonicalEvents(ctx, "partial", 0, 0, 20)
+	if err != nil {
+		t.Fatalf("QueryCanonicalEvents: %v", err)
+	}
+	if page.RetainedFrom != 5 {
+		t.Fatalf("RetainedFrom = %d, want 5 after pruning first 4 rows", page.RetainedFrom)
+	}
+	if len(page.Events) != 6 || page.Events[0].Sequence != 5 {
+		t.Fatalf("remaining events = %d (first=%d), want 6 starting at 5", len(page.Events), page.Events[0].Sequence)
+	}
+}

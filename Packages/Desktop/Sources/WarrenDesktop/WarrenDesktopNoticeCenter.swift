@@ -362,8 +362,11 @@ struct WarrenNoticeToneIcon: View {
     var body: some View {
         let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
         let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-        WarrenKubaiIcon(systemName: Self.glyph(of: kind))
-            .font(.system(size: size * 0.5, weight: .bold))
+        WarrenKubaiIcon(
+            systemName: Self.glyph(of: kind),
+            size: size * 0.58,
+            lineWidth: 2.2
+        )
             .foregroundStyle(Color.white)
             .frame(width: size, height: size)
             .background(Self.tone(of: kind, tokens: tokens), in: shape)

@@ -1,86 +1,105 @@
-import assert from "node:assert/strict";
 import test from "node:test";
+import assert from "node:assert/strict";
+import { buildCatalog } from "./catalog.js";
+import {
+  buildFeedItems,
+  feedStatusKind,
+  formatRelativeAge,
+  identityTint,
+  identityTints,
+  isFeedItemReceded,
+  monogram,
+} from "./sidebar.js";
 
-import { branchParts, identityTint, identityTints, monogram, partitionWorkspaces, sessionRowSummary } from "./sidebar.js";
-
-test("a request for a person leads the second line in the attention tone", () => {
+test("feedStatusKind prioritizes failed, waiting, working, done, then age", () => {
   assert.deepEqual(
-    sessionRowSummary({ kind: "claude", agentStatus: { activity: "blocked", attention: { kind: "approval", reason: "permission" } } }),
-    { tone: "attention", text: "Approval needed · Permission" },
+    feedStatusKind({ kind: "claude", agentStatus: { activity: "failed" } }),
+    { kind: "failed" },
   );
   assert.deepEqual(
-    sessionRowSummary({ kind: "claude", agentStatus: { activity: "working", attention: { kind: "input" } } }),
-    { tone: "attention", text: "Input needed" },
+    feedStatusKind({ kind: "claude", agentStatus: { activity: "blocked", attention: { kind: "approval" } } }),
+    { kind: "waiting" },
   );
-  assert.equal(sessionRowSummary({ agentStatus: { activity: "failed" } }).tone, "danger");
+  assert.deepEqual(
+    feedStatusKind({ kind: "claude", agentStatus: { activity: "working" } }),
+    { kind: "working" },
+  );
+  assert.deepEqual(
+    feedStatusKind({ kind: "claude", agentStatus: { activity: "ready" } }),
+    { kind: "done" },
+  );
+  assert.deepEqual(
+    feedStatusKind({ kind: "shell", programStatus: { state: "blocked", kind: "permission" } }),
+    { kind: "waiting" },
+  );
+  assert.deepEqual(
+    feedStatusKind({ kind: "shell", programStatus: { state: "error" } }),
+    { kind: "failed" },
+  );
+  assert.deepEqual(
+    feedStatusKind({ kind: "shell", programStatus: { state: "working" } }),
+    { kind: "working" },
+  );
+  assert.deepEqual(
+    feedStatusKind({ kind: "shell", createdAt: "2026-10-16T10:00:00Z" }),
+    { kind: "age", timestamp: Date.parse("2026-10-16T10:00:00Z") },
+  );
 });
 
-test("working, done, and plain shells name what runs", () => {
-  assert.deepEqual(sessionRowSummary({ kind: "claude", agentStatus: { activity: "working" } }), { tone: "live", text: "Working" });
-  assert.deepEqual(sessionRowSummary({ kind: "shell", commandLine: "npm run dev", agentStatus: { activity: "ready" } }), { tone: "plain", text: "Done · npm run dev" });
-  // Acknowledging a completion retires the dot, not the line: the row keeps its
-  // height when the person selects it.
-  assert.deepEqual(
-    sessionRowSummary({ kind: "shell", commandLine: "npm run dev", agentStatus: { activity: "ready" } }),
-    { tone: "plain", text: "Done · npm run dev" },
-  );
-  assert.deepEqual(sessionRowSummary({ kind: "shell", process: "zsh" }), { tone: "plain", text: "" });
-  // A resting Agent reads the Host's sentence about the turn, as the Desktop does.
-  assert.deepEqual(
-    sessionRowSummary({
-      kind: "claude",
-      commandLine: "/usr/local/bin/claude",
-      resultSentence: "Fixed the resize race, added 3 tests",
-      agentStatus: { activity: "ready" },
-    }),
-    { tone: "plain", text: "Fixed the resize race, added 3 tests" },
-  );
+test("isFeedItemReceded keeps selected, active, and unread completions prominent", () => {
+  assert.equal(isFeedItemReceded({ isSelected: true, statusKind: { kind: "age" } }), false);
+  assert.equal(isFeedItemReceded({ isSelected: false, statusKind: { kind: "working" } }), false);
+  assert.equal(isFeedItemReceded({ isSelected: false, statusKind: { kind: "waiting" } }), false);
+  assert.equal(isFeedItemReceded({ isSelected: false, statusKind: { kind: "done" }, acknowledgedLifecycle: null }), false);
+  assert.equal(isFeedItemReceded({ isSelected: false, statusKind: { kind: "done" }, acknowledgedLifecycle: "ready" }), true);
+  assert.equal(isFeedItemReceded({ isSelected: false, statusKind: { kind: "failed" }, acknowledgedLifecycle: null }), false);
+  assert.equal(isFeedItemReceded({ isSelected: false, statusKind: { kind: "failed" }, acknowledgedLifecycle: "failed" }), true);
+  assert.equal(isFeedItemReceded({ isSelected: false, statusKind: { kind: "age" } }), true);
 });
 
-test("idle worktrees fold, the main checkout, the selection, and busy ones stay", () => {
-  const workspaces = [{ id: "main" }, { id: "busy" }, { id: "idle-a" }, { id: "picked" }, { id: "idle-b" }];
-  const counts = { busy: 2 };
-  const { shown, idle } = partitionWorkspaces(workspaces, id => counts[id] || 0, "picked");
-  assert.deepEqual(shown.map(w => w.id), ["main", "busy", "picked"]);
-  assert.deepEqual(idle.map(w => w.id), ["idle-a", "idle-b"]);
+test("buildFeedItems buckets live sessions, stopped sessions, and idle workspaces", () => {
+  const catalog = buildCatalog({
+    projects: [
+      { id: "p1", name: "warren" },
+      { id: "p2", name: "ryn" },
+    ],
+    workspaces: [
+      { id: "w1", project: "p1", name: "main", branch: "main", lastActiveAt: "2026-10-16T10:00:00Z" },
+      { id: "w2", project: "p2", name: "feat", branch: "feat/acp", lastActiveAt: "2026-10-16T09:00:00Z" },
+    ],
+    tabs: [
+      { id: "s1", session: "s1", workspace: "w1", kind: "codex", title: "Older", createdAt: "2026-10-16T08:00:00Z" },
+      { id: "s2", session: "s2", workspace: "w1", kind: "claude", title: "Pinned", pinned: true, createdAt: "2026-10-16T07:00:00Z" },
+      { id: "s3", session: "s3", workspace: "w1", kind: "shell", title: "Stopped", lifecycle: "ended", createdAt: "2026-10-16T11:00:00Z" },
+    ],
+  });
+
+  const { feed, settled, idleWorkspaces } = buildFeedItems(catalog, { activeSessionID: "s1" });
+  assert.deepEqual(feed.map(item => item.id), ["s2", "s1"]);
+  assert.deepEqual(settled.map(item => item.id), ["s3"]);
+  assert.deepEqual(idleWorkspaces.map(item => item.id), ["w2"]);
+
+  const filtered = buildFeedItems(catalog, { query: "acp" });
+  assert.deepEqual(filtered.feed.map(item => item.id), []);
+  assert.deepEqual(filtered.idleWorkspaces.map(item => item.id), ["w2"]);
 });
 
-test("monograms take the first letter or digit", () => {
+test("formatRelativeAge matches Desktop relative age format", () => {
+  const now = Date.UTC(2026, 9, 16, 12, 0, 0);
+  assert.equal(formatRelativeAge(now - 20_000, now), "now");
+  assert.equal(formatRelativeAge(now - 5 * 60_000, now), "5m");
+  assert.equal(formatRelativeAge(now - 3 * 3_600_000, now), "3h");
+  assert.equal(formatRelativeAge(now - 2 * 86_400_000, now), "2d");
+  assert.equal(formatRelativeAge(now - 14 * 86_400_000, now), "2w");
+  assert.equal(formatRelativeAge(Date.UTC(2026, 8, 4, 12, 0, 0), now), "Sep 4");
+  assert.equal(formatRelativeAge(Date.UTC(2025, 9, 3, 12, 0, 0), now), "Oct 3, 2025");
+});
+
+test("monogram and identityTint stay deterministic and match Desktop's palette", () => {
   assert.equal(monogram("warren"), "W");
-  assert.equal(monogram("  _bili-gateway"), "B");
-  assert.equal(monogram("动态"), "动");
-  assert.equal(monogram(""), "·");
-});
-
-test("a Project's tint follows the Desktop's FNV-1a pick", () => {
-  // FNV-1a("") is the offset basis, 2166136261, which is 5 modulo 8.
-  assert.equal(identityTint(""), identityTints[2166136261 % 8]);
-  assert.equal(identityTint("p1"), identityTint("p1"));
-  assert.ok(identityTints.includes(identityTint("动态")));
-});
-
-test("a branch's prefix is everything through its last slash", () => {
-  assert.deepEqual(branchParts("feat/web/sidebar"), { prefix: "feat/web/", name: "sidebar" });
-  assert.deepEqual(branchParts("main"), { prefix: "", name: "main" });
-  assert.deepEqual(branchParts("trailing/"), { prefix: "", name: "trailing/" });
-  assert.deepEqual(branchParts(""), { prefix: "", name: "" });
-});
-
-test("OSC 7501 programStatus drives the summary when no agentStatus is present", () => {
-  assert.deepEqual(
-    sessionRowSummary({ kind: "shell", programStatus: { state: "blocked", kind: "permission", message: "Approve deploy?" } }),
-    { tone: "attention", text: "Approve deploy?" },
-  );
-  assert.deepEqual(
-    sessionRowSummary({ kind: "shell", programStatus: { state: "error", message: "Build failed" } }),
-    { tone: "danger", text: "Build failed" },
-  );
-  assert.deepEqual(
-    sessionRowSummary({ kind: "shell", programStatus: { state: "working", message: "Compiling" } }),
-    { tone: "live", text: "Compiling" },
-  );
-  assert.deepEqual(
-    sessionRowSummary({ kind: "shell", programStatus: { state: "done", message: "Tests passed" } }),
-    { tone: "plain", text: "Tests passed" },
-  );
+  assert.equal(monogram("warren", 2), "WA");
+  assert.equal(monogram("   "), "·");
+  assert.equal(monogram("测试", 2), "测试");
+  assert.ok(identityTints.includes(identityTint("project-1")));
+  assert.equal(identityTint("project-1"), identityTint("project-1"));
 });

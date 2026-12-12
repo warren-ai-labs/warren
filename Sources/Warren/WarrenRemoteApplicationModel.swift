@@ -377,7 +377,12 @@ final class WarrenRemoteApplicationModel: ObservableObject {
     /// handoff brief for a Session that is still mounting.
     @Published var conversationDraftSeeds: [TerminalSessionID: String] = [:]
     var nextConversationFocusToken: UInt = 0
+    var agentEventStore: WarrenAgentEventStore = .shared
+    var agentConnectionGeneration: UInt64 = 0
     var agentSubscriptionTasks: [String: Task<Void, Never>] = [:]
+    var agentGapRecoveryTasks: [String: Task<Void, Never>] = [:]
+    var agentRetryTasks: [String: Task<Void, Never>] = [:]
+    var agentRetryAttemptsByStreamID: [String: Int] = [:]
     /// ACP Sessions own no terminal (RFC 0023): no surface, no subscribe, no
     /// resize. The Conversation surface renders them from their Agent stream.
     var conversationSessionIDs: Set<TerminalSessionID> = []
@@ -1191,10 +1196,20 @@ final class WarrenRemoteApplicationModel: ObservableObject {
     }
 
     func resetAgentReplicationState() {
+        agentConnectionGeneration &+= 1
         for task in agentSubscriptionTasks.values {
             task.cancel()
         }
         agentSubscriptionTasks.removeAll()
+        for task in agentGapRecoveryTasks.values {
+            task.cancel()
+        }
+        agentGapRecoveryTasks.removeAll()
+        for task in agentRetryTasks.values {
+            task.cancel()
+        }
+        agentRetryTasks.removeAll()
+        agentRetryAttemptsByStreamID.removeAll()
         agentNamespace = nil
         agentSessionByStreamID.removeAll()
         agentSubscribedStreamIDs.removeAll()
@@ -1318,7 +1333,9 @@ final class WarrenRemoteApplicationModel: ObservableObject {
     func clearMaintenance() {
         maintenanceResetTask?.cancel()
         maintenanceResetTask = nil
-        maintenanceMessage = nil
+        if maintenanceMessage != nil {
+            maintenanceMessage = nil
+        }
     }
 
     /// Exponential backoff matching the Web client: 500ms doubling to 30s.
@@ -1496,33 +1513,39 @@ final class WarrenRemoteApplicationModel: ObservableObject {
         guard let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             return
         }
-        if let kind = result["defaultRuntime"] as? String {
+        if let kind = result["defaultRuntime"] as? String, defaultRuntime != kind {
             defaultRuntime = kind
         }
-        if let enabled = result["autoOpenShell"] as? Bool {
+        if let enabled = result["autoOpenShell"] as? Bool, autoOpenShell != enabled {
             autoOpenShell = enabled
         }
-        if let enabled = result["autoStartAI"] as? Bool {
+        if let enabled = result["autoStartAI"] as? Bool, autoStartAI != enabled {
             autoStartAI = enabled
         }
-        if let baseURL = result["openaiBaseURL"] as? String {
+        if let baseURL = result["openaiBaseURL"] as? String, openAIBaseURL != baseURL {
             openAIBaseURL = baseURL
         }
-        if let model = result["openaiModel"] as? String {
+        if let model = result["openaiModel"] as? String, openAIModel != model {
             openAIModel = model
         }
-        if let enabled = result["openaiTitleEnabled"] as? Bool {
+        if let enabled = result["openaiTitleEnabled"] as? Bool, openAITitleEnabled != enabled {
             openAITitleEnabled = enabled
         }
-        if let provider = result["titleProvider"] as? String {
+        if let provider = result["titleProvider"] as? String, titleProvider != provider {
             titleProvider = provider
         }
         if let relay = result["relay"] as? [String: Any] {
-            relaySettings = Self.relaySettings(from: relay)
+            let nextRelay = Self.relaySettings(from: relay)
+            if relaySettings != nextRelay {
+                relaySettings = nextRelay
+            }
             loadRelayDevices()
         }
         if let pairing = result["pairing"] as? [String: Any] {
-            lanPairing = Self.lanPairing(from: pairing)
+            let nextPairing = Self.lanPairing(from: pairing)
+            if lanPairing != nextPairing {
+                lanPairing = nextPairing
+            }
         }
     }
 
@@ -2002,14 +2025,28 @@ final class WarrenRemoteApplicationModel: ObservableObject {
         return formatter
     }()
 
+    nonisolated(unsafe) private static let iso8601DateCache: NSCache<NSString, NSDate> = {
+        let cache = NSCache<NSString, NSDate>()
+        cache.countLimit = 1024
+        return cache
+    }()
+
     /// Relay and daemon timestamps are RFC 3339 values with optional
     /// fractional seconds. Keep one parser so every remote date accepts both
     /// forms and malformed values remain explicitly unknown to the caller.
     nonisolated static func parseISO8601Date(_ rawValue: String?) -> Date? {
         guard let value = rawValue?.trimmingCharacters(in: .whitespacesAndNewlines),
               !value.isEmpty else { return nil }
-        return fractionalISO8601DateFormatter.date(from: value)
-            ?? iso8601DateFormatterWithoutFractionalSeconds.date(from: value)
+        let key = value as NSString
+        if let cached = iso8601DateCache.object(forKey: key) {
+            return cached as Date
+        }
+        guard let parsed = fractionalISO8601DateFormatter.date(from: value)
+            ?? iso8601DateFormatterWithoutFractionalSeconds.date(from: value) else {
+            return nil
+        }
+        iso8601DateCache.setObject(parsed as NSDate, forKey: key)
+        return parsed
     }
 
     func clearPublicAccessAfterRelayReset() {

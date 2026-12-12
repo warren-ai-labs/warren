@@ -22,6 +22,9 @@ public enum WarrenKubaiIconName: String, CaseIterable, Hashable, Sendable {
     case arrowUpRight = "arrow-up-right"
     case bell = "bell"
     case bellOff = "bell-off"
+    case blocks = "blocks"
+    case braces = "braces"
+    case brain = "brain"
     case chartBar = "chart-bar"
     case check = "check"
     case checkbox = "checkbox"
@@ -47,6 +50,7 @@ public enum WarrenKubaiIconName: String, CaseIterable, Hashable, Sendable {
     case copy = "copy"
     case cpu = "cpu"
     case currencyDollar = "currency-dollar"
+    case exclamationMark = "exclamation-mark"
     case externalLink = "external-link"
     case file = "file"
     case fileDiff = "file-diff"
@@ -58,15 +62,22 @@ public enum WarrenKubaiIconName: String, CaseIterable, Hashable, Sendable {
     case folder = "folder"
     case folderPlus = "folder-plus"
     case forward = "forward"
+    case function = "function"
     case gitBranch = "git-branch"
     case gitPullRequest = "git-pull-request"
     case globe = "globe"
     case hammer = "hammer"
     case hand = "hand"
     case history = "history"
+    case info = "info"
+    case infoMark = "info-mark"
+    case laptop = "laptop"
     case layers = "layers"
+    case layoutPanelLeft = "layout-panel-left"
+    case lightbulb = "lightbulb"
     case link2 = "link-2"
     case list = "list"
+    case listChecks = "list-checks"
     case listTree = "list-tree"
     case lock = "lock"
     case maximize = "maximize"
@@ -75,10 +86,13 @@ public enum WarrenKubaiIconName: String, CaseIterable, Hashable, Sendable {
     case minus = "minus"
     case monitorSmartphone = "monitor-smartphone"
     case moreHorizontal = "more-horizontal"
+    case network = "network"
+    case octagonAlert = "octagon-alert"
     case palette = "palette"
     case panelLeftClose = "panel-left-close"
     case panelLeftOpen = "panel-left-open"
     case panelRight = "panel-right"
+    case pencil = "pencil"
     case pin = "pin"
     case plus = "plus"
     case questionMark = "question-mark"
@@ -152,6 +166,22 @@ public enum WarrenKubaiIconCatalog {
                 WarrenKubaiPathSegment(d: "M3.75 15L17.1 15", isSolid: false),
                 WarrenKubaiPathSegment(d: "M10 18.35C10 18.279 10 18.043 10.146 17.896C10.293 17.75 10.528 17.75 10.6 17.75L13.4 17.75C13.472 17.75 13.707 17.75 13.854 17.896C14 18.043 14 18.279 14 18.35L14 18.75C14 19.855 13.105 20.75 12 20.75L12 20.75C10.895 20.75 10 19.855 10 18.75Z", isSolid: true),
                 WarrenKubaiPathSegment(d: "M4.03 4.03L19.97 19.97", isSolid: false),
+            ]
+        case .blocks:
+            return [
+                WarrenKubaiPathSegment(d: "M3.75 9.1C3.75 8.543 3.75 8.189 3.97 7.97C4.189 7.75 4.543 7.75 5.1 7.75L7.9 7.75C8.457 7.75 8.811 7.75 9.03 7.97C9.25 8.189 9.25 8.543 9.25 9.1L9.25 14.75L14.9 14.75C15.457 14.75 15.811 14.75 16.03 14.97C16.25 15.189 16.25 15.543 16.25 16.1L16.25 18.9C16.25 19.457 16.25 19.811 16.03 20.03C15.811 20.25 15.457 20.25 14.9 20.25L5.1 20.25C4.543 20.25 4.189 20.25 3.97 20.03C3.75 19.811 3.75 19.457 3.75 18.9Z", isSolid: false),
+                WarrenKubaiPathSegment(d: "M3.75 14.75L9.25 14.75M9.25 14.75L9.25 20.25", isSolid: false),
+                WarrenKubaiPathSegment(d: "M14.75 5.1C14.75 4.543 14.75 4.189 14.97 3.97C15.189 3.75 15.543 3.75 16.1 3.75L18.9 3.75C19.457 3.75 19.811 3.75 20.03 3.97C20.25 4.189 20.25 4.543 20.25 5.1L20.25 7.9C20.25 8.457 20.25 8.811 20.03 9.03C19.811 9.25 19.457 9.25 18.9 9.25L16.1 9.25C15.543 9.25 15.189 9.25 14.97 9.03C14.75 8.811 14.75 8.457 14.75 7.9Z", isSolid: false),
+            ]
+        case .braces:
+            return [
+                WarrenKubaiPathSegment(d: "M10 4H9A2 2 0 0 0 7 6V9A3 3 0 0 1 4 12A3 3 0 0 1 7 15V18A2 2 0 0 0 9 20H10", isSolid: false),
+                WarrenKubaiPathSegment(d: "M14 4H15A2 2 0 0 1 17 6V9A3 3 0 0 0 20 12A3 3 0 0 0 17 15V18A2 2 0 0 1 15 20H14", isSolid: false),
+            ]
+        case .brain:
+            return [
+                WarrenKubaiPathSegment(d: "M12 18.392A4 4 0 1 1 4.689 15.178A4 4 0 0 1 5.004 8.151A4 4 0 0 1 12 4.418A4 4 0 0 1 18.996 8.151A4 4 0 0 1 19.311 15.178A4 4 0 1 1 12 18.392Z", isSolid: false),
+                WarrenKubaiPathSegment(d: "M12 4.418L12 18.392M4.689 15.178L7.439 14.428M19.311 15.178L16.561 14.428", isSolid: false),
             ]
         case .chartBar:
             return [
@@ -280,6 +310,11 @@ public enum WarrenKubaiIconCatalog {
                 WarrenKubaiPathSegment(d: "M17 5H9.5A3.5 3.5 0 0 0 9.5 12H14.5A3.5 3.5 0 0 1 14.5 19H7", isSolid: false),
                 WarrenKubaiPathSegment(d: "M12 2.75L12 21.25", isSolid: false),
             ]
+        case .exclamationMark:
+            return [
+                WarrenKubaiPathSegment(d: "M12 2.75L12 16.49", isSolid: false),
+                WarrenKubaiPathSegment(d: "M10.62 20.62A1.38 1.38 0 1 1 13.38 20.62A1.38 1.38 0 1 1 10.62 20.62Z", isSolid: true),
+            ]
         case .externalLink:
             return [
                 WarrenKubaiPathSegment(d: "M10 6.75H6.5A2.75 2.75 0 0 0 3.75 9.5V17.5A2.75 2.75 0 0 0 6.5 20.25H14.5A2.75 2.75 0 0 0 17.25 17.5V14", isSolid: false),
@@ -342,6 +377,12 @@ public enum WarrenKubaiIconCatalog {
                 WarrenKubaiPathSegment(d: "M20.25 9H9A5 5 0 0 0 4 14V20.25", isSolid: false),
                 WarrenKubaiPathSegment(d: "M15.25 4L20.25 9L15.25 14", isSolid: false),
             ]
+        case .function:
+            return [
+                WarrenKubaiPathSegment(d: "M7 20V7A3 3 0 0 1 10 4H12", isSolid: false),
+                WarrenKubaiPathSegment(d: "M3.75 11L10.25 11", isSolid: false),
+                WarrenKubaiPathSegment(d: "M14 14L20 20M20 14L14 20", isSolid: false),
+            ]
         case .gitBranch:
             return [
                 WarrenKubaiPathSegment(d: "M6 4.25L6 16", isSolid: false),
@@ -382,11 +423,38 @@ public enum WarrenKubaiIconCatalog {
                 WarrenKubaiPathSegment(d: "M12 12.375L12 7.375", isSolid: false),
                 WarrenKubaiPathSegment(d: "M12 12.375L15.897 14.625", isSolid: false),
             ]
+        case .info:
+            return [
+                WarrenKubaiPathSegment(d: "M2.75 12A9.25 9.25 0 1 1 21.25 12A9.25 9.25 0 1 1 2.75 12Z", isSolid: false),
+                WarrenKubaiPathSegment(d: "M10.638 6.5A1.362 1.362 0 1 1 13.362 6.5A1.362 1.362 0 1 1 10.638 6.5Z", isSolid: true),
+                WarrenKubaiPathSegment(d: "M12 10.75L12 18", isSolid: false),
+            ]
+        case .infoMark:
+            return [
+                WarrenKubaiPathSegment(d: "M10.62 3.38A1.38 1.38 0 1 1 13.38 3.38A1.38 1.38 0 1 1 10.62 3.38Z", isSolid: true),
+                WarrenKubaiPathSegment(d: "M12 7.51L12 21.25", isSolid: false),
+            ]
+        case .laptop:
+            return [
+                WarrenKubaiPathSegment(d: "M4.75 8.8C4.75 7.128 4.75 6.068 5.409 5.409C6.068 4.75 7.128 4.75 8.8 4.75L15.2 4.75C16.872 4.75 17.932 4.75 18.591 5.409C19.25 6.068 19.25 7.128 19.25 8.8L19.25 11.2C19.25 12.872 19.25 13.932 18.591 14.591C17.932 15.25 16.872 15.25 15.2 15.25L8.8 15.25C7.128 15.25 6.068 15.25 5.409 14.591C4.75 13.932 4.75 12.872 4.75 11.2Z", isSolid: false),
+                WarrenKubaiPathSegment(d: "M2.75 19L21.25 19", isSolid: false),
+            ]
         case .layers:
             return [
                 WarrenKubaiPathSegment(d: "M4 16.66L12 20.02L20 16.66", isSolid: false),
                 WarrenKubaiPathSegment(d: "M4 12.56L12 15.92L20 12.56", isSolid: false),
                 WarrenKubaiPathSegment(d: "M7.218 9.811C5.261 8.989 4.375 8.618 4.375 7.82C4.375 7.022 5.261 6.651 7.218 5.829L10.954 4.259C11.386 4.078 11.698 3.947 12 3.947C12.302 3.947 12.614 4.078 13.046 4.259L16.782 5.829C18.739 6.651 19.625 7.022 19.625 7.82C19.625 8.618 18.739 8.989 16.782 9.811L13.046 11.381C12.614 11.562 12.302 11.693 12 11.693C11.698 11.693 11.386 11.562 10.954 11.381Z", isSolid: false),
+            ]
+        case .layoutPanelLeft:
+            return [
+                WarrenKubaiPathSegment(d: "M3.75 6C3.75 5.071 3.75 4.482 4.116 4.116C4.482 3.75 5.071 3.75 6 3.75L8 3.75C8.929 3.75 9.518 3.75 9.884 4.116C10.25 4.482 10.25 5.071 10.25 6L10.25 18C10.25 18.929 10.25 19.518 9.884 19.884C9.518 20.25 8.929 20.25 8 20.25L6 20.25C5.071 20.25 4.482 20.25 4.116 19.884C3.75 19.518 3.75 18.929 3.75 18Z", isSolid: false),
+                WarrenKubaiPathSegment(d: "M13.75 6C13.75 5.071 13.75 4.482 14.116 4.116C14.482 3.75 15.071 3.75 16 3.75L18 3.75C18.929 3.75 19.518 3.75 19.884 4.116C20.25 4.482 20.25 5.071 20.25 6L20.25 8C20.25 8.929 20.25 9.518 19.884 9.884C19.518 10.25 18.929 10.25 18 10.25L16 10.25C15.071 10.25 14.482 10.25 14.116 9.884C13.75 9.518 13.75 8.929 13.75 8Z", isSolid: false),
+                WarrenKubaiPathSegment(d: "M13.75 16C13.75 15.071 13.75 14.482 14.116 14.116C14.482 13.75 15.071 13.75 16 13.75L18 13.75C18.929 13.75 19.518 13.75 19.884 14.116C20.25 14.482 20.25 15.071 20.25 16L20.25 18C20.25 18.929 20.25 19.518 19.884 19.884C19.518 20.25 18.929 20.25 18 20.25L16 20.25C15.071 20.25 14.482 20.25 14.116 19.884C13.75 19.518 13.75 18.929 13.75 18Z", isSolid: false),
+            ]
+        case .lightbulb:
+            return [
+                WarrenKubaiPathSegment(d: "M9 18.25V13.405A5.75 5.75 0 1 1 15 13.405V18.25A3 3 0 0 1 9 18.25Z", isSolid: false),
+                WarrenKubaiPathSegment(d: "M9 16L15 16", isSolid: false),
             ]
         case .link2:
             return [
@@ -401,6 +469,15 @@ public enum WarrenKubaiIconCatalog {
                 WarrenKubaiPathSegment(d: "M3.68 19A1.32 1.32 0 1 1 6.32 19A1.32 1.32 0 1 1 3.68 19Z", isSolid: true),
                 WarrenKubaiPathSegment(d: "M11.75 5L20.25 5", isSolid: false),
                 WarrenKubaiPathSegment(d: "M11.75 12L20.25 12", isSolid: false),
+                WarrenKubaiPathSegment(d: "M11.75 19L20.25 19", isSolid: false),
+            ]
+        case .listChecks:
+            return [
+                WarrenKubaiPathSegment(d: "M4 7L5.7 8.7L8.4 4.8", isSolid: false),
+                WarrenKubaiPathSegment(d: "M4 17L5.7 18.7L8.4 14.8", isSolid: false),
+                WarrenKubaiPathSegment(d: "M11.75 4L20.25 4", isSolid: false),
+                WarrenKubaiPathSegment(d: "M11.75 9L20.25 9", isSolid: false),
+                WarrenKubaiPathSegment(d: "M11.75 14L20.25 14", isSolid: false),
                 WarrenKubaiPathSegment(d: "M11.75 19L20.25 19", isSolid: false),
             ]
         case .listTree:
@@ -447,6 +524,19 @@ public enum WarrenKubaiIconCatalog {
                 WarrenKubaiPathSegment(d: "M10.5 12A1.5 1.5 0 1 1 13.5 12A1.5 1.5 0 1 1 10.5 12Z", isSolid: true),
                 WarrenKubaiPathSegment(d: "M17.5 12A1.5 1.5 0 1 1 20.5 12A1.5 1.5 0 1 1 17.5 12Z", isSolid: true),
             ]
+        case .network:
+            return [
+                WarrenKubaiPathSegment(d: "M12 7.25V11M7 14.75V13A2 2 0 0 1 9 11H15A2 2 0 0 1 17 13V14.75", isSolid: false),
+                WarrenKubaiPathSegment(d: "M8.75 4.1C8.75 3.543 8.75 3.189 8.97 2.97C9.189 2.75 9.543 2.75 10.1 2.75L13.9 2.75C14.457 2.75 14.811 2.75 15.03 2.97C15.25 3.189 15.25 3.543 15.25 4.1L15.25 5.9C15.25 6.457 15.25 6.811 15.03 7.03C14.811 7.25 14.457 7.25 13.9 7.25L10.1 7.25C9.543 7.25 9.189 7.25 8.97 7.03C8.75 6.811 8.75 6.457 8.75 5.9Z", isSolid: false),
+                WarrenKubaiPathSegment(d: "M3.75 16.1C3.75 15.543 3.75 15.189 3.97 14.97C4.189 14.75 4.543 14.75 5.1 14.75L8.9 14.75C9.457 14.75 9.811 14.75 10.03 14.97C10.25 15.189 10.25 15.543 10.25 16.1L10.25 17.9C10.25 18.457 10.25 18.811 10.03 19.03C9.811 19.25 9.457 19.25 8.9 19.25L5.1 19.25C4.543 19.25 4.189 19.25 3.97 19.03C3.75 18.811 3.75 18.457 3.75 17.9Z", isSolid: false),
+                WarrenKubaiPathSegment(d: "M13.75 16.1C13.75 15.543 13.75 15.189 13.97 14.97C14.189 14.75 14.543 14.75 15.1 14.75L18.9 14.75C19.457 14.75 19.811 14.75 20.03 14.97C20.25 15.189 20.25 15.543 20.25 16.1L20.25 17.9C20.25 18.457 20.25 18.811 20.03 19.03C19.811 19.25 19.457 19.25 18.9 19.25L15.1 19.25C14.543 19.25 14.189 19.25 13.97 19.03C13.75 18.811 13.75 18.457 13.75 17.9Z", isSolid: false),
+            ]
+        case .octagonAlert:
+            return [
+                WarrenKubaiPathSegment(d: "M14.527 2.75C15.065 2.75 15.455 2.75 15.776 2.883C16.098 3.016 16.373 3.292 16.754 3.673L20.327 7.246C20.708 7.627 20.984 7.902 21.117 8.224C21.25 8.545 21.25 8.935 21.25 9.473L21.25 14.527C21.25 15.065 21.25 15.455 21.117 15.776C20.984 16.098 20.708 16.373 20.327 16.754L16.754 20.327C16.373 20.708 16.098 20.984 15.776 21.117C15.455 21.25 15.065 21.25 14.527 21.25L9.473 21.25C8.935 21.25 8.545 21.25 8.224 21.117C7.902 20.984 7.627 20.708 7.246 20.327L3.673 16.754C3.292 16.373 3.016 16.098 2.883 15.776C2.75 15.455 2.75 15.065 2.75 14.527L2.75 9.473C2.75 8.935 2.75 8.545 2.883 8.224C3.016 7.902 3.292 7.627 3.673 7.246L7.246 3.673C7.627 3.292 7.902 3.016 8.224 2.883C8.545 2.75 8.935 2.75 9.473 2.75Z", isSolid: false),
+                WarrenKubaiPathSegment(d: "M12 6L12 13.25", isSolid: false),
+                WarrenKubaiPathSegment(d: "M10.638 17.5A1.362 1.362 0 1 1 13.362 17.5A1.362 1.362 0 1 1 10.638 17.5Z", isSolid: true),
+            ]
         case .palette:
             return [
                 WarrenKubaiPathSegment(d: "M14.238 20.975A9.25 9.25 0 1 1 20.975 14.238A4.967 4.967 0 0 0 14.238 20.975Z", isSolid: false),
@@ -470,6 +560,11 @@ public enum WarrenKubaiIconCatalog {
             return [
                 WarrenKubaiPathSegment(d: "M2.75 10.6C2.75 8.185 2.75 6.654 3.702 5.702C4.654 4.75 6.185 4.75 8.6 4.75L15.4 4.75C17.815 4.75 19.346 4.75 20.298 5.702C21.25 6.654 21.25 8.185 21.25 10.6L21.25 13.4C21.25 15.815 21.25 17.346 20.298 18.298C19.346 19.25 17.815 19.25 15.4 19.25L8.6 19.25C6.185 19.25 4.654 19.25 3.702 18.298C2.75 17.346 2.75 15.815 2.75 13.4Z", isSolid: false),
                 WarrenKubaiPathSegment(d: "M15 5.5L15 18.5", isSolid: false),
+            ]
+        case .pencil:
+            return [
+                WarrenKubaiPathSegment(d: "M5.536 20.537C4.2 21.017 3.56 21.247 3.157 20.843C2.753 20.44 2.983 19.8 3.463 18.464L4.245 16.291L16.69 3.846C17.077 3.458 17.676 2.859 18.422 2.859C19.168 2.859 19.767 3.458 20.154 3.846L20.154 3.846C20.542 4.233 21.141 4.832 21.141 5.578C21.141 6.324 20.542 6.923 20.154 7.31L7.709 19.755Z", isSolid: false),
+                WarrenKubaiPathSegment(d: "M15.417 5.118L18.882 8.583", isSolid: false),
             ]
         case .pin:
             return [
@@ -645,11 +740,14 @@ public enum WarrenKubaiIconCatalog {
         "arrowshape.turn.up.right": .forward,
         "bell": .bell,
         "bell.slash": .bellOff,
+        "bolt": .zap,
         "bolt.horizontal.circle": .zap,
         "bolt.shield": .shield,
+        "brain": .brain,
         "bubble.left": .messageSquare,
         "chart.bar.xaxis": .chartBar,
         "chart.line.uptrend.xyaxis": .trendingUp,
+        "checklist": .listChecks,
         "checkmark": .check,
         "checkmark.circle": .circleCheck,
         "checkmark.circle.fill": .circleCheck,
@@ -667,6 +765,7 @@ public enum WarrenKubaiIconCatalog {
         "circle.dotted": .circleDotDashed,
         "clock": .clock,
         "cpu": .cpu,
+        "curlybraces": .braces,
         "doc": .file,
         "doc.on.doc": .copy,
         "doc.questionmark": .questionMark,
@@ -674,7 +773,10 @@ public enum WarrenKubaiIconCatalog {
         "dollarsign.circle": .currencyDollar,
         "dot.radiowaves.left.and.right": .radio,
         "ellipsis": .moreHorizontal,
+        "exclamationmark": .exclamationMark,
+        "exclamationmark.circle": .circleAlert,
         "exclamationmark.circle.fill": .circleAlert,
+        "exclamationmark.octagon": .octagonAlert,
         "exclamationmark.shield": .shieldAlert,
         "exclamationmark.triangle": .triangleAlert,
         "exclamationmark.triangle.fill": .triangleAlert,
@@ -683,13 +785,18 @@ public enum WarrenKubaiIconCatalog {
         "folder": .folder,
         "folder.badge.plus": .folderPlus,
         "folder.fill": .folder,
+        "function": .function,
         "gearshape": .settings,
         "globe": .globe,
         "globe.badge.xmark": .globe,
         "hammer": .hammer,
         "hand.raised": .hand,
+        "info": .infoMark,
+        "info.circle": .info,
         "iphone": .smartphone,
+        "laptopcomputer": .laptop,
         "laptopcomputer.and.iphone": .monitorSmartphone,
+        "lightbulb": .lightbulb,
         "line.3.horizontal.decrease": .filter,
         "list.bullet": .list,
         "list.bullet.clipboard": .clipboardList,
@@ -697,15 +804,23 @@ public enum WarrenKubaiIconCatalog {
         "lock.fill": .lock,
         "magnifyingglass": .search,
         "minus": .minus,
+        "network": .network,
         "network.slash": .wifiOff,
+        "paintpalette": .palette,
+        "pencil": .pencil,
         "person.2": .users,
         "pin.fill": .pin,
         "plus": .plus,
+        "puzzlepiece": .blocks,
+        "rectangle": .appWindow,
         "rectangle.compress.vertical": .foldVertical,
         "rectangle.expand.vertical": .unfoldVertical,
         "rectangle.split.1x2.fill": .rows,
         "rectangle.split.2x1.fill": .columns2,
+        "server.rack": .server,
+        "sidebar.left": .layoutPanelLeft,
         "slider.horizontal.3": .sliders,
+        "sparkle": .sparkles,
         "sparkle.magnifyingglass": .search,
         "sparkles": .sparkles,
         "square": .square,
