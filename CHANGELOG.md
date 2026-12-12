@@ -6,12 +6,23 @@ All notable changes to Warren are documented here.
 
 ## [0.46.1] - 2026-12-12
 
-Every icon the window shows now comes from the Kubai set, and a normal restart no longer pauses the Agent stream. Notification icons such as info and warning used to fall back silently to the system symbol set because their names were missing from the icon catalog; twenty missing mappings are filled in and a new test scans the source so an unmapped icon fails the build instead of quietly rendering the wrong shape. The paused stream was a restart-only bookkeeping bug: a stream with more than 500 events could have its contiguous window reset to zero, after which the gap recovery asked the Host for a page it already had, got an empty page back and quarantined the stream. Restarting now keeps the window where it was.
+Every icon the window shows now comes from the Kubai set, and a normal restart no longer pauses the Agent stream. Notification icons such as info and warning used to fall back silently to the system symbol set because their names were missing from the icon catalog; twenty missing mappings are filled in and a new test scans the source so an unmapped icon fails the build instead of quietly rendering the wrong shape. The paused stream was a restart-only bookkeeping bug: a stream with more than 500 events could have its contiguous window reset to zero, after which the gap recovery asked the Host for a page it already had, received an empty page and quarantined the stream. Alongside those two fixes this release trims CPU on the Host's hot paths — terminal output framing, the agent journal and read-only SQLite — and lets the browser sidebar match the Desktop session feed.
 
 ### Fixed
 - **Notification icons:** notice tones, Markdown alerts, session kinds, settings sections and the command palette all resolve to Kubai glyphs now, and a source-scanning test fails on any direct SF Symbol use.
 - **`Agent stream paused` on restart:** a stream with more than 500 events keeps its contiguous window across a restart. Recovery no longer treats the reverse page as a fresh gap, no longer loops on an already-empty page, and a transient disconnect retries with backoff instead of pausing the stream.
 - **Quiet quarantine:** a real stream conflict now reports once per stream as a warning instead of repeating an info notice, and a stale Host head silently resets and resubscribes.
+- **Update controls:** the update badge and its buttons draw monochrome Kubai outline icons instead of mixing glyph styles.
+
+### Changed
+- **Browser sidebar parity:** the web client's sidebar now reads as the same session feed the Desktop shows, grouped by status, and the legacy tree and the mobile inbox are gone.
+- **Less work per frame:** the Host's terminal output path copies less per chunk, the CLI's read-only SQLite access is cached, redundant store and reconcile passes are skipped, and the Desktop drops redundant view invalidations and reuses parsed dates.
+- **Slimmer codebase:** the dead legacy sidebar, its bands and the unused terminal link parser are removed.
+
+### Release notes
+- The JSON control protocol remains at 4.0 and the state schema stays at 4; nothing is migrated and there is nothing to back up before upgrading.
+- The ACP client and holder now come from `github.com/abcdlsj/ryn/acp` v0.2.0; behaviour is unchanged for existing sessions.
+- Local packaging uses an available Apple Development identity and is not notarised; the build suits internal distribution rather than public release.
 
 ## [0.46.0] - 2026-12-10
 
