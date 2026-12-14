@@ -148,6 +148,25 @@ final class WarrenConversationSurfaceTests: XCTestCase {
         XCTAssertTrue(WarrenConversationPromptView.isLong("1\n2\n3\n4\n5\n6\n7\n8\n9"))
     }
 
+    func testInlineCodeSplitsCJKAndLatinSegments() {
+        XCTAssertEqual(
+            WarrenConversationMarkdown.splitInlineCodeByScript("config.toml"),
+            [.init(text: "config.toml", isCJK: false)]
+        )
+        XCTAssertEqual(
+            WarrenConversationMarkdown.splitInlineCodeByScript("中文配置"),
+            [.init(text: "中文配置", isCJK: true)]
+        )
+        XCTAssertEqual(
+            WarrenConversationMarkdown.splitInlineCodeByScript("配置 config.toml 文件"),
+            [
+                .init(text: "配置", isCJK: true),
+                .init(text: " config.toml ", isCJK: false),
+                .init(text: "文件", isCJK: true),
+            ]
+        )
+    }
+
     @MainActor
     private func render(_ view: NSView, to path: String) async throws {
         view.layoutSubtreeIfNeeded()

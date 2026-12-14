@@ -451,7 +451,7 @@ enum WarrenDesktopTreeTypography {
     static var tabTitleSelected: Font { WarrenTypography.ui(size: 13.5, weight: .medium) }
     static var tabCount: Font { WarrenTypography.ui(size: 12, weight: .regular).monospacedDigit() }
     /// The `⌘T` hint on the Task worktree a new Session opens in.
-    static let keyHint = Font.system(size: 11, weight: .medium, design: .monospaced)
+    static let keyHint = Font.system(size: 11, weight: .medium)
     /// A section heading where one remains: the multi-Host "Projects · Hosts".
     static var sectionTitle: Font { WarrenTypography.ui(size: 11.5, weight: .semibold) }
     static var sectionCount: Font { WarrenTypography.ui(size: 11, weight: .medium).monospacedDigit() }

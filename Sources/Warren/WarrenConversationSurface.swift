@@ -2594,12 +2594,12 @@ struct WarrenConversationMarkdown: View {
         return attributed
     }
 
-    private struct InlineCodeSegment {
+    struct InlineCodeSegment: Equatable, Sendable {
         let text: String
         let isCJK: Bool
     }
 
-    private static func isCJKCharacter(_ character: Character) -> Bool {
+    private nonisolated static func isCJKCharacter(_ character: Character) -> Bool {
         character.unicodeScalars.contains { scalar in
             switch scalar.value {
             case 0x3000...0x303F, // CJK Symbols and Punctuation
@@ -2619,7 +2619,7 @@ struct WarrenConversationMarkdown: View {
         }
     }
 
-    private static func splitInlineCodeByScript(_ text: String) -> [InlineCodeSegment] {
+    nonisolated static func splitInlineCodeByScript(_ text: String) -> [InlineCodeSegment] {
         guard !text.isEmpty else { return [] }
         var segments: [InlineCodeSegment] = []
         var current = ""

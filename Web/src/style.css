@@ -212,7 +212,7 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
   --font-kbd: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  --font-inline-code: "Warren Inline Mono", var(--font-sans), var(--font-cjk-fallback);
+  --font-inline-code: "Warren Inline Mono", var(--font-system-fallback), var(--font-cjk-fallback);
   /* Desktop typography parity (WarrenTypography, WarrenDesktopTreeTypography).
      Text read once rather than scanned (project names, page and section
      titles, empty states, menu captions) takes Avenir Next; branch names take
@@ -404,37 +404,13 @@
 /* A 1px separator reads as a heavy rule on Retina; thin it to a true hairline
    so the chrome keeps hairline weights the way the native app does. */
 @media (min-resolution: 2dppx) {
-  @font-face {
-  font-family: "Warren Inline Mono";
-  src:
-    local("SFMono-Regular"),
-    local("SF Mono"),
-    local("Menlo"),
-    local("Consolas"),
-    local("Liberation Mono"),
-    local("DejaVu Sans Mono");
-  size-adjust: 90%;
-}
-
-:root {
+  :root {
     --border-hairline: 0.5px;
   }
 }
 
 @media (min-resolution: 3dppx) {
-  @font-face {
-  font-family: "Warren Inline Mono";
-  src:
-    local("SFMono-Regular"),
-    local("SF Mono"),
-    local("Menlo"),
-    local("Consolas"),
-    local("Liberation Mono"),
-    local("DejaVu Sans Mono");
-  size-adjust: 90%;
-}
-
-:root {
+  :root {
     --border-hairline: 0.3333px;
   }
 }
