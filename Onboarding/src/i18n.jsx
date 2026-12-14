@@ -114,6 +114,39 @@ const messages = {
     // Offline fallback; live entries come from the repository changelog API.
     "changelog.entries": [
       {
+        version: "0.47.0",
+        dateISO: "2026-12-14",
+        date: "December 14, 2026",
+        title: "Sharper typography, optically balanced program icons, and unified agent stream sync.",
+        summary:
+          "This release sharpens typography, program icons, and cross-client agent stream consistency across macOS and the Web UI. Edge-to-edge Simple Icons program glyphs now share the same optical weight as Kubai line icons and agent marks, while noisy or broken small-size marks such as curl, htop, and composer switch to crisp Kubai line icons. Shortcut badges move to system sans-serif so modifier symbols (⌘⌥⇧⌃↵⏎) no longer misalign in monospaced fallback fonts, and Markdown inline code keeps CJK characters at full prose size while keeping Latin code compact. Underneath, conversation reading layout is refined, Desktop and iOS share a single agent stream sync policy aligned with Web, and the test suite runs cleanly offscreen without flashing AppKit windows.",
+        sections: [
+          {
+            title: "Fixed",
+            items: [
+              "Normalized optical scales across all Simple Icons program glyphs so running-CLI icons match Kubai terminal and agent marks; replaced curl, htop, composer, homebrew, podman, raylib, flask, mysql, and postgres with crisp Kubai line icons and cleared CoreSVG arc-parsing warnings.",
+              "Switched shortcut badges across macOS and the Web UI to system sans-serif so modifier symbols render cleanly without monospaced fallback drift.",
+              "Split inline code spans by script on macOS and tuned the Web inline mono stack with ordered CJK fallback so Chinese, Japanese, and Korean characters stay at full prose size while Latin code stays compact.",
+              "Kept AppKit test windows offscreen so test runs no longer flash UI, and cleared remaining Swift compiler warnings.",
+            ],
+          },
+          {
+            title: "Changed",
+            items: [
+              "Refined conversation pane prose typography, code blocks, prompt bubbles, composer controls, and Inspector file layout for long-form reading.",
+              "Unified Apple (Desktop and iOS) agent stream sync policy in WarrenTransport, aligned the Web client's stream sync contract, and removed dead CSS.",
+              "Replaced brittle source-text matching tests across Web and Desktop and streamlined repository documentation.",
+            ],
+          },
+          {
+            title: "Release notes",
+            items: [
+              "The JSON control protocol remains at 4.0 and the state schema stays at 4; nothing is migrated and there is nothing to back up before upgrading.",
+            ],
+          },
+        ],
+      },
+      {
         version: "0.46.1",
         dateISO: "2026-12-12",
         date: "December 12, 2026",
@@ -2505,6 +2538,39 @@ const messages = {
     "changelog.error": "更新日志暂时不可用，可以先查看仓库。",
     // Offline fallback; live entries come from the repository changelog API.
     "changelog.entries": [
+      {
+        version: "0.47.0",
+        dateISO: "2026-12-14",
+        date: "2026 年 12 月 14 日",
+        title: "排版更利落、程序图标视觉归一，跨端 Agent 流同步对齐。",
+        summary:
+          "这一版打磨了 macOS 与 Web 端的排版细节、程序图标和跨端 Agent 流一致性。铺满画布的 Simple Icons 程序图标现在做了光学缩放，视觉分量和 Kubai 线性图标、Agent 标志保持一致；curl、htop、composer 等在小字号下偏碎或残缺的图标也直接换成了清晰的 Kubai 线性图标。快捷键徽章改用系统无衬线字体，⌘⌥⇧⌃↵⏎ 等修饰符不再因为等宽字体回退而错位；Markdown 行内代码则在保持拉丁字符紧凑的同时，让中日韩文字维持正文大小。底层方面，对话区长文阅读排版更舒展，Desktop 与 iOS 共用一套与 Web 契约对齐的 Agent 流同步策略，单测窗口也改为离屏运行，不再在跑测试时闪烁。",
+        sections: [
+          {
+            title: "修正",
+            items: [
+              "统一了所有 Simple Icons 程序图标的光学缩放比例，使运行中 CLI 图标与 Kubai 终端、Agent 标志视觉齐平；将 curl、htop、composer、homebrew、podman、raylib、flask、mysql、postgres 替换为清晰的 Kubai 线性图标，并消除了内置 SVG 的 CoreSVG 弧线解析警告。",
+              "macOS 与 Web 端的快捷键徽章统一改用系统无衬线字体，修饰符字形不再因等宽字体回退而偏斜或错位。",
+              "macOS 端按文字脚本拆分行内代码并重新贴合胶囊边界，Web 端同步调整行内等宽字体栈与 CJK 回退顺序，让行内代码里的中日韩文字保持与正文一致的可读字号。",
+              "AppKit 单测窗口改为离屏运行，跑测试不再闪窗，并清理了剩余的 Swift 编译警告。",
+            ],
+          },
+          {
+            title: "调整",
+            items: [
+              "细调对话区的正文排版、代码块呈现、提示词气泡、输入框控件与 Inspector 文件列表，更适合长文阅读。",
+              "将 Desktop 与 iOS 共用的 Agent 流同步策略下沉到 WarrenTransport，同步对齐 Web 端的流同步契约，并清理了冗余 CSS。",
+              "替换了 Web 与 Desktop 端依赖源码文本匹配的脆弱单测，并精简了仓库文档。",
+            ],
+          },
+          {
+            title: "版本说明",
+            items: [
+              "JSON 控制协议仍为 4.0，state schema 仍是 4；本版不迁移状态，升级前没有需要备份的东西。",
+            ],
+          },
+        ],
+      },
       {
         version: "0.46.1",
         dateISO: "2026-12-12",
