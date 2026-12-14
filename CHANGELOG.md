@@ -4,6 +4,24 @@ All notable changes to Warren are documented here.
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-12-14
+
+This release sharpens typography, program icons, and cross-client agent stream consistency across macOS and the Web UI. Edge-to-edge Simple Icons program glyphs now share the same optical weight as Kubai line icons and agent marks, while noisy or broken small-size marks such as `curl`, `htop`, and `composer` switch to crisp Kubai line icons. Shortcut badges move to system sans-serif so modifier symbols (`⌘⌥⇧⌃↵⏎`) no longer misalign in monospaced fallback fonts, and Markdown inline code keeps CJK characters at full prose size while keeping Latin code compact. Underneath, conversation reading layout is refined, Desktop and iOS share a single agent stream sync policy aligned with Web, and the test suite runs cleanly offscreen without flashing AppKit windows.
+
+### Fixed
+- **Program icons & optical sizing:** normalized optical scales across all Simple Icons program glyphs (`0.86` standard, `0.80` dense solid blocks) so running-CLI icons match Kubai `terminal` and agent marks; replaced `curl`, `htop`, `composer`, `homebrew`, `podman`, `raylib`, `flask`, `mysql`, and `postgres` with clean Kubai line icons and eliminated CoreSVG arc-parsing warnings from the bundled SVG set.
+- **Shortcut keycap alignment:** switched shortcut badges across macOS (tooltips, `WarrenTypography.shortcut`, conversation decision controls, lead action panels, and key hints) and Web (`.tooltip-shortcut`, `.search-kbd`, `.search-enter`) to system sans-serif so modifier glyphs render cleanly without monospaced fallback drift.
+- **Full-size CJK in inline code:** split inline `code` spans by script on macOS (updating `WarrenInlineCodeLayoutManager` to fit pill bounds across mixed font runs) and added a `size-adjust: 90%` `"Warren Inline Mono"` stack with ordered CJK fallback on Web so Chinese/Japanese/Korean characters stay readable at full prose size.
+- **Test window hygiene & warnings:** kept AppKit test windows offscreen so test runs no longer flash UI, and cleared remaining Swift compiler warnings.
+
+### Changed
+- **Conversation pane typography & layout:** refined prose typography, code block presentation, prompt bubbles, composer controls, and Inspector file layout for long-form reading.
+- **Unified agent stream sync:** moved shared Apple (Desktop/iOS) agent stream sync policy into `WarrenTransport`, split `WarrenRemoteApplicationModel` into focused extensions, and aligned the Web client's stream sync contract while pruning dead CSS.
+- **Cleaner tests & docs:** replaced brittle source-text matching tests across Web and Desktop and streamlined repository documentation.
+
+### Release notes
+- The JSON control protocol remains at 4.0 and the state schema stays at 4; nothing is migrated and there is nothing to back up before upgrading.
+
 ## [0.46.1] - 2026-12-12
 
 Every icon the window shows now comes from the Kubai set, and a normal restart no longer pauses the Agent stream. Notification icons such as info and warning used to fall back silently to the system symbol set because their names were missing from the icon catalog; twenty missing mappings are filled in and a new test scans the source so an unmapped icon fails the build instead of quietly rendering the wrong shape. The paused stream was a restart-only bookkeeping bug: a stream with more than 500 events could have its contiguous window reset to zero, after which the gap recovery asked the Host for a page it already had, received an empty page and quarantined the stream. Alongside those two fixes this release trims CPU on the Host's hot paths — terminal output framing, the agent journal and read-only SQLite — and lets the browser sidebar match the Desktop session feed.
