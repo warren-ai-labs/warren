@@ -180,11 +180,12 @@ enum WarrenDesktopAppIcon: Hashable, Sendable {
     }
 
     /// The T3 monochrome/accent artwork in the Desktop bundle's resources, or nil
-    /// when rendered via Canvas/Lucide (`opencode`, `browser`, `runningApp`).
+    /// when rendered via Canvas/Kubai (`opencode`, `browser`, `runningApp`, shells,
+    /// and Kubai-backed CLI programs).
     var t3ResourceName: String? {
         switch self {
         case .program(let program):
-            program.isShell ? nil : program.resourceName
+            program.kubaiIcon != nil ? nil : program.resourceName
         case .browser, .runningApp:
             nil
         case .agent(let kind):
@@ -240,13 +241,15 @@ struct WarrenDesktopAppIconGlyph: View {
     @Environment(\.colorScheme) private var colorScheme
 
     /// Optical size factor inside the nominal `size × size` glyph box so dense
-    /// rectangular or heavy solid silhouettes match the perceived weight of
-    /// circular/starburst marks like Claude and Codex (`preset-pi.svg` carries
-    /// its optical margin directly in its `viewBox`).
+    /// rectangular/solid silhouettes and edge-to-edge Simple Icons (`0..24`)
+    /// match the perceived weight of Kubai line icons (`2.75..21.25`) and
+    /// circular/starburst agent marks (`preset-pi.svg` carries its optical
+    /// margin directly in its `viewBox`).
     static func opticalScale(for icon: WarrenDesktopAppIcon) -> CGFloat {
         switch icon {
         case .agent(.opencode): 0.85
         case .agent(.qoder): 0.90
+        case .program(let program): program.opticalScale
         default: 1.0
         }
     }
@@ -312,14 +315,15 @@ struct WarrenDesktopAppIconGlyph: View {
                 .foregroundStyle(monochrome)
 
         case .program(let program):
-            if program.isShell {
-                WarrenDesktopLucideGlyph(kind: .terminal, size: size, lineWidth: strokeWidth)
+            if let kubai = program.kubaiIcon {
+                WarrenKubaiIcon(kubai, size: size, lineWidth: strokeWidth)
                     .foregroundStyle(monochrome)
             } else if let image = WarrenPresetIconCache.shared.image(named: program.resourceName, template: true) {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFit()
                     .foregroundStyle(monochrome)
+                    .frame(width: glyphSize, height: glyphSize)
                     .frame(width: size, height: size)
                     .accessibilityHidden(true)
             } else {
@@ -379,13 +383,60 @@ enum WarrenDesktopProgram: String, CaseIterable, Hashable, Sendable {
     // Additional editors, multiplexers, terminals, TUI & shells
     case helix, emacs, vscode, zed, sublime, tmux, starship, nushell, wezterm, alacritty, htop
 
-    /// Shells render as a unified Lucide `Terminal` monochrome glyph (matching
+    /// Shells render as a unified Kubai `terminal` monochrome glyph (matching
     /// T3 Code's `TerminalIcon`) instead of distinct shell brand marks, while
     /// keeping the shell's name in text labels.
     var isShell: Bool {
         switch self {
         case .zsh, .bash, .fish, .nushell, .pwsh: true
         default: false
+        }
+    }
+
+    /// Crisp Kubai line icon for shells and for CLI/infra tools whose Simple
+    /// Icons artwork is broken in CoreSVG (`composer`) or turns noisy/illegible
+    /// at 14–16pt (`curl`, `htop`, `podman`, `homebrew`, `flask`, `raylib`,
+    /// `mysql`, `postgres`).
+    var kubaiIcon: WarrenKubaiIconName? {
+        if isShell {
+            return .terminal
+        }
+        switch self {
+        case .curl: return .globe
+        case .htop: return .activity
+        case .composer, .homebrew: return .blocks
+        case .podman, .raylib: return .layers
+        case .flask: return .code
+        case .mysql, .postgres: return .server
+        default: return nil
+        }
+    }
+
+    /// Optical scale inside the nominal `size × size` glyph slot.
+    ///
+    /// - Kubai-backed programs already carry ~2.75/24 optical margin (`1.0`).
+    /// - Ultra-wide/narrow marks (`height <= 50%` or `width <= 50%`) stay at
+    ///   `1.0` so wordmarks like `Go` / `.NET` / `ngrok` stay readable.
+    /// - `kip` carries partial viewBox padding (`0.94`).
+    /// - Dense full-bleed solid squares/circles (`ink >= 0.60`) shrink to `0.80`.
+    /// - Standard edge-to-edge Simple Icons (`0..24`) shrink to `0.86` so they
+    ///   sit level with Kubai `terminal` and agent marks.
+    var opticalScale: CGFloat {
+        if kubaiIcon != nil {
+            return 1.0
+        }
+        switch self {
+        case .go, .dotnet, .ngrok, .cloudflare, .mongodb:
+            return 1.0
+        case .kip:
+            return 0.94
+        case .uv, .tmux, .ruff, .typescript, .swift, .yarn, .kotlin, .npm,
+             .ansible, .nextjs, .ffmpeg, .pnpm, .fastapi, .python, .starship,
+             .ocaml, .ruby, .godot, .duckdb, .esbuild, .bazel, .huggingface,
+             .sqlite, .xcode, .bun, .webpack:
+            return 0.80
+        default:
+            return 0.86
         }
     }
 

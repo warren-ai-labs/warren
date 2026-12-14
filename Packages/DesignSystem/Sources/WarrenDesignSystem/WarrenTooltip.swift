@@ -423,7 +423,8 @@ private struct WarrenTooltipBubble: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let shortcut {
                 Text(shortcut)
-                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .font(.system(size: 10.5, weight: .medium))
+                    .tracking(0.4)
                     .foregroundStyle(tokens.mutedForeground)
                     .lineLimit(1)
                     .fixedSize()

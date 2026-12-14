@@ -1,3 +1,15 @@
+@font-face {
+  font-family: "Warren Inline Mono";
+  src:
+    local("SFMono-Regular"),
+    local("SF Mono"),
+    local("Menlo"),
+    local("Consolas"),
+    local("Liberation Mono"),
+    local("DejaVu Sans Mono");
+  size-adjust: 90%;
+}
+
 :root {
   color-scheme: dark;
 
@@ -198,7 +210,9 @@
   --text-2xl: 22px;
   --text-display: 30px;
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  --font-kbd: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --font-inline-code: "Warren Inline Mono", var(--font-sans), var(--font-cjk-fallback);
   /* Desktop typography parity (WarrenTypography, WarrenDesktopTreeTypography).
      Text read once rather than scanned (project names, page and section
      titles, empty states, menu captions) takes Avenir Next; branch names take
@@ -390,13 +404,37 @@
 /* A 1px separator reads as a heavy rule on Retina; thin it to a true hairline
    so the chrome keeps hairline weights the way the native app does. */
 @media (min-resolution: 2dppx) {
-  :root {
+  @font-face {
+  font-family: "Warren Inline Mono";
+  src:
+    local("SFMono-Regular"),
+    local("SF Mono"),
+    local("Menlo"),
+    local("Consolas"),
+    local("Liberation Mono"),
+    local("DejaVu Sans Mono");
+  size-adjust: 90%;
+}
+
+:root {
     --border-hairline: 0.5px;
   }
 }
 
 @media (min-resolution: 3dppx) {
-  :root {
+  @font-face {
+  font-family: "Warren Inline Mono";
+  src:
+    local("SFMono-Regular"),
+    local("SF Mono"),
+    local("Menlo"),
+    local("Consolas"),
+    local("Liberation Mono"),
+    local("DejaVu Sans Mono");
+  size-adjust: 90%;
+}
+
+:root {
     --border-hairline: 0.3333px;
   }
 }
@@ -535,7 +573,8 @@ button:disabled {
 .tooltip-shortcut {
   flex: none;
   color: var(--color-text-secondary);
-  font: var(--weight-medium) 11px/1 var(--font-mono);
+  font: var(--weight-medium) 11px/1 var(--font-kbd);
+  letter-spacing: 0.04em;
   white-space: nowrap;
 }
 
@@ -1878,6 +1917,7 @@ button:disabled {
 .agent-markdown pre code {
   padding: 0;
   background: transparent;
+  font-family: var(--font-mono);
 }
 
 .agent-markdown :not(pre) > code {
@@ -1885,7 +1925,7 @@ button:disabled {
   border-radius: var(--radius-xs);
   background: var(--color-bg-sunken);
   color: var(--color-text-primary);
-  font: 0.9em / 1.35 var(--font-mono);
+  font: 1em / 1.35 var(--font-inline-code);
   border: 1px solid var(--color-border-subtle);
 }
 
@@ -3760,8 +3800,8 @@ button.agent-input-reason.locked:hover {
   border-radius: var(--radius-xs);
   background: var(--fill-tertiary);
   color: var(--color-text-secondary);
-  font: var(--text-xs) var(--font-mono);
-  letter-spacing: 0.05em;
+  font: var(--text-xs)/1 var(--font-kbd);
+  letter-spacing: 0.04em;
 }
 
 .search-results {
@@ -3866,8 +3906,9 @@ button.agent-input-reason.locked:hover {
 }
 
 .search-enter {
-  font-family: var(--font-mono);
+  font-family: var(--font-kbd);
   font-size: var(--text-xs);
+  line-height: 1;
 }
 
 .search-clear {

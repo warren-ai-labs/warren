@@ -240,7 +240,7 @@ struct WarrenLeadChecksPanel: View {
                 Text(title)
                 if let key {
                     Text(key)
-                        .font(WarrenTypography.monoSmall)
+                        .font(.system(size: 11.5, weight: .medium))
                         // The filled default's own key sits back a step, as the
                         // design's `kbd` inside a primary button does.
                         .opacity(role == .primary ? 0.5 : 1)

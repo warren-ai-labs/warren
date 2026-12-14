@@ -1,4 +1,5 @@
 import AppKit
+import WarrenDesignSystem
 import WarrenDomain
 import XCTest
 @testable import WarrenDesktop
@@ -305,12 +306,34 @@ final class WarrenDesktopAppIconTests: XCTestCase {
 
     func testEveryProgramShipsValidArtwork() throws {
         XCTAssertGreaterThanOrEqual(WarrenDesktopProgram.allCases.count, 130)
-        for program in WarrenDesktopProgram.allCases where !program.isShell {
+        for program in WarrenDesktopProgram.allCases where program.kubaiIcon == nil {
             let image = try XCTUnwrap(
                 WarrenPresetIconCache.shared.image(named: program.resourceName, template: true),
                 "Missing artwork for \(program)"
             )
             XCTAssertTrue(image.isValid, "Expected \(program.resourceName) to decode")
+        }
+    }
+
+    func testKubaiBackedProgramsUseLineIconsWithoutBundledSVG() {
+        let expected: [(WarrenDesktopProgram, WarrenKubaiIconName)] = [
+            (.curl, .globe),
+            (.htop, .activity),
+            (.composer, .blocks),
+            (.homebrew, .blocks),
+            (.podman, .layers),
+            (.raylib, .layers),
+            (.flask, .code),
+            (.mysql, .server),
+            (.postgres, .server),
+        ]
+        for (program, expectedIcon) in expected {
+            XCTAssertEqual(program.kubaiIcon, expectedIcon, "Expected \(program) to map to Kubai \(expectedIcon)")
+            XCTAssertNil(
+                WarrenDesktopAppIcon.program(program).t3ResourceName,
+                "\(program) should render via Kubai line icon instead of bundled Simple Icons SVG"
+            )
+            XCTAssertEqual(WarrenDesktopAppIconGlyph.opticalScale(for: .program(program)), 1.0)
         }
     }
 

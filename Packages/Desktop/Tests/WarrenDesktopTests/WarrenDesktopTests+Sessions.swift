@@ -457,6 +457,20 @@ extension WarrenDesktopTests {
         XCTAssertEqual(WarrenDesktopAppIconGlyph.opticalScale(for: .agent(.opencode)), 0.85)
         XCTAssertEqual(WarrenDesktopAppIconGlyph.opticalScale(for: .agent(.qoder)), 0.90)
 
+        // Edge-to-edge Simple Icons program glyphs normalize down to match Kubai
+        // line icons and agent marks; heavy solid blocks normalize further, while
+        // Kubai-backed CLIs and ultra-wide wordmarks keep 1.0.
+        XCTAssertEqual(WarrenDesktopAppIconGlyph.opticalScale(for: .program(.zsh)), 1.0)
+        XCTAssertEqual(WarrenDesktopAppIconGlyph.opticalScale(for: .program(.curl)), 1.0)
+        XCTAssertEqual(WarrenDesktopAppIconGlyph.opticalScale(for: .program(.go)), 1.0)
+        XCTAssertEqual(WarrenDesktopAppIconGlyph.opticalScale(for: .program(.kip)), 0.94)
+        XCTAssertEqual(WarrenDesktopAppIconGlyph.opticalScale(for: .program(.git)), 0.86)
+        XCTAssertEqual(WarrenDesktopAppIconGlyph.opticalScale(for: .program(.docker)), 0.86)
+        XCTAssertEqual(WarrenDesktopAppIconGlyph.opticalScale(for: .program(.uv)), 0.80)
+        XCTAssertEqual(WarrenDesktopAppIconGlyph.opticalScale(for: .program(.tmux)), 0.80)
+        XCTAssertEqual(WarrenDesktopAppIconGlyph.opticalScale(for: .program(.typescript)), 0.80)
+        XCTAssertEqual(WarrenDesktopAppIconGlyph.opticalScale(for: .program(.npm)), 0.80)
+
         let url = try XCTUnwrap(
             WarrenDesktopResources.bundle?.url(forResource: "preset-pi", withExtension: "svg")
         )

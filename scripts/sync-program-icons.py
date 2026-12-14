@@ -19,7 +19,10 @@ CDN_TEMPLATE = (
 )
 
 # All Simple Icons slugs bundled as `program-<slug>.svg`.
-# Note: `program-kip.svg` is a custom Warren/Kip mark and is intentionally excluded here.
+# Note: `program-kip.svg` is a custom Warren/Kip mark, and programs mapped to
+# Kubai line icons in `WarrenDesktopProgram.kubaiIcon` (`curl`, `htop`,
+# `composer`, `homebrew`, `podman`, `raylib`, `flask`, `mysql`, `postgresql`)
+# are intentionally excluded here so broken/noisy small-size SVGs are not bundled.
 SLUGS: list[str] = [
     # Existing 24 Simple Icons programs
     "nodedotjs",
@@ -44,7 +47,6 @@ SLUGS: list[str] = [
     "zsh",
     "gnubash",
     "fishshell",
-    "postgresql",
     "redis",
     # AI & LLM CLIs (beyond Warren's built-in agent providers)
     "googlegemini",
@@ -57,7 +59,6 @@ SLUGS: list[str] = [
     "unity",
     "unrealengine",
     "bevy",
-    "raylib",
     "blender",
     "ffmpeg",
     "obsstudio",
@@ -103,7 +104,6 @@ SLUGS: list[str] = [
     "elixir",
     "erlang",
     "php",
-    "composer",
     "dotnet",
     "scala",
     "lua",
@@ -118,12 +118,9 @@ SLUGS: list[str] = [
     "jupyter",
     "django",
     "fastapi",
-    "flask",
     "rubyonrails",
-    "homebrew",
     "task",
     # Databases & data tools
-    "mysql",
     "sqlite",
     "mongodb",
     "clickhouse",
@@ -135,7 +132,6 @@ SLUGS: list[str] = [
     "elasticsearch",
     "graphql",
     # Cloud, containers, infra & networking
-    "podman",
     "kubernetes",
     "helm",
     "terraform",
@@ -150,7 +146,6 @@ SLUGS: list[str] = [
     "flydotio",
     "tailscale",
     "ngrok",
-    "curl",
     "github",
     "gitlab",
     # Editors, multiplexers, terminals, TUI & shells
@@ -164,7 +159,6 @@ SLUGS: list[str] = [
     "nushell",
     "wezterm",
     "alacritty",
-    "htop",
 ]
 
 

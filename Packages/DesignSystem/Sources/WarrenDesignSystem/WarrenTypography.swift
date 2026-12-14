@@ -284,7 +284,7 @@ public enum WarrenTypography {
     public static var badge: Font { ui(size: 10.5, weight: .medium) }
     public static var count: Font { ui(size: 11.5, weight: .medium).monospacedDigit() }
     public static var statusChip: Font { ui(size: 11.5, weight: .medium) }
-    public static let shortcut = Font.system(size: 12, weight: .medium, design: .monospaced)
+    public static let shortcut = Font.system(size: 12, weight: .medium)
     public static var footnote: Font { ui(size: 11.5, weight: .regular) }
 
     // MARK: - Settings

@@ -2494,8 +2494,20 @@ struct WarrenConversationMarkdown: View {
                 ]
                 if let intent = run.inlinePresentationIntent {
                     if intent.contains(.code) {
-                        attrs[.font] = codeFont
                         attrs[.warrenInlineCodePill] = true
+                        if intent.contains(.strikethrough) {
+                            attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
+                        }
+                        if let link = run.link {
+                            attrs[.link] = link
+                            attrs[.foregroundColor] = linkNSColor
+                        }
+                        for segment in Self.splitInlineCodeByScript(fragment) {
+                            var segAttrs = attrs
+                            segAttrs[.font] = segment.isCJK ? baseFont : codeFont
+                            result.append(NSAttributedString(string: segment.text, attributes: segAttrs))
+                        }
+                        continue
                     } else {
                         var runFont = intent.contains(.stronglyEmphasized) ? strongFont : baseFont
                         if intent.contains(.emphasized) {
@@ -2549,6 +2561,7 @@ struct WarrenConversationMarkdown: View {
         if cacheable, let cached = WarrenConversationInlineCache.shared.value(for: key) { return cached }
         let source = WarrenMarkdownCache.shared.preservedLineBreaks(for: value, cacheable: cacheable)
         let codeFont = Font.system(size: style == .answer ? 12.2 : 11.8, design: .monospaced)
+        let proseFont = style == .answer ? WarrenTypography.reading : WarrenTypography.readingMessage
         let codeBackground = palette.ink.opacity(colorScheme == .dark ? 0.08 : 0.06)
         guard var attributed = try? AttributedString(
             markdown: source,
@@ -2556,11 +2569,12 @@ struct WarrenConversationMarkdown: View {
         ) else {
             return nil
         }
+        var codeSpans: [(Range<AttributedString.Index>, String)] = []
         for run in attributed.runs {
             if let intent = run.inlinePresentationIntent, intent.contains(.code) {
-                attributed[run.range].font = codeFont
                 attributed[run.range].backgroundColor = codeBackground
                 attributed[run.range].foregroundColor = palette.ink
+                codeSpans.append((run.range, String(attributed[run.range].characters)))
             } else if let intent = run.inlinePresentationIntent, intent.contains(.stronglyEmphasized) {
                 attributed[run.range].font = style == .answer ? WarrenTypography.readingStrong : WarrenTypography.readingMessageStrong
             }
@@ -2568,8 +2582,62 @@ struct WarrenConversationMarkdown: View {
                 attributed[run.range].foregroundColor = palette.blue
             }
         }
+        for (spanRange, text) in codeSpans {
+            var cursor = spanRange.lowerBound
+            for segment in Self.splitInlineCodeByScript(text) {
+                let next = attributed.characters.index(cursor, offsetBy: segment.text.count)
+                attributed[cursor..<next].font = segment.isCJK ? proseFont : codeFont
+                cursor = next
+            }
+        }
         if cacheable { WarrenConversationInlineCache.shared.store(attributed, for: key) }
         return attributed
+    }
+
+    private struct InlineCodeSegment {
+        let text: String
+        let isCJK: Bool
+    }
+
+    private static func isCJKCharacter(_ character: Character) -> Bool {
+        character.unicodeScalars.contains { scalar in
+            switch scalar.value {
+            case 0x3000...0x303F, // CJK Symbols and Punctuation
+                 0x3040...0x30FF, // Hiragana & Katakana
+                 0x3130...0x318F, // Hangul Compatibility Jamo
+                 0x31F0...0x31FF, // Katakana Phonetic Extensions
+                 0x3400...0x4DBF, // CJK Unified Ideographs Extension A
+                 0x4E00...0x9FFF, // CJK Unified Ideographs
+                 0xAC00...0xD7AF, // Hangul Syllables
+                 0xF900...0xFAFF, // CJK Compatibility Ideographs
+                 0xFF00...0xFFEF, // Halfwidth and Fullwidth Forms
+                 0x20000...0x2FA1F: // CJK Extensions B-G & Compatibility
+                true
+            default:
+                false
+            }
+        }
+    }
+
+    private static func splitInlineCodeByScript(_ text: String) -> [InlineCodeSegment] {
+        guard !text.isEmpty else { return [] }
+        var segments: [InlineCodeSegment] = []
+        var current = ""
+        var currentIsCJK = isCJKCharacter(text[text.startIndex])
+        for ch in text {
+            let isCJK = isCJKCharacter(ch)
+            if isCJK == currentIsCJK {
+                current.append(ch)
+            } else {
+                segments.append(InlineCodeSegment(text: current, isCJK: currentIsCJK))
+                current = String(ch)
+                currentIsCJK = isCJK
+            }
+        }
+        if !current.isEmpty {
+            segments.append(InlineCodeSegment(text: current, isCJK: currentIsCJK))
+        }
+        return segments
     }
 }
 
@@ -2594,8 +2662,19 @@ private final class WarrenInlineCodeLayoutManager: NSLayoutManager {
 
         storage.enumerateAttribute(.warrenInlineCodePill, in: charRange, options: []) { value, range, _ in
             guard value != nil else { return }
-            let codeFont = (storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont)
-                ?? NSFont.monospacedSystemFont(ofSize: 12.2, weight: .regular)
+            var maxAscender: CGFloat = 0
+            var minDescender: CGFloat = 0
+            storage.enumerateAttribute(.font, in: range, options: []) { fontValue, _, _ in
+                if let f = fontValue as? NSFont {
+                    maxAscender = max(maxAscender, f.ascender)
+                    minDescender = min(minDescender, f.descender)
+                }
+            }
+            if maxAscender == 0 {
+                let fallback = NSFont.monospacedSystemFont(ofSize: 12.2, weight: .regular)
+                maxAscender = fallback.ascender
+                minDescender = fallback.descender
+            }
             let nextIndex = NSMaxRange(range)
             let hugsTrailingPunctuation = nextIndex < nsString.length
                 && Self.trailingPunctuation.contains(nsString.character(at: nextIndex))
@@ -2605,8 +2684,8 @@ private final class WarrenInlineCodeLayoutManager: NSLayoutManager {
                 guard inter.length > 0 else { return }
                 let runRect = self.boundingRect(forGlyphRange: inter, in: container)
                 let baselineY = lineRect.minY + origin.y + self.location(forGlyphAt: inter.location).y
-                let top = baselineY - codeFont.ascender - 1.5
-                let bottom = baselineY - codeFont.descender + 1.5
+                let top = baselineY - maxAscender - 1.5
+                let bottom = baselineY - minDescender + 1.5
                 let leadingInset: CGFloat = 2.5
                 let trailingInset: CGFloat = hugsTrailingPunctuation ? 1.2 : 2.5
                 let pillRect = NSRect(
@@ -3760,7 +3839,7 @@ private struct WarrenConversationDecisionDock: View {
                         WarrenLoadingIndicator(size: 10, accessibilityLabel: "Answering")
                     } else {
                         Text(entry.key)
-                            .font(.system(size: entry.key.count > 1 ? 10.5 : 11, design: .monospaced))
+                            .font(.system(size: entry.key.count > 1 ? 10.5 : 11, weight: .medium))
                             .opacity(entry.role == .recommended ? 0.5 : 1)
                     }
                 }
