@@ -6,8 +6,8 @@ Noise handshake keyed by a connect code only they hold, so the relay sees
 ciphertext and stores nothing. It can run on Cloudflare Workers (free plan),
 as a single binary, or not at all when the client is on the Host's network.
 
-This replaces the enrollment-based [Warren Relay](relay.md), which is kept
-only until every client has moved to remote access.
+This replaces the legacy enrollment-based [Warren Relay](../RelayService/README.md)
+for new deployments.
 
 ## How it fits together
 

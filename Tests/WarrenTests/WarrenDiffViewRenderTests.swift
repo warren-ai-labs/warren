@@ -15,7 +15,7 @@ final class WarrenDiffViewRenderTests: XCTestCase {
 
     @MainActor
     private func host(_ diff: String) async throws -> (NSWindow, NSScrollView, WarrenDiffScrollView) {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
         let hosting = NSHostingView(rootView: ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Color.gray.frame(height: 40)
@@ -24,7 +24,6 @@ final class WarrenDiffViewRenderTests: XCTestCase {
         })
         hosting.frame = NSRect(x: 0, y: 0, width: 420, height: 600)
         window.contentView = hosting
-        window.orderFrontRegardless()
         hosting.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(200))
         func find<T: NSView>(_ view: NSView, _ type: T.Type, where match: (T) -> Bool = { _ in true }) -> T? {

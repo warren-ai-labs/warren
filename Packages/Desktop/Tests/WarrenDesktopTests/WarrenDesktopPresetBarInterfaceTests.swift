@@ -49,9 +49,8 @@ final class WarrenDesktopPresetBarInterfaceTests: XCTestCase {
         host.frame = NSRect(x: 0, y: 0, width: 400, height: 400)
         // The Terminal/Chat choice is a popover, which only presents from a
         // view that is in a window.
-        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: true)
         window.contentView = host
-        window.orderFront(nil)
         windows.append(window)
         host.layoutSubtreeIfNeeded()
         settle()

@@ -46,8 +46,8 @@ type Config struct {
 	TunnelBaseDomain     string
 	// RefreshTTL controls optional expiry. Zero means the capability remains
 	// valid until its device association or Host is explicitly revoked, which
-	// also means the used/revoked bookkeeping can never be pruned. Both the
-	// policy and the deferred sweep are recorded in docs/backlog.md.
+	// also means the used/revoked bookkeeping cannot be pruned until an
+	// explicit expiry policy is enabled.
 	RefreshTTL   time.Duration
 	MaxBodyBytes int64
 	// RateLimitWindow and the operation limits are fixed-window admission

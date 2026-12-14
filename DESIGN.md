@@ -215,10 +215,10 @@ Warren bifurcates terminal execution into two first-class tracks:
 
 ### 8.1 Supported Agent Integrations
 
-- **Codex**: Hooks managed by Warren report `SessionStart` into `~/.warren/agent-bind/`; transcripts (JSONL) are tailed and normalized.
+- **Codex**: Hooks managed by Warren report `SessionStart` into `~/.warren/agent-bind/`; transcripts (JSONL) and queue/title SQLite state are tailed and normalized.
 - **Claude Code**: Launched with `--session-id` for deterministic transcript binding; lifecycle hooks report activity state.
-- **OpenCode**: Bound via SQLite session identity discovered after launch.
-- **ACP (Claude Code, Codex, OpenCode)**: A Session created with `agentHandler: "acp"` has no PTY. The Host is the Agent Client Protocol client of a disposable agent process launched through the login shell; the ACP stream is the only source of the timeline, turns, and approvals, the agent runs in a detached holder process that outlives Host restarts, and the Session survives agent restarts through `session/resume` or `session/load`. See [RFC 0023](docs/rfc/0023-acp-agent-sessions.md).
+- **OpenCode / Pi / Qoder / Antigravity**: Observed via provider transcripts, hooks, or read-only SQLite mirrors without mutating provider state.
+- **ACP (Claude Code, Codex, OpenCode)**: A Session created with `agentHandler: "acp"` has no PTY. The Host drives a disposable agent subprocess over ACP v1 JSON-RPC (`github.com/abcdlsj/ryn/acp`) inside a detached Unix-socket holder that outlives Host restarts, and resumes conversations via `session/resume` or `session/load`. See [docs/architecture.md](docs/architecture.md).
 
 ### 8.2 Invariants for Agent Views
 
@@ -286,46 +286,26 @@ CreateSession(workspace, launchSpec, requestID)
 
 ## 10. macOS Desktop Interaction Design
 
-The information architecture organizes resources hierarchically:
+The workbench organizes work around a flat **Session Feed** beside the active Workspace stage:
 ```text
 Window (a dark backdrop; the sidebar, the tab row's capsules, and every pane are cards on it)
-├── Sidebar
-│   ├── Host row (the Host this window works on, named under the traffic
-│   │               lights with search beside it; the connection dot and the
-│   │               lettered tile belong to the foot's stack and the collapsed rail)
-│   ├── Tasks (aggregating Workspaces across Projects)
-│   ├── Projects (Git repositories; a Task's Workspaces are listed only under the Task;
-│   │   │         a hairline between projects; one worktree draws no row of its own;
-│   │   │         pinned first, then projects with an open Session in the order they
-│   │   │         became active, then one folded "N inactive projects" row listing the
-│   │   │         rest with their last activity; a project with no Session is its row alone;
-│   │   │         a project that closes its last Session is held in place for a minute, and
-│   │   │         selecting an inactive one lifts it to the end of the active band the same
-│   │   │         way; a hold outlasts its minute while selected or under the pointer)
-│   │   └── Workspaces (main checkout & worktrees, branch names in monospace with the
-│   │       │          type prefix dimmed and a long name cut in the middle; worktrees
-│   │       │          with Sessions keep their order, the rest fold into one
-│   │       │          "N idle worktrees" row with their last activity; in both lists
-│   │       │          a main or master worktree comes first)
-│   │       └── Sessions (title, plus an activity line while there is one)
-│   ├── Other Hosts (the foot: "N more hosts" on the rows' inset at rest, the
-│   │                 window's own Host not counted; under the pointer the tiles
-│   │                 fan out ahead of it, each with its letter and reachability,
-│   │                 and a dot at rest while a Session there needs someone)
-│   └── Bottom row (the notification bell in the corner: unread dot, struck
-│       through while muted, opening the notice center upward; the update
-│       badge beside it)
+├── Sidebar (Session Feed)
+│   ├── Host header (current Host under traffic lights + inline search)
+│   ├── Active Session Feed (3-line cards: project monogram, inline status/age,
+│   │                        title, branch & provider glyph; pinned and waiting
+│   │                        sessions surface cleanly without tree nesting)
+│   ├── Settled drawer (collapsible stopped sessions and idle worktrees/workspaces)
+│   ├── Other Hosts (multi-host switcher when additional Hosts are configured)
+│   └── Bottom row (notification bell with unread dot / mute state, notice center,
+│                   and update badge)
 └── Session Context Screen
-    ├── Tab Bar (one row: context-scoped tabs as pills in a capsule, split groups
-    │   as stacked badges, the "N waiting" approval pill when there is one, and
-    │   a trailing capsule with the notification bell while the sidebar is
-    │   hidden, the right sidebar's toggle, and a "+" menu holding the Session presets: Shell, then
-    │   AGENTS, then Browser, under a header naming the Workspace, with
-    │   Terminal and Chat on an ACP-capable row's hover)
+    ├── Tab Bar (context-scoped tabs, split groups, "N waiting" approval pill,
+    │            trailing bell when sidebar is hidden, right-sidebar toggle,
+    │            and "+" launcher for Shell, Agents [Terminal/Chat], and Browser)
     └── Active Workspace Content (each pane a card with its own title row)
         ├── Terminal (Ghostty Native Surface)
-        ├── Conversation (ACP Sessions; RFC 0023 §9)
-        ├── Embedded Editor (code-server WebView)
+        ├── Conversation (ACP & structured Agent views)
+        ├── Inspector (Changes, History, Files) / Embedded Editor (code-server WebView)
         └── Browser (Chromium viewer, beside the Terminal)
 ```
 
@@ -400,13 +380,13 @@ resource.
 
 ## 11. Web/PWA Interaction Design
 
-The Web client mirrors the Desktop resource model:
-- Desktop view displays fixed Sidebar, Tab Bar, and Terminal, and reads like the Desktop's sidebar: the Host's name and connection head it, each Workspace lists its Sessions on two lines (what it is, then what it is waiting for or running), and Workspaces with nothing running fold behind "N idle worktrees". The header names the one Session the window holds: the Web has no split panes, so there is no strip of Tabs to arrange. New Sessions start from the header's `+`, a terminal Agent's Terminal/Agent switch sits beside it, the sidebar's Session rows move between Sessions, and the compact title template names the browser tab and the installed app's window.
-- Mobile view opens on an inbox of every Session on the Host, grouped by what it asks of the person (Needs you, Running, Idle) or by Project, mirroring the iOS inbox. Tapping a row slides the inbox away to that Session's full-screen view, whose header names the Session over its Project and branch and whose back button returns to the inbox. The Session view keeps scrollable Tabs for the same Workspace and a bottom shortcut bar for terminal control keys (Esc, Tab, Ctrl-C, Ctrl-D, arrows). The inbox stays mounted underneath, so returning keeps its scroll position, and a link that names a target opens straight on that Session.
+The Web client aligns with the Desktop Session Feed and resource model:
+- Desktop view renders the flat Session Feed sidebar (3-line session cards, inline search, collapsible `Settled` drawer for stopped sessions and idle workspaces) beside the single active Session header (Terminal/Agent switch, Inspector toggle, and `+` new-session launcher) and surface.
+- Compact and mobile viewports mount the same Session Feed inside an overlay drawer so the terminal or Agent conversation keeps full width, paired with a collapsible bottom shortcut bar for control keys (`Esc`, `Tab`, `Ctrl-C`, `Ctrl-D`, arrows).
 - Web Attachments acquire the Control Lease on active input or resize using last-writer-wins semantics.
 - Agent view toggle switches between raw xterm.js terminal and structured conversation view.
-- A browser holding no working link sees the Welcome screen over the whole window, not an error inside the terminal pane. A browser with no link at all opens no socket; pasting a link starts the connection. The Welcome screen explains where a link comes from on first use and says the link stopped working when this browser had one.
-- The installed PWA is the primary phone form. On iPhone and iPad Safari, which has no install prompt, the Welcome screen and a dismissible hint (quiet for 14 days once dismissed) explain Share › Add to Home Screen. A Home Screen app keeps storage separate from Safari tabs, so a link is pasted inside the installed app. The app icon badge counts Sessions waiting on a person, and an installed app asks for persistent storage.
+- A browser holding no working link sees the Welcome screen over the whole window, not an error inside the terminal pane. A browser with no link at all opens no socket; pasting a link starts the connection.
+- The installed PWA is the primary phone form. On iPhone and iPad Safari, which has no install prompt, the Welcome screen and a dismissible hint explain Share › Add to Home Screen. The app icon badge counts Sessions waiting on a person, and an installed app asks for persistent storage.
 
 ## 12. Appearance
 
@@ -445,7 +425,7 @@ Text tiers are solid steps, not fades of one base. A fade names a fraction of th
 
 A rule in a comment is a rule the next view does not read, so `WarrenDesktopMetricGridTests` scans the Desktop sources for `.padding(_:)` and `spacing:` literals and fails on an off-grid value, and asserts the published chrome metrics satisfy the same rule. Corner radii are out of scope there: a curve follows the radius scale, not the spacing steps.
 
-Rows are built from `WarrenDesktopRowAnatomy`: one horizontal padding, one icon column, one label inset, one trailing rail of fixed-width slots. A trailing control keeps its slot when it is hidden, so a hover-only action cannot re-measure and re-truncate the label beside it.
+Desktop and App icons render exclusively through `WarrenKubaiIcon` (`WarrenKubaiIconCatalog`), enforced by `WarrenKubaiIconCoverageTests` so direct SF Symbols or unmapped symbol names fail CI rather than silently falling back.
 
 ## 13. Non-Intrusive Observability and Acceptance
 

@@ -10,12 +10,11 @@ final class WarrenCodeTextViewRenderTests: XCTestCase {
     func testGutterHidesCodeScrolledBeneathIt() async throws {
         let line = String(repeating: "W", count: 200)
         let text = (1...30).map { _ in line }.joined(separator: "\n")
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 300), styleMask: [.borderless], backing: .buffered, defer: true)
         window.appearance = NSAppearance(named: .darkAqua)
         let hosting = NSHostingView(rootView: WarrenCodeTextView(text: .constant(text), language: .plain, editable: false, dark: true))
         hosting.frame = NSRect(x: 0, y: 0, width: 360, height: 300)
         window.contentView = hosting
-        window.orderFrontRegardless()
         defer { window.orderOut(nil) }
         hosting.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(200))

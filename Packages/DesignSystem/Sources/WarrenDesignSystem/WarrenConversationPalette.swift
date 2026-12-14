@@ -47,52 +47,50 @@ public struct WarrenConversationPalette: Sendable {
     public let red: Color
     public let blue: Color
 
-    /// The confirmed neutral dark scale from the design.
+    /// Calm neutral dark scale: deep canvas, soft surface elevation steps, and
+    /// hairline dividers so prose carries the page rather than box outlines.
     public static let dark = WarrenConversationPalette(
-        card: WarrenColorTokens.hex(0x0B0B_0B),
-        raise: WarrenColorTokens.hex(0x1414_14),
-        bubble: WarrenColorTokens.hex(0x1C1C_1C),
-        code: WarrenColorTokens.hex(0x1111_11),
-        line: WarrenColorTokens.hex(0x1F1F_1F),
-        line2: WarrenColorTokens.hex(0x2E2E_2E),
-        ink: WarrenColorTokens.hex(0xEDED_ED),
-        ink2: WarrenColorTokens.hex(0xD4D4_D4),
-        ink3: WarrenColorTokens.hex(0x9494_94),
-        ink4: WarrenColorTokens.hex(0x7575_75),
-        focus: WarrenColorTokens.hex(0x3A3A_3A),
-        quote: WarrenColorTokens.hex(0x3A3A_3A),
-        hover: WarrenColorTokens.hex(0x1414_14),
-        press: WarrenColorTokens.hex(0x2626_26),
+        card: WarrenColorTokens.hex(0x0A0A_0B),
+        raise: WarrenColorTokens.hex(0x1212_14),
+        bubble: WarrenColorTokens.hex(0x1A1A_1E),
+        code: WarrenColorTokens.hex(0x1111_14),
+        line: Color.white.opacity(0.07),
+        line2: Color.white.opacity(0.11),
+        ink: WarrenColorTokens.hex(0xECEC_EF),
+        ink2: WarrenColorTokens.hex(0xC9C9_D0),
+        ink3: WarrenColorTokens.hex(0x8D8D_96),
+        ink4: WarrenColorTokens.hex(0x6464_6D),
+        focus: Color.white.opacity(0.22),
+        quote: Color.white.opacity(0.20),
+        hover: Color.white.opacity(0.045),
+        press: Color.white.opacity(0.085),
         accent: WarrenColorTokens.hex(0xE574_3A),
-        green: WarrenColorTokens.hex(0x5FBF_7A),
-        red: WarrenColorTokens.hex(0xE052_4A),
-        blue: WarrenColorTokens.hex(0x6F9C_FF)
+        green: WarrenColorTokens.hex(0x52C4_7B),
+        red: WarrenColorTokens.hex(0xEB6A_63),
+        blue: WarrenColorTokens.hex(0x6BA4_FF)
     )
 
-    /// The paper scale from `lead-agent.html`. The person's bubble is #F2EFEC
-    /// rather than the window's #EBE7E3 backdrop color, which made it read as
-    /// a hole in the card.
+    /// Crisp zinc light scale: clean white ground, soft tonal surfaces, and
+    /// restrained contrast that keeps long transcripts calm to read.
     public static let light = WarrenConversationPalette(
         card: WarrenColorTokens.hex(0xFFFF_FF),
-        raise: WarrenColorTokens.hex(0xFCFB_FA),
-        bubble: WarrenColorTokens.hex(0xF2EF_EC),
-        code: WarrenColorTokens.hex(0xF7F5_F3),
-        line: WarrenColorTokens.hex(0xE6E1_DC),
-        line2: WarrenColorTokens.hex(0xD9D3_CD),
-        ink: WarrenColorTokens.hex(0x1C19_17),
-        ink2: WarrenColorTokens.hex(0x3A34_2F),
-        ink3: WarrenColorTokens.hex(0x635D_58),
-        ink4: WarrenColorTokens.hex(0x827B_74),
-        // One step past line2, as Ember's #3A3A3A is past #2E2E2E, so a
-        // focused composer still lifts its outline.
-        focus: WarrenColorTokens.hex(0xC9C2_BB),
-        quote: WarrenColorTokens.hex(0xD9D3_CD),
-        hover: WarrenColorTokens.hex(0xF6F3_F0),
-        press: WarrenColorTokens.hex(0xE6E1_DC),
-        accent: WarrenColorTokens.hex(0xB752_2C),
-        green: WarrenColorTokens.hex(0x2F7D_51),
-        red: WarrenColorTokens.hex(0xB326_1E),
-        blue: WarrenColorTokens.hex(0x1C6F_B8)
+        raise: WarrenColorTokens.hex(0xFAFA_FB),
+        bubble: WarrenColorTokens.hex(0xF1F1_F4),
+        code: WarrenColorTokens.hex(0xF6F6_F8),
+        line: Color.black.opacity(0.07),
+        line2: Color.black.opacity(0.12),
+        ink: WarrenColorTokens.hex(0x1818_1B),
+        ink2: WarrenColorTokens.hex(0x3F3F_46),
+        ink3: WarrenColorTokens.hex(0x7171_7A),
+        ink4: WarrenColorTokens.hex(0x8E8E_97),
+        focus: Color.black.opacity(0.24),
+        quote: Color.black.opacity(0.20),
+        hover: Color.black.opacity(0.04),
+        press: Color.black.opacity(0.075),
+        accent: WarrenColorTokens.hex(0xC256_2B),
+        green: WarrenColorTokens.hex(0x1D7A_48),
+        red: WarrenColorTokens.hex(0xC42B_23),
+        blue: WarrenColorTokens.hex(0x2563_EB)
     )
 
     public static func resolved(for colorScheme: ColorScheme) -> Self {

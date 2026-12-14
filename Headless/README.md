@@ -539,8 +539,8 @@ Each carries an execution target, a durable `commandId`, and the applicable
 version check. Responses acknowledge Host admission; completion is an event.
 PTY bytes remain on DENB and never establish Agent semantics in a client.
 
-See [RFC 0016](../docs/rfc/0016-canonical-agent-execution-protocol.md) for the
-complete protocol and replica invariants.
+See [docs/architecture.md](../docs/architecture.md) for the Host/client replica
+invariants.
 
 OpenCode's data root follows `WARREN_OPENCODE_DATA_DIR` when an operator needs
 to point Warren at a separate store, then the provider's platform data

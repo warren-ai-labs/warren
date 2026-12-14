@@ -661,7 +661,7 @@ struct WarrenCompositionRoot: View {
             .onDisappear { presentation.dismissTop() }
         } else if let projectID = setupScriptProjectID,
                   setupScriptEndpointID == selectedEndpointID,
-                  let project = activeProjection.projectGroup(id: projectID)?.project {
+                  activeProjection.projectGroup(id: projectID)?.project != nil {
             WarrenDesktopSetupScriptDialog(
                 script: $setupScriptValue,
                 onClear: {
@@ -1774,8 +1774,7 @@ private struct WarrenTerminalSurfaceView: View {
     }
 
     private var terminalBody: some View {
-        let tokens = WarrenColorTokens.resolved(for: colorScheme, material: windowMaterial)
-        return ZStack {
+        ZStack {
             TerminalHostRepresentable(
                 manager: surfaceManager,
                 activeSessionID: context.tab.sessionID,

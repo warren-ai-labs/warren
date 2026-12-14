@@ -322,42 +322,43 @@ extension EnvironmentValues {
     }
 }
 
-/// The Conversation pane's fixed measurements, from the design.
+/// The Conversation pane's fixed measurements, tuned for calm editorial reading.
 private enum ConversationLayout {
     /// The outer reading column, composer included.
-    static let column: CGFloat = 720
-    static let widePadding: CGFloat = 24
+    static let column: CGFloat = 740
+    static let widePadding: CGFloat = 28
     static let narrowPadding: CGFloat = 16
-    /// Gap between turns (each turn now carries its own in-flow footer row).
-    static let turnGap: CGFloat = 28
-    static let lastTurnGap: CGFloat = 12
-    /// 12 between an answer's blocks, 16 from the message to the work trail.
-    static let innerGap: CGFloat = 12
-    static let askGap: CGFloat = 16
-    static let bubbleRadius: CGFloat = 14
-    static let panelRadius: CGFloat = 12
-    static let composerRadius: CGFloat = 14
-    /// Fixed leading slot for disclosure chevrons so Work trail and Thought
-    /// share one vertical axis.
-    static let disclosureSlotWidth: CGFloat = 12
+    /// Generous chapter spacing between turns.
+    static let turnGap: CGFloat = 32
+    static let lastTurnGap: CGFloat = 16
+    /// Rhythm inside a turn: 14 between work trail and answer, 18 after user bubble.
+    static let innerGap: CGFloat = 14
+    static let askGap: CGFloat = 18
+    static let bubbleRadius: CGFloat = 16
+    static let panelRadius: CGFloat = 14
+    static let composerRadius: CGFloat = 16
+    /// Fixed leading slot for disclosure chevrons and tool icons so the entire
+    /// WorkLog shares one crisp vertical axis.
+    static let disclosureSlotWidth: CGFloat = 16
     /// A pane narrower than this is a split pane: chips lose their labels and
     /// the message bubble takes more of the width.
     static let narrowBreakpoint: CGFloat = 560
-    static let bubbleWidthRatio: CGFloat = 0.75
+    static let bubbleWidthRatio: CGFloat = 0.78
     static let bubbleWidthRatioNarrow: CGFloat = 0.88
     /// The folded message height and its fade.
-    static let foldedMaxHeight: CGFloat = 200
+    static let foldedMaxHeight: CGFloat = 196
 }
 
-/// Reading leading for each of the pane's text roles, as the design's
-/// size/line-height pairs. SwiftUI's `lineSpacing` is the extra leading on top
-/// of the font's own, so these are the pairs minus that leading.
+/// Reading leading for each of the pane's text roles. SwiftUI's `lineSpacing`
+/// adds extra leading on top of the font's natural line height; these values
+/// target ~1.58x for assistant prose and ~1.5x for bubbles and code.
 private enum ConversationLeading {
-    static let reading: CGFloat = 4
-    static let readingTitle: CGFloat = 3
-    static let reasoning: CGFloat = 4
-    static let mono: CGFloat = 4
-    static let monoSmall: CGFloat = 3
+    static let reading: CGFloat = 6
+    static let message: CGFloat = 5
+    static let readingTitle: CGFloat = 3.5
+    static let reasoning: CGFloat = 5.5
+    static let mono: CGFloat = 5
+    static let monoSmall: CGFloat = 3.5
 }
 
 struct WarrenConversationView: View {
@@ -805,9 +806,9 @@ struct WarrenConversationView: View {
                 )
                 .frame(height: min(max(textHeight, 26), 200))
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 12)
-            .padding(.bottom, 2)
+            .padding(.horizontal, 16)
+            .padding(.top, 13)
+            .padding(.bottom, 3)
             composerFooter
         }
         .background(palette.raise, in: RoundedRectangle(cornerRadius: ConversationLayout.composerRadius, style: .continuous))
@@ -815,7 +816,7 @@ struct WarrenConversationView: View {
             RoundedRectangle(cornerRadius: ConversationLayout.composerRadius, style: .continuous)
                 .strokeBorder(focused ? palette.focus : palette.line2, lineWidth: 1)
         )
-        .shadow(color: .black.opacity(colorScheme == .light ? 0.08 : 0.30), radius: 8, y: 2)
+        .shadow(color: .black.opacity(colorScheme == .light ? 0.05 : 0.24), radius: 10, y: 2)
     }
 
     private func pickAttachments() {
@@ -887,7 +888,7 @@ struct WarrenConversationView: View {
             }
             sendButton
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .padding(.top, 6)
         .padding(.bottom, 10)
     }
@@ -896,11 +897,11 @@ struct WarrenConversationView: View {
     private var sendButton: some View {
         if busy {
             Button(action: stop) {
-                RoundedRectangle(cornerRadius: 2)
+                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
                     .fill(palette.card)
                     .frame(width: 9, height: 9)
                     .frame(width: 28, height: 28)
-                    .background(palette.ink.opacity(stopping ? 0.4 : 1), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .background(palette.ink.opacity(stopping ? 0.4 : 1), in: Circle())
             }
             .buttonStyle(.plain)
             .disabled(stopping)
@@ -909,10 +910,10 @@ struct WarrenConversationView: View {
         } else {
             Button(action: submitDraft) {
                 WarrenKubaiIcon(systemName: "arrow.up")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(canSend ? palette.card : palette.ink4)
                     .frame(width: 28, height: 28)
-                    .background(canSend ? palette.ink : palette.press, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .background(canSend ? palette.ink : palette.press, in: Circle())
             }
             .buttonStyle(.plain)
             .disabled(!canSend)
@@ -1414,7 +1415,7 @@ private struct WarrenConversationTurnView: View, Equatable {
                 .padding(.bottom, ConversationLayout.askGap - ConversationLayout.innerGap)
             }
             if showsWorkTrail || showsReasoning {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 4) {
                     if showsWorkTrail {
                         WarrenConversationWorkTrail(
                             turn: turn,
@@ -1432,6 +1433,7 @@ private struct WarrenConversationTurnView: View, Equatable {
                                 .foregroundStyle(palette.ink3)
                                 .textSelection(.enabled)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .padding(.vertical, 2)
                         }
                     }
                 }
@@ -1562,7 +1564,7 @@ struct WarrenConversationPromptView: View {
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
-                            .frame(height: 44)
+                            .frame(height: 48)
                             .allowsHitTesting(false)
                         }
                     }
@@ -1573,7 +1575,7 @@ struct WarrenConversationPromptView: View {
                             HStack(spacing: 4) {
                                 Text(expanded ? "Show less" : "Show more")
                                 WarrenKubaiIcon(systemName: "chevron.down")
-                                    .font(.system(size: 8, weight: .semibold))
+                                    .font(.system(size: 8.5, weight: .semibold))
                                     .rotationEffect(.degrees(expanded ? 180 : 0))
                             }
                             .font(WarrenTypography.captionEmphasis)
@@ -1584,10 +1586,14 @@ struct WarrenConversationPromptView: View {
                         .padding(.top, 8)
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 15)
+                .padding(.vertical, 11)
                 .frame(maxWidth: maxWidth, alignment: .leading)
                 .background(palette.bubble, in: RoundedRectangle(cornerRadius: ConversationLayout.bubbleRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: ConversationLayout.bubbleRadius, style: .continuous)
+                        .strokeBorder(palette.line.opacity(colorScheme == .light ? 0.9 : 0.65), lineWidth: 1)
+                )
                 .overlay(alignment: .topLeading) {
                     HStack(spacing: 2) {
                         iconButton("square.on.square", label: "Copy", action: onCopy)
@@ -1741,32 +1747,32 @@ private struct WarrenConversationDisclosure<Content: View>: View {
 
     var body: some View {
         let palette = WarrenConversationPalette.resolved(for: colorScheme)
-        VStack(alignment: .leading, spacing: ConversationSpacing.xxs) {
+        VStack(alignment: .leading, spacing: 4) {
             Button {
                 open.toggle()
             } label: {
                 HStack(spacing: 6) {
                     WarrenKubaiIcon(systemName: "chevron.right")
-                        .font(.system(size: 8, weight: .semibold))
+                        .font(.system(size: 8.5, weight: .semibold))
                         .rotationEffect(.degrees(open ? 90 : 0))
                         .foregroundStyle(palette.ink4)
                         .frame(width: ConversationLayout.disclosureSlotWidth, alignment: .center)
                     Text(label)
-                        .font(WarrenTypography.caption)
+                        .font(WarrenTypography.body)
                         .foregroundStyle(palette.ink3)
                         .lineLimit(1)
                 }
-                .frame(height: 22)
+                .frame(minHeight: 24)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             if open {
                 content()
-                    .padding(.leading, 12)
+                    .padding(.leading, 14)
                     .overlay(alignment: .leading) {
-                        Rectangle().fill(palette.line).frame(width: 1)
+                        Rectangle().fill(palette.line2).frame(width: 1.5)
                     }
-                    .padding(.leading, 6)
+                    .padding(.leading, 7)
             }
         }
         .onAppear { if forcesExpanded { open = true } }
@@ -1838,7 +1844,7 @@ private struct WarrenConversationWorkTrail: View {
         let deletions = turn.files.reduce(0) { $0 + $1.deletions }
         let failures = turn.steps.filter { $0.kind == .tool && $0.status == .failed }.count
         let window = Array(turn.steps.sorted { $0.order < $1.order }.suffix(Self.windowSize))
-        VStack(alignment: .leading, spacing: ConversationSpacing.xxs) {
+        VStack(alignment: .leading, spacing: 4) {
             Button {
                 if !turn.steps.isEmpty { open.toggle() }
             } label: {
@@ -1846,7 +1852,7 @@ private struct WarrenConversationWorkTrail: View {
                     Group {
                         if !turn.steps.isEmpty {
                             WarrenKubaiIcon(systemName: "chevron.right")
-                                .font(.system(size: 8, weight: .semibold))
+                                .font(.system(size: 8.5, weight: .semibold))
                                 .rotationEffect(.degrees(open ? 90 : 0))
                                 .foregroundStyle(palette.ink4)
                         } else {
@@ -1856,7 +1862,7 @@ private struct WarrenConversationWorkTrail: View {
                     .frame(width: ConversationLayout.disclosureSlotWidth, alignment: .center)
                     if running {
                         if waiting {
-                            Text("Waiting").font(WarrenTypography.caption).foregroundStyle(palette.ink3)
+                            Text("Waiting").font(WarrenTypography.body).foregroundStyle(palette.ink3)
                         } else {
                             // The label ticks on its own clock: a settled
                             // turn view skips re-renders, and a long tool run
@@ -1864,7 +1870,7 @@ private struct WarrenConversationWorkTrail: View {
                             TimelineView(.periodic(from: .now, by: 1)) { context in
                                 WarrenConversationShimmer(
                                     text: "Working for \(elapsed(at: context.date))",
-                                    font: WarrenTypography.caption,
+                                    font: WarrenTypography.body,
                                     base: palette.ink3,
                                     highlight: palette.ink
                                 )
@@ -1872,7 +1878,7 @@ private struct WarrenConversationWorkTrail: View {
                         }
                     } else {
                         Text(turn.settledLabel)
-                            .font(WarrenTypography.caption)
+                            .font(WarrenTypography.body)
                             .foregroundStyle(palette.ink3)
                             .lineLimit(1)
                             .truncationMode(.tail)
@@ -1881,7 +1887,8 @@ private struct WarrenConversationWorkTrail: View {
                                 Text("+\(additions)").foregroundStyle(palette.green)
                                 Text("−\(deletions)").foregroundStyle(palette.red)
                             }
-                            .font(WarrenTypography.monoSmall)
+                            .font(WarrenTypography.monoSmall.monospacedDigit())
+                            .padding(.leading, 2)
                         }
                     }
                     if failures > 0 {
@@ -1890,34 +1897,35 @@ private struct WarrenConversationWorkTrail: View {
                             .foregroundStyle(palette.red)
                     }
                 }
-                .frame(height: 22)
+                .frame(minHeight: 24)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
             if running, !open, !window.isEmpty {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(window.enumerated()), id: \.element.id) { index, step in
                         WarrenConversationStepLine(step: step, dim: index < window.count - 1, current: index == window.count - 1)
                             .transition(.offset(y: 3).combined(with: .opacity))
                     }
                 }
-                .padding(.leading, 18)
+                .padding(.leading, 22)
+                .padding(.top, 1)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: window.map(\.id))
             }
 
             if open {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 5) {
                     ForEach(turn.steps.sorted { $0.order < $1.order }) { step in
                         WarrenConversationStepRow(step: step, openSession: actions.openSession, sessionExists: actions.sessionExists)
                     }
                 }
-                .padding(.vertical, 2)
-                .padding(.leading, 12)
+                .padding(.vertical, 3)
+                .padding(.leading, 14)
                 .overlay(alignment: .leading) {
-                    Rectangle().fill(palette.line).frame(width: 1)
+                    Rectangle().fill(palette.line2).frame(width: 1.5)
                 }
-                .padding(.leading, 6)
+                .padding(.leading, 7)
             }
         }
         .onAppear { if forcesExpanded, !turn.steps.isEmpty { open = true } }
@@ -1978,20 +1986,24 @@ private struct WarrenConversationStepLine: View {
     var body: some View {
         let palette = WarrenConversationPalette.resolved(for: colorScheme)
         let line = step.line(relativeTo: root)
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
             WarrenKubaiIcon(systemName: WarrenConversationStepIcon.symbol(for: step.toolKind))
-                .font(.system(size: 11))
+                .font(.system(size: 11.5))
                 .foregroundStyle(palette.ink4)
-            Text(line.verb).font(WarrenTypography.captionEmphasis).foregroundStyle(palette.ink2)
+                .frame(width: ConversationLayout.disclosureSlotWidth, alignment: .center)
+            Text(line.verb)
+                .font(WarrenTypography.bodyEmphasis)
+                .foregroundStyle(current ? palette.ink : palette.ink2)
             if !line.target.isEmpty {
                 Text(line.target)
-                    .font(WarrenTypography.monoSmall)
+                    .font(WarrenTypography.code)
                     .foregroundStyle(palette.ink3)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
         }
-        .opacity(dim ? 0.55 : 1)
+        .frame(minHeight: 22)
+        .opacity(dim ? 0.58 : 1)
     }
 }
 
@@ -2014,16 +2026,17 @@ private struct WarrenConversationStepRow: View {
             Button {
                 if hasOutput || hasDiff { open.toggle() }
             } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     WarrenKubaiIcon(systemName: WarrenConversationStepIcon.symbol(for: step.toolKind))
-                        .font(.system(size: 11))
+                        .font(.system(size: 11.5))
                         .foregroundStyle(step.status == .failed ? palette.red : palette.ink4)
+                        .frame(width: ConversationLayout.disclosureSlotWidth, alignment: .center)
                     Text(line.verb)
-                        .font(WarrenTypography.captionEmphasis)
+                        .font(WarrenTypography.bodyEmphasis)
                         .foregroundStyle(step.status == .failed ? palette.red : palette.ink2)
                     if !line.target.isEmpty {
                         Text(line.target)
-                            .font(WarrenTypography.monoSmall)
+                            .font(WarrenTypography.code)
                             .foregroundStyle(palette.ink3)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -2032,6 +2045,7 @@ private struct WarrenConversationStepRow: View {
                         WarrenConversationChangeCount(additions: diff.additions, deletions: diff.deletions)
                     }
                 }
+                .frame(minHeight: 22)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -2177,9 +2191,9 @@ private struct WarrenConversationAnswerFooter: View {
 
 // MARK: - Markdown
 
-/// The Conversation's Markdown, shared by the answer (`.answer`, 15/22, blocks
-/// 12 apart) and the person's bubble (`.message`, blocks 8 apart, headings as
-/// bold body, code in the raised bubble tone).
+/// The Conversation's Markdown, shared by the answer (`.answer`, 14pt SF Pro
+/// prose with generous leading) and the person's bubble (`.message`, 13.5pt
+/// compact prose, headings as bold body, code in the raised bubble tone).
 struct WarrenConversationMarkdown: View {
     enum Style { case answer, message }
     let text: String
@@ -2194,6 +2208,10 @@ struct WarrenConversationMarkdown: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var palette: WarrenConversationPalette { WarrenConversationPalette.resolved(for: colorScheme) }
+    private var bodyFontSize: CGFloat { style == .answer ? 14 : 13.5 }
+    private var bodyFont: Font { style == .answer ? WarrenTypography.reading : WarrenTypography.readingMessage }
+    private var bodyLeading: CGFloat { style == .answer ? ConversationLeading.reading : ConversationLeading.message }
+    private var bodyLineHeight: CGFloat { style == .answer ? 22 : 20 }
 
     var body: some View {
         let blocks = streaming
@@ -2206,8 +2224,7 @@ struct WarrenConversationMarkdown: View {
             }
         }
         .foregroundStyle(palette.ink)
-        .textSelection(.enabled)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: style == .answer ? .infinity : nil, alignment: .leading)
     }
 
     @ViewBuilder
@@ -2218,79 +2235,95 @@ struct WarrenConversationMarkdown: View {
                 value,
                 tokens: tokens,
                 caret: streaming && isLast,
-                font: WarrenTypography.reading,
-                lineSpacing: ConversationLeading.reading,
-                lineHeight: 21
+                fontSize: bodyFontSize,
+                fontWeight: .regular,
+                swiftUIFont: bodyFont,
+                lineSpacing: bodyLeading,
+                lineHeight: bodyLineHeight
             )
         case .heading(let level, let value):
+            let spec = headingSpec(for: level)
             inlineContent(
                 value,
                 tokens: tokens,
                 caret: false,
-                font: style == .answer
-                    ? (level <= 2 ? WarrenTypography.readingTitle : WarrenTypography.readingSubheading)
-                    : WarrenTypography.readingStrong,
+                fontSize: spec.size,
+                fontWeight: spec.weight,
+                swiftUIFont: spec.font,
                 lineSpacing: ConversationLeading.readingTitle,
-                lineHeight: 22
+                lineHeight: level == 1 ? 24 : 22,
+                color: level >= 4 ? palette.ink2 : nil
             )
         case .unorderedList(let items), .orderedList(let items):
-            VStack(alignment: .leading, spacing: style == .message ? 2 : 5) {
+            VStack(alignment: .leading, spacing: style == .message ? 4 : 6) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    HStack(alignment: .top, spacing: 8) {
                         marker(item, tokens: tokens)
+                            .frame(height: bodyLineHeight, alignment: .center)
                         inlineContent(
                             item.text,
                             tokens: tokens,
                             caret: false,
-                            font: WarrenTypography.reading,
-                            lineSpacing: ConversationLeading.reading,
-                            lineHeight: 21
+                            fontSize: bodyFontSize,
+                            fontWeight: .regular,
+                            swiftUIFont: bodyFont,
+                            lineSpacing: bodyLeading,
+                            lineHeight: bodyLineHeight
                         )
                     }
                     .padding(.leading, CGFloat(item.depth) * 16)
                 }
             }
-            .padding(.leading, 8)
+            .padding(.leading, 4)
         case .quote(let value):
             inlineContent(
                 value,
                 tokens: tokens,
                 caret: false,
-                font: WarrenTypography.reading,
-                lineSpacing: ConversationLeading.reading,
-                lineHeight: 21,
-                color: palette.ink3
+                fontSize: bodyFontSize,
+                fontWeight: .regular,
+                swiftUIFont: bodyFont,
+                lineSpacing: bodyLeading,
+                lineHeight: bodyLineHeight,
+                color: palette.ink2
             )
-                .foregroundStyle(palette.ink3)
-                .padding(.leading, 10)
-                .overlay(alignment: .leading) {
-                    Rectangle()
-                        .fill(style == .message ? palette.quote : palette.line2)
-                        .frame(width: 2)
-                }
+            .padding(.vertical, 1)
+            .padding(.leading, 12)
+            .overlay(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(style == .message ? palette.quote : palette.line2)
+                    .frame(width: 2)
+            }
         case .alert(let alert):
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     WarrenKubaiIcon(systemName: alert.kind.symbol)
                     Text(alert.title)
                 }
-                    .font(WarrenTypography.readingEmphasis)
-                    .foregroundStyle(alertTint(alert.kind, tokens: tokens))
+                .font(WarrenTypography.readingEmphasis)
+                .foregroundStyle(alertTint(alert.kind, tokens: tokens))
                 inlineContent(
                     alert.content,
                     tokens: tokens,
                     caret: false,
-                    font: WarrenTypography.reading,
-                    lineSpacing: ConversationLeading.reading,
-                    lineHeight: 21
+                    fontSize: bodyFontSize,
+                    fontWeight: .regular,
+                    swiftUIFont: bodyFont,
+                    lineSpacing: bodyLeading,
+                    lineHeight: bodyLineHeight
                 )
             }
-            .padding(.leading, 10)
+            .padding(.vertical, 1)
+            .padding(.leading, 12)
             .overlay(alignment: .leading) {
-                Rectangle().fill(alertTint(alert.kind, tokens: tokens)).frame(width: 2)
+                RoundedRectangle(cornerRadius: 1).fill(alertTint(alert.kind, tokens: tokens)).frame(width: 2)
             }
         case .table(let table):
-            WarrenConversationTable(table: table, style: style, inline: { inline($0, tokens: tokens, caret: false) })
+            WarrenConversationTable(
+                table: table,
+                style: style,
+                inline: { tableInlineText($0, tokens: tokens) }
+            )
         case .code(let language, let value):
             WarrenConversationCodeFence(language: language, code: value, style: style)
         case .divider:
@@ -2298,15 +2331,29 @@ struct WarrenConversationMarkdown: View {
         }
     }
 
+    private func headingSpec(for level: Int) -> (size: CGFloat, weight: NSFont.Weight, font: Font) {
+        guard style == .answer else {
+            return (13.5, .semibold, WarrenTypography.readingMessageStrong)
+        }
+        switch level {
+        case 1: return (18, .semibold, WarrenTypography.readingHeading1)
+        case 2: return (16, .semibold, WarrenTypography.readingTitle)
+        case 3: return (14.5, .semibold, WarrenTypography.readingSubheading)
+        default: return (14, .medium, WarrenTypography.readingEmphasis)
+        }
+    }
+
     /// One inline run, with Lead references when this is an assistant answer.
-    /// Everything else goes through the ordinary `Text` path, so a message with
-    /// no markers pays nothing for the flow layout.
+    /// Everything else renders through `WarrenProseTextView` so inline code gets
+    /// true rounded pill backgrounds alongside native macOS text selection.
     @ViewBuilder
     private func inlineContent(
         _ value: String,
         tokens: WarrenConversationPalette,
         caret: Bool,
-        font: Font,
+        fontSize: CGFloat,
+        fontWeight: NSFont.Weight,
+        swiftUIFont: Font,
         lineSpacing: CGFloat,
         lineHeight: CGFloat,
         color: Color? = nil
@@ -2314,7 +2361,7 @@ struct WarrenConversationMarkdown: View {
         if rendersLeadMarkers, value.contains("[#") {
             WarrenLeadInlineText(
                 text: value,
-                font: font,
+                font: swiftUIFont,
                 lineHeight: lineHeight,
                 palette: tokens,
                 session: leadSession,
@@ -2323,12 +2370,25 @@ struct WarrenConversationMarkdown: View {
                 color: color
             )
             .lineSpacing(lineSpacing)
+            .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
         } else {
-            inline(value, tokens: tokens, caret: caret)
-                .font(font)
-                .lineSpacing(lineSpacing)
-                .fixedSize(horizontal: false, vertical: true)
+            WarrenProseTextView(
+                attributed: buildNSAttributedString(
+                    value,
+                    fontSize: fontSize,
+                    fontWeight: fontWeight,
+                    lineSpacing: lineSpacing,
+                    textColor: color ?? palette.ink,
+                    alignment: .natural,
+                    caret: caret,
+                    cacheable: !caret
+                ),
+                dark: colorScheme == .dark,
+                inBubble: style == .message,
+                stretchesWidth: style == .answer
+            )
+            .padding(.horizontal, -WarrenProseTextView.edgePadding)
         }
     }
 
@@ -2338,28 +2398,40 @@ struct WarrenConversationMarkdown: View {
             WarrenKubaiIcon(systemName: checked ? "checkmark.square.fill" : "square")
                 .font(.system(size: 12))
                 .foregroundStyle(checked ? palette.green : palette.ink3)
+                .frame(width: 14, alignment: .center)
         } else if item.marker == "•" {
-            Text(item.depth == 0 ? "•" : "◦")
-                .font(WarrenTypography.reading)
-                .foregroundStyle(palette.ink3)
-                .frame(minWidth: 10, alignment: .center)
+            Circle()
+                .fill(item.depth == 0 ? palette.ink4 : Color.clear)
+                .overlay {
+                    if item.depth > 0 {
+                        Circle().strokeBorder(palette.ink4, lineWidth: 1)
+                    }
+                }
+                .frame(width: 4.5, height: 4.5)
+                .frame(width: 14, alignment: .center)
         } else {
             Text(item.marker)
-                .font(WarrenTypography.reading.monospacedDigit())
+                .font(bodyFont.monospacedDigit())
                 .foregroundStyle(palette.ink3)
-                .frame(minWidth: 18, alignment: .trailing)
+                .frame(minWidth: 20, alignment: .trailing)
         }
     }
 
-    /// Room above a block. An answer's headings open a section (20 above, 6
-    /// below); a bubble's blocks are a flat 8.
+    /// Room above a block. Headings open clear sections, structural blocks
+    /// (code, tables) get extra breath, and paragraphs stay at a calm 11pt.
     private func spacing(before index: Int, blocks: [WarrenMarkdownBlock]) -> CGFloat {
         guard style == .answer else { return 8 }
-        if case .heading = blocks[index - 1] { return 6 }
+        if case .heading(let prevLevel, _) = blocks[index - 1] {
+            return prevLevel <= 2 ? 8 : 6
+        }
         switch blocks[index] {
-        case .heading(let level, _): return level <= 2 ? 20 : 14
-        case .code, .table: return 12
-        default: return 12
+        case .heading(let level, _): return level <= 2 ? 22 : 16
+        case .code, .table: return 14
+        default:
+            switch blocks[index - 1] {
+            case .code, .table: return 14
+            default: return 11
+            }
         }
     }
 
@@ -2372,25 +2444,111 @@ struct WarrenConversationMarkdown: View {
         }
     }
 
-    private func inline(_ value: String, tokens: WarrenConversationPalette, caret: Bool) -> Text {
-        // The streaming paragraph changes with every token, so caching it
-        // would only crowd settled text out of the cache.
-        guard let attributed = styledInline(value, cacheable: !caret) else { return Text(value) }
-        var text = Text(attributed)
-        if caret {
-            text = text + Text(" ▌").foregroundColor(palette.ink3)
+    private func buildNSAttributedString(
+        _ value: String,
+        fontSize: CGFloat,
+        fontWeight: NSFont.Weight,
+        lineSpacing: CGFloat,
+        textColor: Color,
+        alignment: NSTextAlignment,
+        caret: Bool,
+        cacheable: Bool
+    ) -> NSAttributedString {
+        let appearanceKey = colorScheme == .dark ? "d" : "l"
+        let styleKey = style == .answer ? "a" : "m"
+        let fontKey = WarrenTypography.interfaceFont.preset == .custom
+            ? WarrenTypography.interfaceFont.customFamily
+            : "sys"
+        let cacheKey = "\(styleKey)\(appearanceKey)|\(fontKey)|\(fontSize)|\(fontWeight.rawValue)|\(lineSpacing)|\(alignment.rawValue)|\(textColor.description)|\(value)"
+        if cacheable, let cached = WarrenConversationProseCache.shared.value(for: cacheKey) {
+            return cached
         }
-        return text
+
+        let source = WarrenMarkdownCache.shared.preservedLineBreaks(for: value, cacheable: cacheable)
+        let baseFont = WarrenTypography.proseNSFont(size: fontSize, weight: fontWeight)
+        let strongWeight: NSFont.Weight = fontWeight.rawValue >= NSFont.Weight.semibold.rawValue ? .bold : .semibold
+        let strongFont = WarrenTypography.proseNSFont(size: fontSize, weight: strongWeight)
+        let codeSize = max(11, fontSize - 1.8)
+        let codeFont = NSFont.monospacedSystemFont(ofSize: codeSize, weight: .regular)
+        let baseNSColor = NSColor(textColor)
+        let linkNSColor = NSColor(palette.blue)
+        let caretNSColor = NSColor(palette.ink3)
+
+        let paragraphStyle = NSMutableParagraphStyle()
+        paragraphStyle.lineSpacing = lineSpacing
+        paragraphStyle.alignment = alignment
+        paragraphStyle.lineBreakMode = .byWordWrapping
+
+        let result = NSMutableAttributedString()
+        if let parsed = try? AttributedString(
+            markdown: source,
+            options: .init(interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
+        ) {
+            for run in parsed.runs {
+                let fragment = String(parsed[run.range].characters)
+                guard !fragment.isEmpty else { continue }
+                var attrs: [NSAttributedString.Key: Any] = [
+                    .font: baseFont,
+                    .foregroundColor: baseNSColor,
+                    .paragraphStyle: paragraphStyle,
+                ]
+                if let intent = run.inlinePresentationIntent {
+                    if intent.contains(.code) {
+                        attrs[.font] = codeFont
+                        attrs[.warrenInlineCodePill] = true
+                    } else {
+                        var runFont = intent.contains(.stronglyEmphasized) ? strongFont : baseFont
+                        if intent.contains(.emphasized) {
+                            runFont = NSFontManager.shared.convert(runFont, toHaveTrait: .italicFontMask)
+                        }
+                        attrs[.font] = runFont
+                    }
+                    if intent.contains(.strikethrough) {
+                        attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
+                    }
+                }
+                if let link = run.link {
+                    attrs[.link] = link
+                    attrs[.foregroundColor] = linkNSColor
+                }
+                result.append(NSAttributedString(string: fragment, attributes: attrs))
+            }
+        } else {
+            result.append(NSAttributedString(string: source, attributes: [
+                .font: baseFont,
+                .foregroundColor: baseNSColor,
+                .paragraphStyle: paragraphStyle,
+            ]))
+        }
+
+        if caret {
+            result.append(NSAttributedString(string: " ▌", attributes: [
+                .font: baseFont,
+                .foregroundColor: caretNSColor,
+                .paragraphStyle: paragraphStyle,
+            ]))
+        }
+
+        let immutable = NSAttributedString(attributedString: result)
+        if cacheable {
+            WarrenConversationProseCache.shared.store(immutable, for: cacheKey)
+        }
+        return immutable
     }
 
-    /// The parsed and coloured fragment, or nil when Foundation cannot parse
-    /// it. Keyed by everything that styles it: the source, the style and the
-    /// appearance the palette resolves from.
+    /// SwiftUI `Text` inline rendering used for table cells inside `Grid`
+    /// where native `Text` layout proposals keep column widths exact.
+    private func tableInlineText(_ value: String, tokens: WarrenConversationPalette) -> Text {
+        guard let attributed = styledInline(value, cacheable: true) else { return Text(value) }
+        return Text(attributed)
+    }
+
+    /// SwiftUI `AttributedString` fallback used by `WarrenLeadInlineText` and table cells.
     private func styledInline(_ value: String, cacheable: Bool) -> AttributedString? {
         let key = "\(style == .answer ? "a" : "m")\(colorScheme == .light ? "l" : "d")|\(value)"
         if cacheable, let cached = WarrenConversationInlineCache.shared.value(for: key) { return cached }
         let source = WarrenMarkdownCache.shared.preservedLineBreaks(for: value, cacheable: cacheable)
-        let codeFont = Font.system(size: 12.5, design: .monospaced)
+        let codeFont = Font.system(size: style == .answer ? 12.2 : 11.8, design: .monospaced)
         let codeBackground = palette.ink.opacity(colorScheme == .dark ? 0.08 : 0.06)
         guard var attributed = try? AttributedString(
             markdown: source,
@@ -2404,15 +2562,189 @@ struct WarrenConversationMarkdown: View {
                 attributed[run.range].backgroundColor = codeBackground
                 attributed[run.range].foregroundColor = palette.ink
             } else if let intent = run.inlinePresentationIntent, intent.contains(.stronglyEmphasized) {
-                attributed[run.range].font = style == .answer ? WarrenTypography.readingStrong : WarrenTypography.readingStrong
+                attributed[run.range].font = style == .answer ? WarrenTypography.readingStrong : WarrenTypography.readingMessageStrong
             }
             if run.link != nil {
-                attributed[run.range].underlineStyle = .single
-                attributed[run.range].foregroundColor = palette.ink
+                attributed[run.range].foregroundColor = palette.blue
             }
         }
         if cacheable { WarrenConversationInlineCache.shared.store(attributed, for: key) }
         return attributed
+    }
+}
+
+private extension NSAttributedString.Key {
+    static let warrenInlineCodePill = NSAttributedString.Key("warren.inlineCodePill")
+}
+
+/// Custom `NSLayoutManager` that paints continuous rounded pills behind inline
+/// code spans, vertically centered on each run's true font metrics rather than
+/// inheriting paragraph `lineSpacing`.
+private final class WarrenInlineCodeLayoutManager: NSLayoutManager {
+    var pillFill: NSColor = .white.withAlphaComponent(0.08)
+    var pillStroke: NSColor = .white.withAlphaComponent(0.07)
+
+    private static let trailingPunctuation: Set<unichar> = Set(".,;:)]}!?".utf16)
+
+    override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
+        super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
+        guard let storage = textStorage, let container = textContainers.first else { return }
+        let charRange = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
+        let nsString = storage.string as NSString
+
+        storage.enumerateAttribute(.warrenInlineCodePill, in: charRange, options: []) { value, range, _ in
+            guard value != nil else { return }
+            let codeFont = (storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont)
+                ?? NSFont.monospacedSystemFont(ofSize: 12.2, weight: .regular)
+            let nextIndex = NSMaxRange(range)
+            let hugsTrailingPunctuation = nextIndex < nsString.length
+                && Self.trailingPunctuation.contains(nsString.character(at: nextIndex))
+            let glyphRange = self.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            self.enumerateLineFragments(forGlyphRange: glyphRange) { lineRect, _, _, lineGlyphRange, _ in
+                let inter = NSIntersectionRange(glyphRange, lineGlyphRange)
+                guard inter.length > 0 else { return }
+                let runRect = self.boundingRect(forGlyphRange: inter, in: container)
+                let baselineY = lineRect.minY + origin.y + self.location(forGlyphAt: inter.location).y
+                let top = baselineY - codeFont.ascender - 1.5
+                let bottom = baselineY - codeFont.descender + 1.5
+                let leadingInset: CGFloat = 2.5
+                let trailingInset: CGFloat = hugsTrailingPunctuation ? 1.2 : 2.5
+                let pillRect = NSRect(
+                    x: runRect.minX + origin.x - leadingInset,
+                    y: top,
+                    width: runRect.width + leadingInset + trailingInset,
+                    height: max(12, bottom - top)
+                )
+                let path = NSBezierPath(roundedRect: pillRect, xRadius: 4.5, yRadius: 4.5)
+                self.pillFill.setFill()
+                path.fill()
+                self.pillStroke.setStroke()
+                path.lineWidth = 0.5
+                path.stroke()
+            }
+        }
+    }
+}
+
+/// Non-scrolling selectable `NSTextView` backing for Markdown prose blocks.
+/// Preserves native macOS text selection, copy/paste (zero synthetic spaces),
+/// link clicks, and crisp CoreText rendering with rounded inline-code pills.
+private struct WarrenProseTextView: NSViewRepresentable {
+    static let edgePadding: CGFloat = 3
+    private static let verticalInset: CGFloat = 2
+
+    let attributed: NSAttributedString
+    let dark: Bool
+    let inBubble: Bool
+    let stretchesWidth: Bool
+
+    final class ProseTextView: NSTextView {
+        override var acceptsFirstResponder: Bool { false }
+
+        override func setFrameSize(_ newSize: NSSize) {
+            super.setFrameSize(newSize)
+            guard let container = textContainer, newSize.width > 0 else { return }
+            if abs(container.containerSize.width - newSize.width) > 0.5 {
+                container.containerSize = NSSize(width: newSize.width, height: .greatestFiniteMagnitude)
+                layoutManager?.ensureLayout(for: container)
+                needsDisplay = true
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> ProseTextView {
+        let storage = NSTextStorage()
+        let layoutManager = WarrenInlineCodeLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.lineFragmentPadding = Self.edgePadding
+        container.widthTracksTextView = false
+        layoutManager.addTextContainer(container)
+        storage.addLayoutManager(layoutManager)
+
+        let textView = ProseTextView(frame: .zero, textContainer: container)
+        textView.drawsBackground = false
+        textView.isEditable = false
+        textView.isSelectable = true
+        textView.isRichText = true
+        textView.importsGraphics = false
+        textView.isVerticallyResizable = false
+        textView.isHorizontallyResizable = false
+        textView.textContainerInset = NSSize(width: 0, height: Self.verticalInset)
+        textView.focusRingType = .none
+        apply(to: textView)
+        return textView
+    }
+
+    func updateNSView(_ textView: ProseTextView, context: Context) {
+        apply(to: textView)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView textView: ProseTextView, context: Context) -> CGSize? {
+        guard let container = textView.textContainer,
+              let layoutManager = textView.layoutManager else { return nil }
+        let previousWidth = container.containerSize.width
+        let proposedWidth: CGFloat? = proposal.width.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        let measureWidth = proposedWidth ?? 10_000
+        container.containerSize = NSSize(width: measureWidth, height: CGFloat.greatestFiniteMagnitude)
+        layoutManager.ensureLayout(for: container)
+        let used = layoutManager.usedRect(for: container)
+        let height = ceil(used.height) + Self.verticalInset * 2
+        let resultWidth: CGFloat
+        if stretchesWidth, let proposedWidth {
+            resultWidth = proposedWidth
+        } else {
+            let intrinsicWidth = ceil(used.width) + Self.edgePadding * 2
+            resultWidth = proposedWidth.map { min($0, intrinsicWidth) } ?? intrinsicWidth
+        }
+        // Keep the live textContainer synced to the final rendered width rather
+        // than leaving a 10,000pt probe width behind.
+        let finalWidth = textView.bounds.width > 0 ? textView.bounds.width : resultWidth
+        if abs(container.containerSize.width - finalWidth) > 0.5 {
+            container.containerSize = NSSize(width: max(1, finalWidth), height: .greatestFiniteMagnitude)
+            layoutManager.ensureLayout(for: container)
+        } else if previousWidth != container.containerSize.width {
+            layoutManager.ensureLayout(for: container)
+        }
+        return CGSize(width: max(1, resultWidth), height: max(1, height))
+    }
+
+    private func apply(to textView: ProseTextView) {
+        if let layoutManager = textView.layoutManager as? WarrenInlineCodeLayoutManager {
+            layoutManager.pillFill = dark
+                ? NSColor.white.withAlphaComponent(inBubble ? 0.095 : 0.075)
+                : NSColor.black.withAlphaComponent(inBubble ? 0.065 : 0.05)
+            layoutManager.pillStroke = dark
+                ? NSColor.white.withAlphaComponent(0.07)
+                : NSColor.black.withAlphaComponent(0.06)
+        }
+        let linkColor = NSColor(WarrenConversationPalette.resolved(for: dark ? .dark : .light).blue)
+        textView.linkTextAttributes = [
+            .foregroundColor: linkColor,
+            .cursor: NSCursor.pointingHand,
+        ]
+        if let storage = textView.textStorage, !storage.isEqual(to: attributed) {
+            storage.setAttributedString(attributed)
+            textView.needsDisplay = true
+        }
+    }
+}
+
+private final class WarrenConversationProseCache: @unchecked Sendable {
+    static let shared = WarrenConversationProseCache()
+
+    private let cache = NSCache<NSString, NSAttributedString>()
+
+    private init() {
+        cache.countLimit = 1024
+        cache.totalCostLimit = 8 * 1024 * 1024
+    }
+
+    func value(for key: String) -> NSAttributedString? {
+        cache.object(forKey: key as NSString)
+    }
+
+    func store(_ value: NSAttributedString, for key: String) {
+        cache.setObject(value, forKey: key as NSString, cost: key.utf8.count)
     }
 }
 
@@ -2443,8 +2775,8 @@ private final class WarrenConversationInlineCache: @unchecked Sendable {
     }
 }
 
-/// A fenced code block. The answer's block has a language header and a copy
-/// button and scrolls sideways; the bubble's is a plain raised box.
+/// A fenced code block. Soft surface without heavy chrome dividers, coloured
+/// through `WarrenCodeHighlighter` so code reads with the same craft as the editor.
 private struct WarrenConversationCodeFence: View {
     let language: String?
     let code: String
@@ -2454,6 +2786,13 @@ private struct WarrenConversationCodeFence: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var palette: WarrenConversationPalette { WarrenConversationPalette.resolved(for: colorScheme) }
+    private var highlighted: AttributedString {
+        WarrenCodeHighlighter.attributedString(
+            for: code,
+            languageTag: language,
+            dark: colorScheme == .dark
+        )
+    }
 
     var body: some View {
         if style == .answer {
@@ -2468,83 +2807,101 @@ private struct WarrenConversationCodeFence: View {
                     } label: {
                         WarrenKubaiIcon(systemName: copyFeedback.confirms(copySource) ? "checkmark" : "doc.on.doc")
                             .font(.system(size: 11))
-                            .foregroundStyle(palette.ink4)
-                            .frame(width: 22, height: 22)
+                            .foregroundStyle(copyFeedback.confirms(copySource) ? palette.green : palette.ink4)
+                            .frame(width: 24, height: 24)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(WarrenConversationQuietButtonStyle())
                     .warrenTooltip("Copy code")
                 }
-                .frame(height: 30)
-                .padding(.leading, 12)
-                .padding(.trailing, 6)
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(palette.line).frame(height: 1)
-                }
+                .padding(.top, 6)
+                .padding(.leading, 14)
+                .padding(.trailing, 8)
                 WarrenConversationLeadingScroll(.horizontal) {
-                    Text(code)
+                    Text(highlighted)
                         .font(WarrenTypography.mono)
                         .lineSpacing(ConversationLeading.mono)
-                        .foregroundStyle(palette.ink2)
                         .textSelection(.enabled)
                         .fixedSize()
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
+                        .padding(.horizontal, 14)
+                        .padding(.top, 4)
+                        .padding(.bottom, 12)
                 }
             }
             .background(palette.code, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.line, lineWidth: 1))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(
+                        colorScheme == .dark ? palette.line.opacity(0.6) : palette.line,
+                        lineWidth: 1
+                    )
+            )
         } else {
             WarrenConversationLeadingScroll(.horizontal) {
-                Text(code)
+                Text(highlighted)
                     .font(WarrenTypography.mono)
                     .lineSpacing(ConversationLeading.mono)
-                    .foregroundStyle(palette.ink2)
                     .textSelection(.enabled)
                     .fixedSize()
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
             }
             .background(palette.raise, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(palette.line2, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(palette.line, lineWidth: 1))
         }
     }
 }
 
+/// Borderless horizontal-rule table inspired by T3 Code's diagnostics table:
+/// outer columns sit flush with surrounding prose, separated only by quiet
+/// horizontal hairlines so tables never stack boxes on top of code blocks.
 private struct WarrenConversationTable: View {
     let table: WarrenMarkdownTable
     var style: WarrenConversationMarkdown.Style = .answer
     let inline: (String) -> Text
     @Environment(\.colorScheme) private var colorScheme
-    @State private var headerHeight: CGFloat = 0
 
     private var palette: WarrenConversationPalette { WarrenConversationPalette.resolved(for: colorScheme) }
 
     var body: some View {
         let compact = compactColumns
-        Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+        let columnCount = max(table.headers.count, table.rows.map(\.count).max() ?? 0)
+        Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
             GridRow {
                 ForEach(Array(table.headers.enumerated()), id: \.offset) { column, header in
-                    cell(header, column: column, compact: compact.contains(column))
-                        .font(WarrenTypography.captionEmphasis)
-                        .foregroundStyle(palette.ink3)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+                    cell(
+                        header,
+                        column: column,
+                        columnCount: columnCount,
+                        compact: compact.contains(column),
+                        isHeader: true
+                    )
+                    .font(WarrenTypography.readingTableHeader)
+                    .foregroundStyle(palette.ink3)
                 }
             }
+            Rectangle().fill(palette.line2).frame(height: 1)
+                .gridCellUnsizedAxes(.horizontal)
             ForEach(Array(table.rows.enumerated()), id: \.offset) { _, row in
-                Rectangle().fill(palette.line).frame(height: 1)
-                    .gridCellUnsizedAxes(.horizontal)
                 GridRow {
                     ForEach(Array(row.enumerated()), id: \.offset) { column, value in
-                        cell(value, column: column, compact: compact.contains(column)).font(WarrenTypography.body)
+                        cell(
+                            value,
+                            column: column,
+                            columnCount: columnCount,
+                            compact: compact.contains(column),
+                            isHeader: false
+                        )
+                        .font(WarrenTypography.readingTableBody)
+                        .foregroundStyle(palette.ink)
                     }
                 }
+                Rectangle().fill(palette.line).frame(height: 1)
+                    .gridCellUnsizedAxes(.horizontal)
             }
         }
+        .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(alignment: .top) { palette.code.frame(height: headerHeight) }
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.line, lineWidth: 1))
     }
 
     private var compactColumns: Set<Int> {
@@ -2553,25 +2910,31 @@ private struct WarrenConversationTable: View {
         var compact = Set((0..<count).filter { column in
             count > 1 && rows.allSatisfy { column >= $0.count || $0[column].count <= 28 }
         })
-        // Keep the trailing column flexible when every column is short so the
-        // table aligns with full-width code blocks and cards in the column.
         if count > 0, compact.count == count {
             compact.remove(count - 1)
         }
         return compact
     }
 
-    private func cell(_ value: String, column: Int, compact: Bool) -> some View {
+    private func cell(
+        _ value: String,
+        column: Int,
+        columnCount: Int,
+        compact: Bool,
+        isHeader: Bool
+    ) -> some View {
         let alignment = column < table.alignments.count ? table.alignments[column] : .leading
-        let frameAlignment: Alignment = alignment == .trailing ? .trailing : alignment == .center ? .center : .leading
+        let frameAlignment: Alignment = alignment == .trailing ? .topTrailing : alignment == .center ? .top : .topLeading
+        let leadingPad: CGFloat = column == 0 ? 0 : 12
+        let trailingPad: CGFloat = column == columnCount - 1 ? 0 : 12
         return inline(value)
             .lineSpacing(ConversationLeading.monoSmall)
-            .foregroundStyle(palette.ink2)
             .multilineTextAlignment(alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
             .fixedSize(horizontal: compact, vertical: true)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .frame(maxWidth: compact ? nil : .infinity, maxHeight: .infinity, alignment: frameAlignment)
+            .padding(.leading, leadingPad)
+            .padding(.trailing, trailingPad)
+            .padding(.vertical, isHeader ? 8 : 8.5)
+            .frame(maxWidth: compact ? nil : .infinity, alignment: frameAlignment)
     }
 }
 
@@ -2655,7 +3018,7 @@ private struct WarrenConversationFilesCard: View {
                     Text("+\(additions)").foregroundStyle(palette.green)
                     Text("−\(deletions)").foregroundStyle(palette.red)
                 }
-                .font(WarrenTypography.monoSmall)
+                .font(WarrenTypography.monoSmall.monospacedDigit())
                 Spacer(minLength: 0)
                 Button("Review All", action: onReviewAll)
                     .buttonStyle(.plain)
@@ -2664,54 +3027,59 @@ private struct WarrenConversationFilesCard: View {
                     .warrenTooltip("Open every change in the Changes tab")
             }
             .frame(height: 32)
-            .padding(.horizontal, 12)
-            .background(palette.code)
-            .overlay(alignment: .bottom) { Rectangle().fill(palette.line).frame(height: 1) }
-            ForEach(Array(files.enumerated()), id: \.element.id) { index, file in
-                let displayPath = WarrenConversation.displayPath(file.file, root: root)
-                let directory = Self.directoryPath(of: displayPath)
-                Button {
-                    onReview(file)
-                } label: {
-                    HStack(spacing: 8) {
-                        WarrenKubaiIcon(systemName: "doc").font(.system(size: 11)).foregroundStyle(palette.ink4)
-                        Text(URL(fileURLWithPath: file.file).lastPathComponent)
-                            .font(WarrenTypography.caption)
-                            .foregroundStyle(palette.ink2)
-                            .lineLimit(1)
-                            .layoutPriority(1)
-                        if let directory {
-                            Text(directory)
-                                .font(WarrenTypography.caption)
+            .padding(.horizontal, 14)
+            Rectangle().fill(palette.line.opacity(0.8)).frame(height: 1)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(files) { file in
+                    let displayPath = WarrenConversation.displayPath(file.file, root: root)
+                    let directory = Self.directoryPath(of: displayPath)
+                    Button {
+                        onReview(file)
+                    } label: {
+                        HStack(spacing: 8) {
+                            WarrenKubaiIcon(systemName: "doc")
+                                .font(.system(size: 11.5))
                                 .foregroundStyle(palette.ink4)
+                            Text(URL(fileURLWithPath: file.file).lastPathComponent)
+                                .font(WarrenTypography.body)
+                                .foregroundStyle(palette.ink)
                                 .lineLimit(1)
-                                .truncationMode(.middle)
+                                .layoutPriority(1)
+                            if let directory {
+                                Text(directory)
+                                    .font(WarrenTypography.caption)
+                                    .foregroundStyle(palette.ink4)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            Spacer(minLength: 8)
+                            WarrenConversationChangeCount(additions: file.additions, deletions: file.deletions)
                         }
-                        Spacer(minLength: 8)
-                        WarrenConversationChangeCount(additions: file.additions, deletions: file.deletions)
+                        .frame(height: 30)
+                        .padding(.horizontal, 14)
+                        .background(hoveredID == file.id ? palette.hover : Color.clear)
+                        .contentShape(Rectangle())
                     }
-                    .frame(height: 30)
-                    .padding(.horizontal, 12)
-                    .background(hoveredID == file.id ? palette.hover : Color.clear)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .onHover { inside in
-                    if inside {
-                        hoveredID = file.id
-                    } else if hoveredID == file.id {
-                        hoveredID = nil
+                    .buttonStyle(.plain)
+                    .onHover { inside in
+                        if inside {
+                            hoveredID = file.id
+                        } else if hoveredID == file.id {
+                            hoveredID = nil
+                        }
                     }
-                }
-                .warrenTooltip("Open \(file.file) in Changes")
-                if index < files.count - 1 {
-                    Rectangle().fill(palette.line.opacity(0.6)).frame(height: 1)
+                    .warrenTooltip("Open \(file.file) in Changes")
                 }
             }
+            .padding(.vertical, 3)
         }
+        .background(palette.code, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(palette.line, lineWidth: 1)
+                .strokeBorder(
+                    colorScheme == .dark ? palette.line.opacity(0.65) : palette.line,
+                    lineWidth: 1
+                )
         )
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }

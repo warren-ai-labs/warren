@@ -174,7 +174,7 @@ final class WarrenBrowserFrameCodecTests: XCTestCase {
     func testTheEnvelopeParserEnforcesTheBrowserFrameBudget() throws {
         let codec = WarrenWireCodec()
         let oversized = Data(repeating: 0x00, count: WarrenWireCodec.defaultMaxBrowserFramePayload + 1)
-        let wire = try handBuiltBrowserFrame(payloadLength: oversized.count)
+        let wire = handBuiltBrowserFrame(payloadLength: oversized.count)
 
         XCTAssertThrowsError(try codec.parseEnvelope(wire)) { error in
             XCTAssertEqual(

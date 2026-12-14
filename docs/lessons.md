@@ -11,9 +11,23 @@ High-value pitfalls and the architectural context around them, categorized and n
 | **003** | [Black terminal pane on empty workspace transition](#003---black-terminal-pane-after-empty-workspace---populated-workspace) | UI Lifecycle | Keep expensive render surfaces mounted across transient UI state transitions. |
 | **004** | [Idle output observers consumed interactive-path CPU](#004---idle-output-observers-consumed-interactive-path-cpu) | Resource Scaling | Observer costs must scale with active mutations, not total retained session count. |
 | **005** | [Warm TUI reattach viewport size divergence](#005---warm-tui-reattach-can-leave-the-viewport-misaligned-until-a-second-switch) | Viewport Geometry | Surface display size must reconcile on every reattach, decoupled from input focus. |
-
-> [!NOTE]
-> Detailed historical single-issue postmortems are archived in [docs/archive/problems/](archive/problems/).
+| **006** | [Parked promotion black pane & default grid resize](#006---promotion-can-end-in-a-permanently-black-pane-and-the-default-grid-resizes-the-pty) | Presentation | View visibility is not presentation; validate async grid reports against current geometry. |
+| **007** | [Ghostty applies config updates on its I/O thread](#007---ghostty-applies-config-changes-on-its-io-thread-not-on-the-callers) | Native Integration | Output writes are synchronous, config updates cross a mailbox; assert eventual reapply. |
+| **008** | [Silent presentation gates & unarmed sync stall hatch](#008---a-promotion-can-stall-with-no-diagnostic-at-all) | Diagnostics | Waiting loops must log which gate blocks them, and escape hatches need direct tests. |
+| **009** | [One stall deadline served two unrelated waits](#009---one-stall-deadline-served-two-different-reasons) | Presentation | Split deadlines by wait cause; never put a `continue` above a deadline check. |
+| **010** | [Opaque cursor forced byte-at-a-time catch-up](#010---an-opaque-cursor-forced-a-byte-at-a-time-catch-up-and-the-gap-set-the-attach-latency) | Output Streaming | Expose cursor distance so catch-up batches reads instead of walking one byte per lock. |
+| **011** | [First visit repaint & stale deferred recovery install](#011---the-last-replay-was-the-first-visit-and-only-pre-seeding-removes-it) | Recovery | Re-read truth after every `await`; supersede stale deferred snapshots on newer state. |
+| **012** | [Volatile metadata hiding fixed-height chrome](#012---chrome-that-comes-and-goes-with-live-metadata-moves-every-pane) | Layout / TUI | Fixed-size chrome must never hide on transient metadata, or every delta fires `SIGWINCH`. |
+| **013** | [Single-agent repaint after split resize](#013---a-repaint-that-only-one-agent-shows-after-a-resize-is-the-agents-own-replay) | Diagnostics | Check client logs first: one `resize_request` without recreate/snapshot is the TUI redrawing. |
+| **014** | [Mid-stream repaint with no client event](#014---a-replay-that-follows-output-with-no-client-event-is-the-application-repainting) | Diagnostics | Zero client events during a clear means stdout (`ESC[2J`) came from the program itself. |
+| **015** | [Non-comparable catch-up cursor stalled attach](#015---a-non-comparable-catch-up-cursor-crawled-for-ten-seconds-and-left-the-pane-black) | Output Streaming | Unorderable cursors must jump to a fresh snapshot; post-ack failures need an async event. |
+| **016** | [AppKit view lock vs Ghostty mutex deadlocks & SwiftUI re-entrancy](#016---appkit-view-lock-vs-ghostty-mutex-deadlocks-and-swiftui-re-entrancy) | Concurrency / UI | Keep Ghostty calls out of AppKit locks, drain output before dispose, defer SwiftUI writes. |
+| **017** | [Native snapshot restore resets Ghostty runtime config](#017---native-snapshot-restore-resets-ghostty-runtime-config) | Native Integration | Reapply Warren's Ghostty runtime configuration immediately after every snapshot restore. |
+| **018** | [Transient Ghostline RPC failures misclassified live sessions as ended](#018---transient-ghostline-rpc-failures-misclassified-live-sessions-as-ended) | Host Lifecycle | Never treat transient RPC/probe errors as proof a runtime exited; fail closed on rolling upgrades. |
+| **019** | [Kitty keyboard protocol leak after abnormal TUI exit](#019---kitty-keyboard-protocol-leak-after-abnormal-tui-exit) | Terminal Protocol | Applications own the Kitty keyboard stack (`CSI > u` / `CSI < u`); abnormal exits leave it armed. |
+| **020** | [Warm reattach scrollback truncation & missing worktree deletion](#020---warm-reattach-scrollback-truncation-and-missing-worktree-deletion) | Lifecycle / Git | Disable idle scrollback compression and resync changed anchors; make missing-path deletes idempotent. |
+| **021** | [Windowed Agent event replica regressed cursor on normal restart](#021---windowed-agent-event-replica-regressed-cursor-on-normal-restart) | Agent Sync | Never regress `contiguousThrough` on older `retainedFrom`; distinguish reverse-page `hasMore` from forward gaps. |
+| **022** | [Silent SF Symbol fallback masked missing Kubai icons](#022---silent-sf-symbol-fallback-masked-missing-kubai-icons) | Design System | Enforce icon catalog coverage via automated source-scanning tests so missing glyphs cannot silently fall back. |
 
 ## 001 - tmux is a deprecated legacy runtime (and why ghostline exists)
 
@@ -962,3 +976,82 @@ unorderable case as an unbounded loop. A gap that cannot be proven should fail
 into the known-good path (a full snapshot) rather than walk toward a boundary it
 can never reach. Also: **an acknowledgement is a promise.** Anything that can
 fail after the ack must have another channel back to the caller.
+
+## 016 - AppKit view lock vs Ghostty mutex deadlocks and SwiftUI re-entrancy
+
+### Summary
+
+Several early desktop freezes traced back to three recurring AppKit/SwiftUI/Ghostty concurrency traps:
+
+1. **AppKit view-tree lock vs Ghostty surface lock**: Calling `rebuildIfReady` / `ghostty_surface_write_buffer` synchronously inside `AppTerminalView.viewDidMoveToWindow` (while AppKit holds `_setWindow:`'s view lock) deadlocked against the Ghostty I/O thread calling `dispatchResize` → `ghostty_surface_set_size`.
+2. **Teardown while output writer drained**: Full-screen transitions restarted SwiftUI's root `.task`, triggering `disconnect()` → `TerminalSurfaceCoordinator.deinit` on the main thread while `WarrenGhosttyOutputWriter` held the session lock inside `ghostty_surface_write_buffer`.
+3. **Synchronous `@Published`/`@State` writes during view updates & drag-frame feedback**: Ghostty main-thread callbacks and `onPreferenceChange` handlers mutated state mid-transaction, and `GeometryReader` drag targets inside `LazyVStack` triggered an infinite `ViewGraphRootValueUpdater` loop.
+
+### Engineering lessons
+
+- Keep Ghostty surface creation, metrics sync, and teardown off AppKit's synchronous view-tree lock (`DispatchQueue.main.async`).
+- Snapshot the surface pointer under the session lock, invoke `ghostty_surface_*` outside it, and wait for `outputWriter.shutdown(completion:)` before releasing native views.
+- Make `connectSelectedEndpoint()` idempotent so view/task restarts never tear down a healthy connection.
+- Defer state publications from `NSViewRepresentable` / `onPreferenceChange` callbacks by one main-actor hop and guard equality; keep drag-measured lists out of `LazyVStack`.
+
+## 017 - Native snapshot restore resets Ghostty runtime config
+
+### Symptom & root cause
+
+After a cold attach or snapshot recovery on dark theme (`#151110`), Codex's `Working` label and shimmer turned pure black and vanished. Tracing each boundary with a real Codex TUI proved the first divergence occurred at `ghostty_surface_restore_snapshot`: restoring a native snapshot replaced terminal colors with Ghostty's defaults instead of Warren's configured palette and `minimum-contrast = 1.2`.
+
+### Engineering lesson
+
+**Reapply embedder runtime config immediately after every native snapshot restore** (`restoreSnapshotAndReapplyRuntimeConfig`), and remember that `ghostty_surface_update_config` crosses an I/O thread mailbox (see #007). See also [decisions.md](decisions.md#3-codex-dark-theme-minimum-contrast-minimum-contrast--12) for the `minimum-contrast = 1.2` shimmer boundary.
+
+## 018 - Transient Ghostline RPC failures misclassified live sessions as ended
+
+### Symptom & root cause
+
+1. During macOS display reconfiguration (UU remote access), transient failures of Ghostline `List`/`Get`/`Status` probes were treated by Headless reconciliation as proof that 29 running PTYs had exited, marking all of them `ended` in one batch.
+2. During a Ghostline rolling upgrade, `ghostty snapshot encode failed: -2` failed snapshot encoding for a live session; the new server exited and kept the old server alive rather than dropping sessions.
+
+### Engineering lessons
+
+- **A failed probe is not proof of exit.** Only an explicit, confirmed absence or exit status may mark a durable Session `ended`; transient RPC errors must preserve running state and retry.
+- **Rolling upgrades must fail closed.** If migration cannot prove every live session transferred cleanly, abort the handoff and preserve the existing Ghostline server.
+
+## 019 - Kitty keyboard protocol leak after abnormal TUI exit
+
+### Root cause & behavior
+
+TUIs that push the Kitty keyboard protocol (`CSI > u`) own popping it (`CSI < u`) on exit. If the program is killed abnormally (e.g. `Ctrl-C` / `SIGKILL`) before popping, the terminal emulator stays in Kitty mode and encodes subsequent shell input as `CSI u`, which plain shells misinterpret. This matches standalone Ghostty and the Kitty spec (`printf '\e[<u'` resets it manually).
+
+## 020 - Warm reattach scrollback truncation and missing worktree deletion
+
+### Root causes & invariants
+
+- **Warm reattach scrollback**: Ghostty's idle scrollback compression could leave a warm reattached viewport showing truncated history until resized. Warren disables idle compression and triggers `activation_resync` if a reattached viewport diverges from its pre-demotion anchor.
+- **Missing worktree deletion**: Deleting a Workspace whose on-disk Git worktree directory was already removed failed at `git worktree remove --force` and left the stale Workspace stuck in Host state. Cleanup of already-missing directories must be idempotent so Host state still reconciles.
+
+## 021 - Windowed Agent event replica regressed cursor on normal restart
+
+### Symptom & root cause
+
+On every normal restart, Desktop popped `Agent stream paused` (`Host returned an empty Agent history page while a gap remained.`) for any Agent session exceeding 500 canonical events:
+
+1. Cold-start `agent.events.subscribe(afterSequence: 0, limit: 500)` returns a reverse-paged newest window (e.g. `[650...1149]`) with `retainedFromSequence = 1`, `headSequence = 1149`, and `hasMore = true` (meaning older rows exist before 650).
+2. `WarrenAgentEventStore.saveEvents` reset `baseline = retainedFromSequence - 1 = 0`, walked forward from `0` looking for seq `1` (absent from `[650...1149]`), and regressed `contiguousThrough` back to `0`—even on warm restarts where `contiguousThrough` was already `1149`.
+3. `recoverAgentGapIfNeeded` saw `0 < 1149`, requested `history(afterSequence: 0)` (getting `[650...1149]` with `hasMore = true`), advanced `after = 1149`, looped again because `hasMore` was misinterpreted as forward rows, received an empty page past head, and quarantined the stream unconditionally.
+
+### Engineering lessons
+
+- **Never regress a verified monotonic cursor** (`baseline = max(state.contiguousThrough, explicitBaseline, seededBaseline)`), pass authoritative `page.headSequence`, and guard `retainedFrom == 0` against unsigned underflow.
+- **Reverse-page `hasMore` means older rows, not forward gaps.** When `after == 0`, stop once `contiguousThrough >= headSequence`.
+- **Classify empty history pages before quarantining**: `page.headSequence <= after` is stale local metadata (reconcile or silently reset when Host head moved behind local cursor), transient disconnect/cancellation retries with backoff, and only true integrity conflicts quarantine (deduplicated per stream, `.warning` tone).
+- **Advance `retained_from_sequence` on partial Host journal prunes** so Host retention metadata always matches the oldest remaining row.
+
+## 022 - Silent SF Symbol fallback masked missing Kubai icons
+
+### Symptom & root cause
+
+Notice center tone tiles rendered Apple's SF Symbol `i` instead of Kubai vector icons because `WarrenNoticeToneIcon` passed `"info"` and `"exclamationmark"`, which were absent from `WarrenKubaiIconCatalog.sfSymbolMap`. Because `WarrenKubaiIcon` silently fell back to `Image(systemName:)`, twenty missing symbol mappings and several direct `Label(..., systemImage:)` calls accumulated unnoticed.
+
+### Engineering lesson
+
+**Silent visual fallbacks guarantee drift.** Any design-system icon wrapper that falls back to system glyphs must be paired with an automated coverage test (`WarrenKubaiIconCoverageTests`) that scans source files and dynamic icon providers and fails CI on any unmapped symbol or direct SF Symbol usage.

@@ -69,3 +69,30 @@ test("history boundary installs an explicit replacement cursor", async () => {
   assert.equal((await loadRecentAgentEventsForStream(scope, "exec-1")).length, 0);
   await clearAgentStream(scope, "exec-1");
 });
+
+test("cold-start windowed subscribe seeds contiguous cursor and authoritative head heals stale metadata", async () => {
+  const scope = agentReplicaNamespace("host-window", "owner");
+  const tail = [
+    event(301, "evt-301", "message.created"),
+    event(302, "evt-302", "message.delta"),
+    event(303, "evt-303", "message.delta"),
+  ];
+  let state = await saveAgentEventsForStream(scope, "exec-1", tail, {
+    headSequence: 303,
+    retainedFromSequence: 1,
+    seedContiguousWindow: true,
+  });
+  assert.equal(state.contiguousThrough, 303);
+  assert.equal(state.headSequence, 303);
+  assert.equal(state.hasMoreBefore, true);
+
+  // Stale higher head metadata heals cleanly when Host reports authoritative head on an empty page.
+  await saveAgentEventsForStream(scope, "exec-1", [], { headSequence: 320 });
+  state = await getAgentSyncState(scope, "exec-1");
+  assert.equal(state.headSequence, 320);
+
+  state = await saveAgentEventsForStream(scope, "exec-1", [], { headSequence: 303 });
+  assert.equal(state.headSequence, 303);
+  assert.equal(state.contiguousThrough, 303);
+  await clearAgentStream(scope, "exec-1");
+});

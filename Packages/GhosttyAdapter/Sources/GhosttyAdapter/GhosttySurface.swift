@@ -393,7 +393,7 @@ public final class GhosttySurface: Identifiable {
             // unreachable until the user resizes the window. Disable idle
             // compression so history stays reachable on reattach; the
             // scrollback limit still bounds logical history, and only resident
-            // memory grows (see docs/decisions/2026-08-17-warm-surface-memory.md).
+            // memory grows (see docs/decisions.md).
             builder.withCustom("scrollback-compression", "false")
             // Ghostty's macOS app doubles precise trackpad deltas before they
             // reach the C API; Warren's embedding forwards raw pixels instead.

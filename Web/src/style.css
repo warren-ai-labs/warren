@@ -476,22 +476,6 @@ button:disabled {
   outline-offset: 1px;
 }
 
-/* Chrome controls that carry no elevation shadow of their own get the accent
-   halo in addition to the outline, so keyboard focus reads as a double ring.
-   `:where()` keeps selector weight at zero: any element with its own
-   box-shadow (active tabs, chevrons) keeps it and shows the plain outline. */
-:where(
-  .menu-button,
-  .chrome-button,
-  .new-session,
-  .project-add,
-  .footer-settings,
-  .workspace-row-main,
-  .project-toggle-main
-):focus-visible {
-  box-shadow: var(--shadow-focus-halo);
-}
-
 ::selection {
   background: var(--color-selection);
   color: var(--color-text-primary);
@@ -1443,8 +1427,7 @@ button:disabled {
    transform. The release rides the 15-stop spring token. */
 .menu-button,
 .new-session,
-.tree-icon-button,
-.project-add {
+.tree-icon-button {
   transition-property: scale;
   transition-duration: var(--duration-spring);
   transition-timing-function: var(--ease-spring);
@@ -1453,8 +1436,7 @@ button:disabled {
 .menu-button:active:not(:disabled),
 .chrome-button:active:not(:disabled),
 .new-session:active:not(:disabled),
-.tree-icon-button:active:not(:disabled),
-.project-add:active:not(:disabled) {
+.tree-icon-button:active:not(:disabled) {
   scale: 0.94;
   transition-duration: var(--duration-fast);
   transition-timing-function: var(--ease-out);
@@ -1497,13 +1479,6 @@ button:disabled {
   -webkit-mask-size: contain;
   -webkit-mask-repeat: no-repeat;
   -webkit-mask-position: center;
-}
-
-.workspace-pending {
-  margin-inline-start: auto;
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-  white-space: nowrap;
 }
 
 /* Terminal or Agent, for a terminal Agent Session: one control in the tab
@@ -1670,67 +1645,9 @@ button:disabled {
   border-color: color-mix(in srgb, var(--color-status-waiting) 60%, transparent);
 }
 
-.agent-working {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  width: 100%;
-  max-width: var(--measure-transcript);
-  margin-inline: auto;
-  padding: 7px 22px;
-  border-top: 1px solid var(--color-border-subtle);
-  color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-}
-
-.agent-working-shimmer {
-  color: var(--color-status-working);
-  background: linear-gradient(90deg, currentColor 0%, currentColor 38%, var(--color-shimmer-highlight) 50%, currentColor 62%, currentColor 100%);
-  background-size: 220% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: agent-working-shimmer 3.2s linear infinite;
-}
-
-.agent-working-action {
-  color: var(--color-text-primary);
-  background: linear-gradient(
-    90deg,
-    var(--color-text-primary) 0%,
-    var(--color-text-primary) 38%,
-    var(--color-text-secondary) 50%,
-    var(--color-text-primary) 62%,
-    var(--color-text-primary) 100%
-  );
-  background-size: 220% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: agent-working-shimmer 3.2s linear infinite;
-  max-width: 480px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 @keyframes agent-working-shimmer {
   from { background-position: 120% 0; }
   to { background-position: -120% 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .agent-working-shimmer {
-    animation: none;
-    background: none;
-    -webkit-text-fill-color: currentColor;
-  }
-
-  .agent-working-action {
-    animation: none;
-    background: none;
-    -webkit-text-fill-color: var(--color-text-primary);
-  }
 }
 
 .agent-events {
@@ -1926,13 +1843,6 @@ button:disabled {
   padding: 4px 0;
 }
 
-.agent-body {
-  margin: 0;
-  font: var(--text-sm)/1.55 var(--font-mono);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .agent-markdown {
   color: var(--color-text-primary);
   font: var(--text-base)/var(--leading-relaxed) var(--font-sans);
@@ -2060,331 +1970,9 @@ button:disabled {
   text-underline-offset: 2px;
 }
 
-.agent-tool-card {
-  width: 100%;
-  padding: var(--space-lg);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--fill-agent-card);
-  color: var(--color-text-primary);
-}
-
-.agent-tool-card + .agent-tool-card {
-  margin-top: 4px;
-}
-
-.agent-tool-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
-  padding: 2px 0;
-  border: 0;
-  background: none;
-  color: var(--color-text-secondary);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.agent-tool-name {
-  flex: 0 0 auto;
-  color: var(--color-text-primary);
-  font: var(--weight-semibold) var(--text-sm) var(--font-mono);
-}
-
-.agent-tool-summary {
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: min(52vw, 480px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--color-text-secondary);
-  font: var(--text-sm) var(--font-mono);
-}
-
-.agent-tool-card.command {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-md);
-  padding: var(--space-lg);
-}
-
-.agent-tool-command {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--color-text-primary);
-  font: var(--text-sm)/1.5 var(--font-mono);
-}
-
-.agent-tool-files-preview {
-  flex: 0 1 auto;
-  color: var(--color-text-tertiary);
-  font: var(--text-xs) var(--font-mono);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.agent-tool-sublist {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  padding: var(--space-xs) 0;
-}
-
-.agent-tool-subitem {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xxs);
-}
-
-.agent-tool-subitem-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  min-width: 0;
-}
-
-.agent-tool-bullet {
-  color: var(--color-text-tertiary);
-  font-size: var(--text-xs);
-  flex: 0 0 auto;
-}
-
-.agent-tool-card.command .agent-tool-status {
-  margin-inline-start: auto;
-  padding-inline-start: var(--space-lg);
-}
-
-.agent-tool-status {
-  flex: 0 0 auto;
-  margin-inline-start: auto;
-  padding-inline-start: var(--space-lg);
-  color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-}
-
-.agent-tool-card.running .agent-tool-status {
-  color: var(--color-status-working);
-}
-
-.agent-tool-card.error .agent-tool-status {
-  color: var(--color-text-danger);
-}
-
-.agent-tool-card.interrupted .agent-tool-status {
-  color: var(--color-status-warning);
-}
-
-.agent-tool-chevron {
-  flex: 0 0 auto;
-  display: inline-grid;
-  place-items: center;
-  width: 12px;
-  height: 12px;
-  color: var(--color-text-secondary);
-  font-size: var(--text-2xs);
-  transition-property: transform;
-  transition-duration: var(--duration-base);
-  transition-timing-function: var(--ease-out);
-}
-
-.agent-tool-chevron.open {
-  transform: rotate(90deg);
-}
-
-.agent-tool-chevron svg {
-  width: 12px;
-  height: 12px;
-}
-
-.agent-tool-detail {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: var(--space-sm) 0 0 18px;
-}
-
-.agent-tool-detail-section {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-}
-
-.agent-tool-detail-head {
-  color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.agent-tool-code {
-  max-height: 320px;
-  overflow: auto;
-  margin: 0;
-  padding: 9px 11px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-sunken);
-  color: var(--color-text-primary);
-  font: 12.5px/1.55 var(--font-mono);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.agent-tool-shell .agent-tool-prompt {
-  color: var(--color-text-secondary);
-}
-
-.agent-tool-waiting {
-  color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-  font-style: italic;
-}
-
-.agent-tool-error {
-  color: var(--color-text-danger);
-  font: var(--text-sm)/1.5 var(--font-mono);
-  white-space: pre-wrap;
-}
-
-.agent-activity-group {
-  width: 100%;
-}
-
-.agent-activity-head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-md);
-  width: 100%;
-  min-width: 0;
-  padding: 2px 0;
-  border: 0;
-  background: none;
-  color: var(--color-text-secondary);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.agent-activity-head.is-static {
-  cursor: default;
-}
-
-.agent-activity-title {
-  flex: 0 0 auto;
-  color: var(--color-text-primary);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-}
-
-.agent-activity-body {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 2px 0 0 18px;
-}
-
-.agent-tool-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: var(--space-lg);
-  border-radius: var(--radius-md);
-  background: var(--fill-hover);
-}
-
-/* An expanded activity group already owns the rail surface. Keep individual
-   tool rows on the same 8px/12px geometry without stacking a second card
-   background inside the group. Standalone tool output cards retain the quiet
-   raised wash above. */
-.agent-tool-group .agent-tool-card {
-  padding: var(--space-md) 0;
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-}
-
-.agent-files {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0;
-  margin-top: 3px;
-}
-
-.agent-file {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  color: var(--color-text-secondary);
-  background: none;
-  font: var(--text-sm) var(--font-mono);
-  white-space: nowrap;
-}
-
-.agent-file:not(:last-child)::after {
-  content: ", ";
-}
-
-.agent-reasoning-item {
-  padding: 4px 0 4px 10px;
-  border-inline-start: 2px solid var(--color-border-subtle);
-}
-
-.agent-reasoning-item .agent-markdown {
-  color: var(--color-text-secondary);
-  font-size: 12.5px;
-}
-
-.agent-reasoning-item-label {
-  margin-bottom: 3px;
-  color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.agent-system {
-  align-self: center;
-  margin: 3px 0;
-  padding-inline: var(--space-xs);
-  color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-}
-
-.agent-error,
-.agent-attachment {
+.agent-attachment  {
   width: 100%;
   padding: 3px var(--space-sm);
-}
-
-.agent-error .agent-body {
-  color: var(--color-text-danger);
-}
-
-.agent-unknown {
-  width: 100%;
-}
-
-.agent-unknown summary {
-  padding: 3px var(--space-sm);
-  color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-
-.agent-unknown .agent-body {
-  padding: 0 var(--space-sm) var(--space-md) 20px;
-  color: var(--color-text-secondary);
 }
 
 .agent-input {
@@ -2437,8 +2025,7 @@ button:disabled {
   font-size: var(--text-sm);
 }
 
-.agent-input-controls > code,
-.agent-model-chip {
+.agent-input-controls > code {
   display: inline-flex;
   align-items: center;
   min-width: 0;
@@ -2826,10 +2413,7 @@ button:disabled {
   color: var(--color-agent-primary);
   margin-left: 4px;
 }
-.agent-message-actions { display: flex; gap: 4px; margin-top: 4px; opacity: .72; transition: opacity var(--duration-fast) var(--ease-out); }
-.agent-message-actions:focus-within { opacity: 1; }
-.agent-message-actions button,
-.agent-queue-actions .agent-icon-button {
+.agent-queue-actions .agent-icon-button  {
   display: inline-grid;
   width: 24px;
   height: 24px;
@@ -2841,13 +2425,11 @@ button:disabled {
   color: var(--color-text-secondary);
   cursor: pointer;
 }
-.agent-message-actions button:focus-visible,
-.agent-queue-actions .agent-icon-button:focus-visible {
+.agent-queue-actions .agent-icon-button:focus-visible  {
   color: var(--color-text-primary);
   background: var(--fill-hover);
 }
-.agent-message-actions svg,
-.agent-queue-actions .agent-icon-button svg { width: 14px; height: 14px; }
+.agent-queue-actions .agent-icon-button svg  { width: 14px; height: 14px; }
 .agent-queue-panel { position: absolute; z-index: var(--layer-popover); right: 12px; bottom: 70px; width: min(420px, calc(100% - 24px)); max-height: min(60vh, 420px); overflow: auto; padding: var(--space-lg); border: 1px solid var(--color-card-border); border-radius: var(--radius-md); background: var(--color-card-surface); color: var(--color-card-primary); box-shadow: var(--shadow-agent-popover); }
 .agent-queue-panel-head { justify-content: space-between; margin-bottom: 8px; }
 .agent-queue-panel-head button { border: 0; background: transparent; color: var(--color-agent-secondary); font-size: 1.1rem; cursor: pointer; }
@@ -2869,8 +2451,7 @@ button:disabled {
   border-radius: var(--radius-sm);
 }
 .agent-attachment-picker input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
-.agent-attachment-tray,
-.agent-attachment-list {
+.agent-attachment-tray {
   display: flex;
   align-items: center;
   gap: var(--space-xs);
@@ -4881,19 +4462,6 @@ button.agent-input-reason.locked:hover {
   .loading-dots i:nth-child(3) { transform: translateX(5.5px); }
 }
 
-.agent-interrupted-tag {
-  display: inline-block;
-  margin-inline-end: 6px;
-  padding: 1px 7px;
-  border-radius: var(--radius-lg);
-  background: var(--color-danger-subtle);
-  color: var(--color-text-danger);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
 .mobile-keys {
   display: none;
 }
@@ -5112,8 +4680,7 @@ button.agent-input-reason.locked:hover {
   }
 
   .agent-events,
-  .agent-working,
-  .agent-input {
+.agent-input  {
     max-width: 760px;
   }
 
@@ -5457,15 +5024,6 @@ button.agent-input-reason.locked:hover {
     color: var(--color-text-tertiary);
   }
 
-  .mobile-workspace-name {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--text-base);
-    font-weight: var(--weight-medium);
-  }
-
   .mobile-connection {
     display: inline-flex;
     flex: 0 0 auto;
@@ -5720,8 +5278,7 @@ button.agent-input-reason.locked:hover {
     padding: 18px 14px 14px;
   }
 
-  .agent-attention,
-  .agent-working {
+  .agent-attention {
     padding-inline: 14px;
   }
 
@@ -5754,10 +5311,6 @@ button.agent-input-reason.locked:hover {
     height: 44px;
   }
 
-  .agent-model-chip {
-    max-width: 180px;
-  }
-
   .agent-attachment-tray {
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -5773,10 +5326,6 @@ button.agent-input-reason.locked:hover {
   .agent-attachment-chip {
     flex-shrink: 0;
     max-width: 180px;
-  }
-
-  .agent-tool-summary {
-    max-width: 42vw;
   }
 
   .context-menu {
@@ -6137,20 +5686,11 @@ button.agent-input-reason.locked:hover {
   }
 
   /* The tree's hover is the Desktop's 5% wash, under its 8.5% selection. */
-  .project-toggle:hover,
-  .workspace-row:hover,
-  .idle-worktrees:hover,
-  .footer-settings:hover {
+  .footer-settings:hover  {
     background: var(--tree-hover);
   }
 
-  .session-row:hover:not(.active) {
-    background: var(--tree-hover);
-  }
-
-  .project-add:hover,
-  .project-chevron:hover,
-  .tree-icon-button:hover:not(:disabled) {
+  .tree-icon-button:hover:not(:disabled)  {
     color: var(--tree-t2);
     background: var(--tree-hover);
   }
@@ -6171,11 +5711,6 @@ button.agent-input-reason.locked:hover {
     color: var(--color-text-primary);
   }
 
-  .agent-tool-head:hover,
-  .agent-activity-head:hover {
-    color: var(--color-text-primary);
-  }
-
   .agent-structured-options button:hover:not(:disabled),
   .agent-structured-actions button:hover:not(:disabled),
   .agent-queue-actions button:hover:not(:disabled),
@@ -6191,8 +5726,7 @@ button.agent-input-reason.locked:hover {
     border-color: var(--color-agent-accent);
   }
 
-  .agent-message-actions button:hover,
-  .agent-queue-actions .agent-icon-button:hover {
+  .agent-queue-actions .agent-icon-button:hover  {
     color: var(--color-text-primary);
     background: var(--fill-hover);
   }
@@ -6300,53 +5834,45 @@ button.agent-input-reason.locked:hover {
    The visual affordances remain quiet; only their tappable frame grows. */
 @media (hover: none) and (pointer: coarse) {
   .agent-attention-action,
-  .agent-queue-panel-head button,
-  .agent-queue-actions button,
-  .agent-message-actions button,
-  .agent-attachment-chip button,
-  .agent-tool-head,
-  .agent-activity-head,
-  .agent-load-more,
-  .agent-input-reason.locked,
-  .agent-jump-latest,
-  .conversation-quiet-toggle,
-  .conversation-file-row,
-  .conversation-files-more,
-  .conversation-step-line,
-  .conversation-step-link,
-  .conversation-icon-button,
-  .conversation-menu-item,
-  .composer-chip,
-  .composer-plan-toggle,
-  .git-pane-header,
-  .git-change,
-  .git-commit-summary,
-  .git-actions .chrome-button,
-  .git-checkout-actions .chrome-button,
-  .git-commit-actions .chrome-button,
-  .git-pr-create-button,
-  .git-pr-link,
-  .file-diff-tab,
-  .file-diff-style-button,
-  .file-diff-actions .chrome-button,
-  .session-sheet-back,
-  .session-sheet-custom-model button,
-  .session-sheet-interface button,
-  .session-sheet-field select {
+.agent-queue-panel-head button,
+.agent-queue-actions button,
+.agent-attachment-chip button,
+.agent-load-more,
+.agent-input-reason.locked,
+.agent-jump-latest,
+.conversation-quiet-toggle,
+.conversation-file-row,
+.conversation-files-more,
+.conversation-step-line,
+.conversation-step-link,
+.conversation-icon-button,
+.conversation-menu-item,
+.composer-chip,
+.composer-plan-toggle,
+.git-pane-header,
+.git-change,
+.git-commit-summary,
+.git-actions .chrome-button,
+.git-checkout-actions .chrome-button,
+.git-commit-actions .chrome-button,
+.git-pr-create-button,
+.git-pr-link,
+.file-diff-tab,
+.file-diff-style-button,
+.file-diff-actions .chrome-button,
+.session-sheet-back,
+.session-sheet-custom-model button,
+.session-sheet-interface button,
+.session-sheet-field select  {
     min-height: 44px;
   }
 
   .agent-queue-panel-head button,
-  .agent-message-actions button,
-  .agent-attachment-chip button,
-  .conversation-icon-button,
-  .file-diff-actions .chrome-button,
-  .session-sheet-back {
+.agent-attachment-chip button,
+.conversation-icon-button,
+.file-diff-actions .chrome-button,
+.session-sheet-back  {
     min-width: 44px;
-  }
-
-  .agent-message-actions button {
-    width: 44px;
   }
 
   .agent-attachment-chip .agent-attachment-remove {
@@ -7135,18 +6661,6 @@ button.agent-input-reason.locked:hover {
   padding: var(--space-sm) var(--space-md);
 }
 
-.git-diff-view {
-  flex: 1;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  overflow: auto;
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  line-height: 1.5;
-  color: var(--color-text-primary);
-}
-
 /* File diff view */
 .file-diff-view {
   position: absolute;
@@ -7430,8 +6944,7 @@ button.agent-input-reason.locked:hover {
   margin: var(--space-xs) var(--space-lg);
 }
 
-.conversation-plan-toggle,
-.conversation-quiet-toggle {
+.conversation-quiet-toggle  {
   display: inline-flex;
   align-items: center;
   gap: var(--space-sm);
@@ -7446,8 +6959,7 @@ button.agent-input-reason.locked:hover {
   cursor: pointer;
 }
 
-.conversation-plan-toggle:hover,
-.conversation-quiet-toggle:hover {
+.conversation-quiet-toggle:hover  {
   color: var(--color-text-primary);
 }
 
@@ -7775,12 +7287,6 @@ button.agent-input-reason.locked:hover {
   color: var(--color-status-failed);
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
-}
-
-
-.conversation-dock-diff .conversation-diff {
-  max-height: 180px;
-  margin: 0;
 }
 
 /* Answers are list rows with a numbered key, the recommended one first. */

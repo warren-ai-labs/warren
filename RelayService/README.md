@@ -145,10 +145,11 @@ Hosts can share one IP and port because their route paths are independent. A
 DNS deployment continues to use the per-route hostname form; an explicit
 `path_prefix` can be used in either deployment.
 
-For an intentional trusted-network HTTP deployment, including the iOS App
-Transport Security exception required by a private development build, see
-[Using an HTTP Relay](../docs/relay-http.md). Public or untrusted deployments
-must terminate TLS instead.
+HTTP-only mode is strictly opt-in for trusted LAN or private development
+networks (iOS builds require an explicit hostname exception in `Info.plist`,
+never `NSAllowsArbitraryLoads`). Public or untrusted deployments must terminate
+TLS instead. For new remote deployments, prefer serverless E2E-encrypted
+[Bolthole remote access](../docs/remote.md).
 
 ## Host Registration and Connection
 

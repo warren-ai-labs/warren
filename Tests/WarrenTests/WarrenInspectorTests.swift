@@ -73,7 +73,7 @@ final class WarrenInspectorTests: XCTestCase {
 
         let width = Double(environment["WARREN_INSPECTOR_WIDTH"] ?? "") ?? 420
         let height = Double(environment["WARREN_INSPECTOR_HEIGHT"] ?? "") ?? 820
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.borderless], backing: .buffered, defer: true)
         let light = environment["WARREN_INSPECTOR_APPEARANCE"] == "light"
         window.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
         // The panel draws no ground of its own — in the app it sits on the
@@ -95,7 +95,6 @@ final class WarrenInspectorTests: XCTestCase {
             window.contentView = hosting
         }
         func currentView() throws -> NSView { try XCTUnwrap(window.contentView) }
-        window.orderFrontRegardless()
 
         present(.changes)
         try await render(currentView(), to: "\(prefix)-changes.png", light: light)

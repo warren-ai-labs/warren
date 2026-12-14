@@ -43,6 +43,7 @@ final class WarrenConversationPaneRenderTests: XCTestCase {
         feed.queuedPrompts = fixture.queued
         feed.pendingAttachments = fixture.attachments
         if fixture.loaded { feed.markLoaded() }
+        let isLight = ProcessInfo.processInfo.environment["WARREN_CHAT_PANE_APPEARANCE"] == "light"
         let view = WarrenConversationView(
             feed: feed,
             providerName: "Claude",
@@ -50,21 +51,21 @@ final class WarrenConversationPaneRenderTests: XCTestCase {
             branch: "feat/sidebar-topbar-polish",
             actions: actions
         )
-        .environment(\.colorScheme, .dark)
+        .environment(\.colorScheme, isLight ? .light : .dark)
         .environment(\.conversationForcesExpanded, expanded)
         let hosting = NSHostingView(rootView: AnyView(view))
-        // The pane has to be in a real window: a SwiftUI ScrollView only
-        // resolves its scroll offset and anchoring once it has a window.
+        // The pane needs a window to resolve appearance and ScrollView layout,
+        // but must stay offscreen (never ordered in) so test runs never flash
+        // windows over the user's desktop.
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: width, height: height),
-            styleMask: [.titled],
+            styleMask: [.borderless],
             backing: .buffered,
-            defer: false
+            defer: true
         )
-        window.appearance = NSAppearance(named: .darkAqua)
+        window.appearance = NSAppearance(named: isLight ? .aqua : .darkAqua)
         hosting.frame = window.contentLayoutRect
         window.contentView = hosting
-        window.orderFrontRegardless()
         hosting.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         hosting.layoutSubtreeIfNeeded()
@@ -131,7 +132,7 @@ final class WarrenConversationPaneRenderTests: XCTestCase {
 
     private static func done() -> Fixture {
         let start = Date().addingTimeInterval(-108)
-        var events: [WarrenRemoteAgentEvent] = [
+        let events: [WarrenRemoteAgentEvent] = [
             ev(1, "turn.started", occurredAt: start),
             ev(2, "message.created", role: "user", content: longPrompt),
             ev(3, "tool.started", toolKind: "grep", detail: "worktreeSpacing", id: "c1"),

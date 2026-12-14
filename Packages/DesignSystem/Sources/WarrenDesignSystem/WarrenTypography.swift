@@ -154,6 +154,43 @@ public enum WarrenTypography {
         _ = fontsRegistered
     }
 
+    /// Resolves a prose font for long-form reading surfaces (Conversation
+    /// transcript and Markdown). Uses macOS native SF Pro for balanced Latin +
+    /// CJK optical weight (matching T3 Code's `-apple-system`), while still
+    /// honouring an explicitly configured custom font family.
+    public static func prose(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        let pref = interfaceFont
+        if pref.preset == .custom, !pref.customFamily.isEmpty {
+            return custom(family: pref.customFamily, size: size, weight: weight)
+        }
+        return Font.system(size: size, weight: weight)
+    }
+
+    #if os(macOS)
+    /// AppKit counterpart to `prose(size:weight:)` for selectable rich-text
+    /// views that draw custom inline-code backgrounds via `NSLayoutManager`.
+    public static func proseNSFont(size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
+        let pref = interfaceFont
+        if pref.preset == .custom, !pref.customFamily.isEmpty {
+            let appKitWeight: Int = switch weight {
+            case .bold, .heavy, .black: 9
+            case .semibold: 8
+            case .medium: 6
+            default: 5
+            }
+            if let resolved = NSFontManager.shared.font(
+                withFamily: pref.customFamily,
+                traits: [],
+                weight: appKitWeight,
+                size: size
+            ) {
+                return resolved
+            }
+        }
+        return NSFont.systemFont(ofSize: size, weight: weight)
+    }
+    #endif
+
     /// Returns the active interface font at the requested point size and weight.
     public static func ui(size: CGFloat, weight: Font.Weight = .regular) -> Font {
         ui(size: size, weight: weight, preference: interfaceFont)
@@ -313,15 +350,20 @@ public enum WarrenTypography {
     public static var supporting: Font { ui(size: 12, weight: .regular) }
     public static let code = Font.system(size: 12, weight: .regular, design: .monospaced)
     public static let codeSmall = Font.system(size: 11.5, weight: .regular, design: .monospaced)
-    public static var reading: Font { ui(size: 14, weight: .regular) }
-    public static var readingEmphasis: Font { ui(size: 14, weight: .medium) }
-    public static var readingStrong: Font { ui(size: 14, weight: .semibold) }
-    public static var readingTitle: Font { ui(size: 17, weight: .semibold) }
-    public static var readingSubheading: Font { ui(size: 15, weight: .semibold) }
-    public static var conversationEmptyTitle: Font { ui(size: 19, weight: .medium) }
+    public static var reading: Font { prose(size: 14, weight: .regular) }
+    public static var readingEmphasis: Font { prose(size: 14, weight: .medium) }
+    public static var readingStrong: Font { prose(size: 14, weight: .semibold) }
+    public static var readingHeading1: Font { prose(size: 18, weight: .semibold) }
+    public static var readingTitle: Font { prose(size: 16, weight: .semibold) }
+    public static var readingSubheading: Font { prose(size: 14.5, weight: .semibold) }
+    public static var readingMessage: Font { prose(size: 13.5, weight: .regular) }
+    public static var readingMessageStrong: Font { prose(size: 13.5, weight: .semibold) }
+    public static var readingTableHeader: Font { prose(size: 12.5, weight: .medium) }
+    public static var readingTableBody: Font { prose(size: 13.5, weight: .regular) }
+    public static var conversationEmptyTitle: Font { prose(size: 20, weight: .medium) }
     public static var caption: Font { ui(size: 12, weight: .regular) }
     public static var captionEmphasis: Font { ui(size: 12, weight: .medium) }
     public static let mono = Font.system(size: 12.5, weight: .regular, design: .monospaced)
-    public static let monoSmall = Font.system(size: 11, weight: .regular, design: .monospaced)
+    public static let monoSmall = Font.system(size: 11.5, weight: .regular, design: .monospaced)
     public static let terminalSearchField = Font.custom("Menlo", size: 12)
 }

@@ -60,13 +60,13 @@ final class WarrenConversationComposerFocusTests: XCTestCase {
         let hosting = NSHostingView(rootView: view)
         let window = KeyWindow(
             contentRect: NSRect(x: 0, y: 0, width: 960, height: 760),
-            styleMask: [.titled],
+            styleMask: [.borderless],
             backing: .buffered,
-            defer: false
+            defer: true
         )
         hosting.frame = window.contentLayoutRect
         window.contentView = hosting
-        window.orderFrontRegardless()
+        hosting.layoutSubtreeIfNeeded()
         settle()
         return Mount(window: window, hosting: hosting, feed: feed)
     }
@@ -147,13 +147,13 @@ final class WarrenConversationComposerFocusTests: XCTestCase {
         )
         let window = KeyWindow(
             contentRect: NSRect(x: 0, y: 0, width: 960, height: 760),
-            styleMask: [.titled],
+            styleMask: [.borderless],
             backing: .buffered,
-            defer: false
+            defer: true
         )
         hosting.frame = window.contentLayoutRect
         window.contentView = hosting
-        window.orderFrontRegardless()
+        hosting.layoutSubtreeIfNeeded()
         defer { window.orderOut(nil as Any?) }
         settle()
 

@@ -18,7 +18,7 @@ Analytics Engine dataset before returning the same release snapshot. The event
 contains a random, first-party browser identifier cookie plus coarse country,
 colo, browser, OS, device, language, referrer-origin, release, and asset
 dimensions; it never stores a raw IP address. See
-[`docs/onboarding-download-analytics.md`](../docs/onboarding-download-analytics.md)
+[`docs/operations.md`](../docs/operations.md#2-onboarding-download-analytics)
 for the schema and example queries.
 The desktop updater uses the same Worker snapshot through
 `/api/update/latest`.
@@ -68,7 +68,7 @@ The worker name is `warren-onboarding` and it serves `warrenai.xyz/*` through th
 Release resolution never sends an unauthenticated GitHub Releases API request.
 With `GITHUB_TOKEN`, the Worker uses the authenticated API; otherwise it reads
 the public release page and caches the normalized snapshot for five minutes.
-See [`docs/update-service.md`](../docs/update-service.md) for the endpoint
+See [`docs/operations.md`](../docs/operations.md#1-update-service-onboarding-cloudflare-worker) for the endpoint
 contract and operational policy.
 
 ## Notes

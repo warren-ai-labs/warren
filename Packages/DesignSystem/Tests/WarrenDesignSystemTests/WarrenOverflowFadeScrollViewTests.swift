@@ -106,9 +106,15 @@ final class WarrenOverflowFadeScrollViewTests: XCTestCase {
         }
         let hosting = NSHostingView(rootView: view.frame(width: 200, height: 200))
         hosting.frame = NSRect(x: 0, y: 0, width: 200, height: 200)
-        let window = NSWindow(contentRect: hosting.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        // `NSApplication.shared.sendEvent` routes synthetic mouse events only
+        // to windows registered with the window server. Keep the test window
+        // completely invisible and off-display so test runs never flash UI.
+        let window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.setFrameOrigin(NSPoint(x: -100_000, y: -100_000))
         window.contentView = hosting
-        window.orderFront(nil)
+        window.orderBack(nil)
         settle(hosting)
         let scrollView = try XCTUnwrap(scrollViews(in: hosting).first)
         return Mounted(window: window, hosting: hosting, scrollView: scrollView, probe: probe)

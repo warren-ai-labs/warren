@@ -85,9 +85,8 @@ final class WarrenDesktopHandoffTests: XCTestCase {
         .frame(width: 400, height: 500)
         let host = NSHostingView(rootView: bar)
         host.frame = NSRect(x: 0, y: 0, width: 400, height: 500)
-        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: true)
         window.contentView = host
-        window.orderFront(nil)
         windows.append(window)
         host.layoutSubtreeIfNeeded()
         settle()

@@ -33,9 +33,9 @@ final class WarrenConversationSurfaceTests: XCTestCase {
                 width: Double(environment["WARREN_CONVERSATION_WIDTH"] ?? "") ?? 960,
                 height: Double(environment["WARREN_CONVERSATION_HEIGHT"] ?? "") ?? 760
             ),
-            styleMask: [.titled, .resizable],
+            styleMask: [.borderless],
             backing: .buffered,
-            defer: false
+            defer: true
         )
         let light = environment["WARREN_CONVERSATION_APPEARANCE"] == "light"
         window.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
@@ -45,7 +45,7 @@ final class WarrenConversationSurfaceTests: XCTestCase {
         )
         hosting.frame = window.contentLayoutRect
         window.contentView = hosting
-        window.orderFrontRegardless()
+        hosting.layoutSubtreeIfNeeded()
         try await render(hosting, to: "\(imagePrefix)-open.png")
 
         if let setting = environment["WARREN_CONVERSATION_CONFIG"], let equals = setting.firstIndex(of: "=") {

@@ -31,9 +31,9 @@ final class WarrenLeadPanelsRenderTests: XCTestCase {
         let height = height > 0 ? height : max(hosting.fittingSize.height, 40)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: width, height: height),
-            styleMask: [.titled],
+            styleMask: [.borderless],
             backing: .buffered,
-            defer: false
+            defer: true
         )
         window.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
         // The panels rest on the Conversation pane's ground, not on a page of
@@ -44,7 +44,6 @@ final class WarrenLeadPanelsRenderTests: XCTestCase {
         )
         hosting.frame = window.contentLayoutRect
         window.contentView = hosting
-        window.orderFrontRegardless()
         hosting.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         hosting.layoutSubtreeIfNeeded()

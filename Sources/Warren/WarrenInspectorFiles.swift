@@ -831,21 +831,120 @@ enum WarrenCodeHighlighter {
     }
 
     nonisolated static func language(for path: String) -> Language {
-        switch (path as NSString).pathExtension.lowercased() {
-        case "go": .go
+        language(forTag: (path as NSString).pathExtension)
+    }
+
+    nonisolated static func language(forTag tag: String?) -> Language {
+        switch (tag ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "go", "golang": .go
         case "swift": .swift
-        case "rs": .rust
-        case "ts", "tsx", "js", "jsx", "mjs", "cjs": .typescript
-        case "py": .python
-        case "sh", "bash", "zsh", "fish": .shell
-        case "json": .json
+        case "rs", "rust": .rust
+        case "ts", "tsx", "typescript", "js", "jsx", "javascript", "mjs", "cjs": .typescript
+        case "py", "python", "python3": .python
+        case "sh", "bash", "zsh", "fish", "shell", "console": .shell
+        case "json", "jsonc", "jsonl": .json
         case "yml", "yaml", "toml": .yaml
-        case "md", "markdown": .markdown
-        case "css", "scss": .css
+        case "md", "markdown", "mdx": .markdown
+        case "css", "scss", "less": .css
         case "html", "xml", "svg": .html
-        case "c", "h", "cc", "cpp", "hpp", "m", "mm", "java", "kt", "cs": .c
+        case "c", "h", "cc", "cpp", "cxx", "hpp", "m", "mm", "java", "kt", "kotlin", "cs", "csharp": .c
         default: .plain
         }
+    }
+
+    private final class HighlightBox {
+        let value: AttributedString
+        init(_ value: AttributedString) { self.value = value }
+    }
+
+    private static let attributedCache: NSCache<NSString, HighlightBox> = {
+        let cache = NSCache<NSString, HighlightBox>()
+        cache.countLimit = 256
+        cache.totalCostLimit = 4 * 1024 * 1024
+        return cache
+    }()
+
+    /// Returns a syntax-coloured SwiftUI `AttributedString` for fenced code in
+    /// the Conversation surface, reusing the same language rules as the code editor.
+    @MainActor
+    static func attributedString(for code: String, languageTag: String?, dark: Bool) -> AttributedString {
+        let language = language(forTag: languageTag)
+        let key = "\(dark ? "d" : "l")|\(language)|\(code)"
+        if let hit = attributedCache.object(forKey: key as NSString) {
+            return hit.value
+        }
+        let baseColor = dark
+            ? Color(red: 0.86, green: 0.86, blue: 0.89)
+            : Color(red: 0.16, green: 0.16, blue: 0.19)
+        var attributed = AttributedString(code)
+        attributed.foregroundColor = baseColor
+        guard code.utf16.count < 60_000, language != .plain else {
+            attributedCache.setObject(HighlightBox(attributed), forKey: key as NSString, cost: code.utf8.count)
+            return attributed
+        }
+        let whole = NSRange(location: 0, length: (code as NSString).length)
+        let palette = dark
+            ? (
+                keyword: Color(red: 0.90, green: 0.56, blue: 0.45),
+                string: Color(red: 0.58, green: 0.80, blue: 0.56),
+                comment: Color(red: 0.48, green: 0.49, blue: 0.54),
+                number: Color(red: 0.88, green: 0.72, blue: 0.46),
+                type: Color(red: 0.55, green: 0.75, blue: 0.94)
+            )
+            : (
+                keyword: Color(red: 0.68, green: 0.24, blue: 0.14),
+                string: Color(red: 0.16, green: 0.48, blue: 0.22),
+                comment: Color(red: 0.48, green: 0.49, blue: 0.54),
+                number: Color(red: 0.60, green: 0.39, blue: 0.08),
+                type: Color(red: 0.14, green: 0.39, blue: 0.66)
+            )
+        func paint(_ pattern: String, _ color: Color, options: NSRegularExpression.Options = []) {
+            regex(pattern, options)?.enumerateMatches(in: code, range: whole) { match, _, _ in
+                guard let nsRange = match?.range,
+                      let stringRange = Range(nsRange, in: code),
+                      let attrRange = Range(stringRange, in: attributed) else { return }
+                attributed[attrRange].foregroundColor = color
+            }
+        }
+        switch language {
+        case .json:
+            paint(#"-?\b\d+(\.\d+)?([eE][+-]?\d+)?\b|\btrue\b|\bfalse\b|\bnull\b"#, palette.number)
+            paint(#""(\\.|[^"\\])*""#, palette.string)
+            paint(#""(\\.|[^"\\])*"(?=\s*:)"#, palette.type)
+        case .yaml:
+            paint(#"^\s*[\w.-]+(?=\s*[:=])"#, palette.type, options: .anchorsMatchLines)
+            paint(#""(\\.|[^"\\])*"|'[^']*'"#, palette.string)
+            paint(#"#.*$"#, palette.comment, options: .anchorsMatchLines)
+        case .markdown:
+            paint(#"^#{1,6} .*$"#, palette.keyword, options: .anchorsMatchLines)
+            paint(#"`[^`\n]+`"#, palette.string)
+            paint(#"^```.*$"#, palette.comment, options: .anchorsMatchLines)
+        case .html:
+            paint(#"</?[\w-]+|/?>"#, palette.keyword)
+            paint(#""[^"]*"|'[^']*'"#, palette.string)
+            paint(#"<!--[\s\S]*?-->"#, palette.comment)
+        case .css:
+            paint(#"[\w-]+(?=\s*:)"#, palette.type)
+            paint(#"#[0-9a-fA-F]{3,8}\b|\b\d+(\.\d+)?(px|em|rem|%)?\b"#, palette.number)
+            paint(#""[^"]*"|'[^']*'"#, palette.string)
+            paint(#"/\*[\s\S]*?\*/"#, palette.comment)
+        default:
+            if let words = keywords[language], !words.isEmpty {
+                paint("\\b(" + words.joined(separator: "|") + ")\\b", palette.keyword)
+            }
+            paint(#"\b[A-Z][A-Za-z0-9_]*\b"#, palette.type)
+            paint(#"\b\d+(\.\d+)?\b"#, palette.number)
+            paint(#""(\\.|[^"\\\n])*"|'(\\.|[^'\\\n])*'|`[^`]*`"#, palette.string)
+            switch language {
+            case .python, .shell:
+                paint(#"#.*$"#, palette.comment, options: .anchorsMatchLines)
+            default:
+                paint(#"//.*$"#, palette.comment, options: .anchorsMatchLines)
+                paint(#"/\*[\s\S]*?\*/"#, palette.comment)
+            }
+        }
+        attributedCache.setObject(HighlightBox(attributed), forKey: key as NSString, cost: code.utf8.count)
+        return attributed
     }
 
     private static let keywords: [Language: [String]] = [

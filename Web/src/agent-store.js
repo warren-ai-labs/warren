@@ -87,7 +87,12 @@ function eventKey(identity, sequence) {
   return `${identity.hostId}\u0000${identity.accessScopeId}\u0000${identity.streamId}\u0000${sequence}`;
 }
 
-function advanceState(state, events, { baselineSequence = 0 } = {}) {
+function advanceState(state, events, {
+  baselineSequence = 0,
+  headSequence = null,
+  retainedFromSequence = null,
+  seedContiguousWindow = false,
+} = {}) {
   const next = { ...initialState(), ...state };
   const ordered = [...events].sort((left, right) => eventSequence(left) - eventSequence(right));
   if (ordered.length) {
@@ -95,6 +100,9 @@ function advanceState(state, events, { baselineSequence = 0 } = {}) {
     next.retainedFromSequence = next.retainedFromSequence > 0
       ? Math.min(next.retainedFromSequence, first)
       : first;
+    if (seedContiguousWindow && next.contiguousThrough === 0 && first > 1) {
+      next.contiguousThrough = first - 1;
+    }
   }
   if (baselineSequence > 0) {
     next.retainedFromSequence = next.retainedFromSequence > 0
@@ -105,19 +113,34 @@ function advanceState(state, events, { baselineSequence = 0 } = {}) {
     // never get this treatment, or a dropped event would be silently skipped.
     next.contiguousThrough = Math.max(next.contiguousThrough, baselineSequence - 1);
   }
+  let maxBatchSequence = 0;
   for (const event of ordered) {
     const sequence = eventSequence(event);
     if (!sequence) continue;
+    if (sequence > maxBatchSequence) maxBatchSequence = sequence;
     next.headSequence = Math.max(next.headSequence, sequence);
     if (next.retainedFromSequence === 0) next.retainedFromSequence = sequence;
   }
   // A zero contiguous cursor means that the first retained row is not known
   // to be the beginning of the Host stream. Once sequence 1 (or the retained
-  // boundary) is present, advance through all adjacent rows in this batch.
+  // boundary / seeded cold-start window) is present, advance through all
+  // adjacent rows in this batch.
   const present = new Set(ordered.map(eventSequence));
   let cursor = next.contiguousThrough;
   while (present.has(cursor + 1)) cursor += 1;
   next.contiguousThrough = Math.max(next.contiguousThrough, cursor);
+  if (headSequence != null && Number.isFinite(Number(headSequence)) && Number(headSequence) >= 0) {
+    const authoritativeHead = Number(headSequence);
+    next.headSequence = Math.max(authoritativeHead, maxBatchSequence, next.contiguousThrough);
+  } else {
+    next.headSequence = Math.max(next.headSequence, next.contiguousThrough);
+  }
+  const hostRetained = retainedFromSequence != null && Number(retainedFromSequence) > 0
+    ? Number(retainedFromSequence)
+    : 0;
+  if (hostRetained > 0 && ordered.length && eventSequence(ordered[0]) > hostRetained) {
+    next.hasMoreBefore = true;
+  }
   next.updatedAt = Date.now();
   return next;
 }
@@ -217,13 +240,19 @@ export function openAgentDB() {
  * duplicate is ignored, while a different payload at the same position fails.
  */
 export async function saveAgentEventsForStream(namespace, streamId, events = [], {
+  headSequence = null,
+  retainedFromSequence = null,
+  seedContiguousWindow = false,
   checkpointSequence = 0,
   checkpoint = null,
   historyBoundary = null,
 } = {}) {
   const identity = streamIdentity(namespace, streamId);
   const incoming = events.map(event => validateCanonicalAgentEvent(event, identity.streamId));
-  if (incoming.length === 0 && !checkpoint && !historyBoundary) return getAgentSyncState(identity, identity.streamId);
+  const hasAuthoritativeHead = headSequence != null && Number.isFinite(Number(headSequence)) && Number(headSequence) >= 0;
+  if (incoming.length === 0 && !checkpoint && !historyBoundary && !hasAuthoritativeHead) {
+    return getAgentSyncState(identity, identity.streamId);
+  }
 
   const boundary = historyBoundary && {
     retainedFromSequence: Math.max(0, Number(historyBoundary.retainedFromSequence) || 0),
@@ -278,6 +307,9 @@ export async function saveAgentEventsForStream(namespace, streamId, events = [],
       .map(value => value.event);
     state = advanceState(state, allEvents, {
       baselineSequence: boundary?.retainedFromSequence || 0,
+      headSequence: hasAuthoritativeHead ? Number(headSequence) : null,
+      retainedFromSequence,
+      seedContiguousWindow,
     });
     if (boundary) {
       state.headSequence = Math.max(state.headSequence, boundary.headSequence);
@@ -320,6 +352,9 @@ export async function saveAgentEventsForStream(namespace, streamId, events = [],
           // now close a gap.
           state = advanceState(stateRequest.result || initialState(), incoming, {
             baselineSequence: boundary?.retainedFromSequence || 0,
+            headSequence: hasAuthoritativeHead ? Number(headSequence) : null,
+            retainedFromSequence,
+            seedContiguousWindow,
           });
           const sequenceIndex = eventStore.index("by_stream_sequence");
           const gapRequest = sequenceIndex.openKeyCursor(streamRange(identity, state.contiguousThrough + 1));

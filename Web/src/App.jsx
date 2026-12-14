@@ -85,11 +85,18 @@ import {
 } from "./agent.js";
 import {
   agentReplicaNamespace,
+  clearAgentStream,
   saveAgentEventsForStream,
   installAgentHistoryBoundary,
   loadRecentAgentEventsForStream,
   getAgentSyncState,
 } from "./agent-store.js";
+import {
+  classifyEmptyAgentHistoryPage,
+  isTransientAgentStreamError,
+  nextAgentGapAfterSequence,
+  shouldResetLocalAgentStream,
+} from "./agent-sync.js";
 import { AgentView } from "./agent.jsx";
 import { isACPSession } from "./conversation.js";
 import {
@@ -524,7 +531,8 @@ export default function App() {
     if (!namespace || !streamID || !Array.isArray(events)) return Promise.reject(new Error("Agent replica identity is unavailable"));
     const key = JSON.stringify([namespace.hostId, namespace.accessScopeId, streamID]);
     if (quarantinedAgentStreamsRef.current.has(key)) return Promise.reject(new Error("Agent stream is quarantined"));
-    if (events.length === 0 && !options.checkpoint) return Promise.resolve();
+    const hasAuthoritativeHead = options.headSequence != null && Number.isFinite(Number(options.headSequence));
+    if (events.length === 0 && !options.checkpoint && !options.historyBoundary && !hasAuthoritativeHead) return Promise.resolve();
     return saveAgentEventsForStream(namespace, streamID, events, options).catch(error => {
       // Only an immutable-envelope conflict is a stream-integrity failure.
       // IndexedDB quota/transaction errors and a temporarily unavailable
@@ -550,41 +558,103 @@ export default function App() {
     if (agentGapRequestsRef.current.has(key)) return;
     agentGapRequestsRef.current.add(key);
     try {
-      let beforeSequence = 0;
+      const initial = await getAgentSyncState(namespace, streamID);
+      if (!initial || initial.contiguousThrough >= initial.headSequence) return;
+      let after = Number(initial.contiguousThrough) || 0;
+      let emptyGapRetries = 0;
+      let didResetStaleStream = false;
       while (agentReplicaNamespaceRef.current === namespace
         && agentConnectionGenerationRef.current === connectionGeneration) {
-        const state = await getAgentSyncState(namespace, streamID);
+        const result = await new Promise((resolve, reject) => {
+          if (!request("agent.events.history", { streamId: streamID, afterSequence: after, beforeSequence: 0, limit: 200 }, resolve, reject)) {
+            reject(new Error("Host is disconnected"));
+          }
+        });
         if (agentReplicaNamespaceRef.current !== namespace
           || agentConnectionGenerationRef.current !== connectionGeneration) break;
-        if (!state || state.contiguousThrough >= state.headSequence) break;
-        const result = await new Promise((resolve, reject) => {
-          if (!request("agent.events.history", { streamId: streamID, afterSequence: state.contiguousThrough, beforeSequence, limit: 200 }, resolve, reject)) reject(new Error("Host is disconnected"));
-        });
-        const events = result.events;
-        if (!events?.length) {
-          const hostHead = Number(result?.headSequence || 0);
-          if (hostHead <= state.contiguousThrough) break;
+        const events = Array.isArray(result?.events) ? result.events : [];
+        if (events.length === 0) {
+          const decision = classifyEmptyAgentHistoryPage({
+            afterSequence: after,
+            pageHeadSequence: Number(result?.headSequence) || 0,
+            pageRetainedFromSequence: Number(result?.retainedFromSequence) || 0,
+            emptyGapRetries,
+            didResetStaleStream,
+          });
+          if (decision.action === "reconcile") {
+            await persistAgentEvents(streamID, [], {
+              headSequence: decision.headSequence,
+              retainedFromSequence: decision.retainedFromSequence,
+            }, namespace);
+            break;
+          }
+          if (decision.action === "reset") {
+            await clearAgentStream(namespace, streamID);
+            didResetStaleStream = true;
+            emptyGapRetries = 0;
+            setAgentStateBySession(previous => {
+              const current = previous[sessionID];
+              if (!current || current.streamId !== streamID) return previous;
+              return { ...previous, [sessionID]: { ...current, events: [], contiguousThrough: 0, headSequence: decision.headSequence } };
+            });
+            if (decision.headSequence === 0) break;
+            after = 0;
+            continue;
+          }
+          if (decision.action === "boundary") {
+            await installAgentHistoryBoundary(namespace, streamID, {
+              retainedFromSequence: decision.retainedFromSequence,
+              headSequence: decision.headSequence,
+              checkpointSequence: decision.headSequence,
+            });
+            after = decision.retainedFromSequence - 1;
+            emptyGapRetries = 0;
+            continue;
+          }
+          if (decision.action === "retry") {
+            emptyGapRetries += 1;
+            await new Promise(resolve => setTimeout(resolve, decision.delayMs));
+            continue;
+          }
           throw new Error("Host did not return the missing Agent events");
         }
-        const next = await persistAgentEvents(streamID, events, {}, namespace);
+        emptyGapRetries = 0;
+        const next = await persistAgentEvents(streamID, events, {
+          headSequence: Number.isFinite(Number(result?.headSequence)) ? Number(result.headSequence) : null,
+          retainedFromSequence: Number(result?.retainedFromSequence) || null,
+          seedContiguousWindow: after === 0,
+        }, namespace);
         if (agentReplicaNamespaceRef.current !== namespace
           || agentConnectionGenerationRef.current !== connectionGeneration) break;
         setAgentStateBySession(previous => {
           const current = previous[sessionID] || {};
           if (current.streamId !== streamID) return previous;
           const merged = mergeAgentEvents(current.events || [], events, { cap: false });
-          return { ...previous, [sessionID]: { ...current, ...projectAgentControlState(merged, current), events: merged, contiguousThrough: next.contiguousThrough } };
+          return {
+            ...previous,
+            [sessionID]: {
+              ...current,
+              ...projectAgentControlState(merged, current),
+              events: merged,
+              contiguousThrough: next.contiguousThrough,
+              headSequence: next.headSequence,
+            },
+          };
         });
-        if (state.contiguousThrough === 0 && next.contiguousThrough === 0) {
-          if (beforeSequence && events[0].sequence >= beforeSequence) throw new Error("Agent gap recovery did not advance");
-          beforeSequence = events[0].sequence;
-        } else {
-          beforeSequence = 0;
-        }
+        const nextAfter = nextAgentGapAfterSequence({
+          requestedAfter: after,
+          pageEvents: events,
+          pageHeadSequence: Number(result?.headSequence) || 0,
+          pageHasMore: Boolean(result?.hasMore),
+          savedState: next,
+        });
+        if (nextAfter == null) break;
+        after = nextAfter;
       }
     } catch (error) {
       if (agentReplicaNamespaceRef.current === namespace
-        && agentConnectionGenerationRef.current === connectionGeneration) {
+        && agentConnectionGenerationRef.current === connectionGeneration
+        && !isTransientAgentStreamError(error)) {
         setAgentActionError(error?.message || "Unable to recover Agent events");
       }
     } finally {
@@ -4639,7 +4709,8 @@ export default function App() {
       if (agentReplicaNamespaceRef.current !== namespace
         || agentConnectionGenerationRef.current !== connectionGeneration) return;
       const lastSeq = Number(syncState?.contiguousThrough) || 0;
-      request("agent.events.subscribe", { streamId: streamID, afterSequence: lastSeq, limit: 200 }, async result => {
+      const localHighest = Math.max(lastSeq, Number(syncState?.headSequence) || 0);
+      const applySubscribeResult = async (result, requestedAfter, didReset = false) => {
         if (agentReplicaNamespaceRef.current !== namespace
           || agentConnectionGenerationRef.current !== connectionGeneration
           || appStateRef.current.activeSession !== sessionID) return;
@@ -4656,11 +4727,49 @@ export default function App() {
           }));
           return;
         }
+        const responseHead = Number(result?.headSequence);
+        if (!didReset && Number.isFinite(responseHead) && shouldResetLocalAgentStream({
+          requestedAfter,
+          localHighestSequence: localHighest,
+          responseHeadSequence: responseHead,
+          responseEventsEmpty: replay.length === 0,
+        })) {
+          await clearAgentStream(namespace, streamID);
+          if (agentReplicaNamespaceRef.current !== namespace
+            || agentConnectionGenerationRef.current !== connectionGeneration
+            || appStateRef.current.activeSession !== sessionID) return;
+          setAgentStateBySession(prev => ({
+            ...prev,
+            [sessionID]: {
+              ...(prev[sessionID] || {}),
+              streamId: streamID,
+              events: [],
+              contiguousThrough: 0,
+              headSequence: responseHead,
+              historyError: "",
+            },
+          }));
+          request("agent.events.subscribe", { streamId: streamID, afterSequence: 0, limit: 200 }, resetResult => {
+            void applySubscribeResult(resetResult, 0, true);
+          }, (resetError) => {
+            if (agentReplicaNamespaceRef.current !== namespace
+              || agentConnectionGenerationRef.current !== connectionGeneration
+              || appStateRef.current.activeSession !== sessionID) return;
+            setAgentStateBySession(previous => ({
+              ...previous,
+              [sessionID]: {
+                ...(previous[sessionID] || {}),
+                historyError: String(resetError || "Unable to subscribe to Agent events."),
+              },
+            }));
+          });
+          return;
+        }
         try {
-          // Persist the checkpoint even when the replay is empty. The
-          // checkpoint is a projection cursor, not proof that every event row
-          // exists locally, so the store keeps it separate from contiguity.
-          await persistAgentEvents(streamID, replay, {
+          const saved = await persistAgentEvents(streamID, replay, {
+            headSequence: Number.isFinite(responseHead) ? responseHead : null,
+            retainedFromSequence: Number(result?.retainedFromSequence) || null,
+            seedContiguousWindow: requestedAfter === 0 && replay.length > 0,
             checkpointSequence: Number(result?.checkpoint?.sequence) || 0,
             checkpoint: result?.checkpoint?.state || null,
           }, namespace);
@@ -4668,21 +4777,28 @@ export default function App() {
             || agentConnectionGenerationRef.current !== connectionGeneration) return;
           setAgentStateBySession(prev => {
             const cur = prev[sessionID] || {};
+            const baseEvents = didReset ? [] : (cur.events || []);
+            const merged = mergeAgentEvents(baseEvents, replay);
             return {
               ...prev,
               [sessionID]: {
                 ...cur,
                 streamId: streamID,
                 executionId: result?.executionId || cur.executionId || streamID,
-                events: mergeAgentEvents(cur.events || [], replay),
+                events: merged,
                 // The Session's selectors, plan, and context from before the
                 // replayed window; the conversation projection reads them.
                 stateEvents: Array.isArray(result?.stateEvents) ? result.stateEvents : cur.stateEvents || [],
-                ...projectAgentControlState(mergeAgentEvents(cur.events || [], replay), cur, result.checkpoint),
-                headSequence: Math.max(cur.headSequence || 0, Number(result?.checkpoint?.sequence) || 0),
+                ...projectAgentControlState(merged, cur, result.checkpoint),
+                contiguousThrough: saved?.contiguousThrough ?? cur.contiguousThrough ?? 0,
+                headSequence: saved?.headSequence ?? Math.max(cur.headSequence || 0, Number(result?.checkpoint?.sequence) || 0),
+                historyError: "",
               },
             };
           });
+          if (saved && saved.contiguousThrough < saved.headSequence) {
+            void recoverAgentGap(sessionID, streamID, namespace);
+          }
         } catch (error) {
           if (agentReplicaNamespaceRef.current !== namespace
             || agentConnectionGenerationRef.current !== connectionGeneration
@@ -4697,6 +4813,9 @@ export default function App() {
             },
           }));
         }
+      };
+      request("agent.events.subscribe", { streamId: streamID, afterSequence: lastSeq, limit: 200 }, result => {
+        void applySubscribeResult(result, lastSeq, false);
       }, (error, failure = {}) => {
         if (agentReplicaNamespaceRef.current !== namespace
           || agentConnectionGenerationRef.current !== connectionGeneration
