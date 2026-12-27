@@ -22,36 +22,48 @@ func (s *Service) projectLifecycleLock(projectID string) *sync.RWMutex {
 
 func (s *Service) lockWorkspaceForSession(workspaceID string) *sync.RWMutex {
 	var projectID string
+	found := false
 	s.Store.Read(func(state api.State) {
 		for _, workspace := range state.Workspaces {
 			if workspace.ID == workspaceID {
 				projectID = workspace.ProjectID
+				found = true
 				return
 			}
 		}
 	})
-	if projectID == "" {
+	if !found {
 		return nil
 	}
-	lock := s.projectLifecycleLock(projectID)
+	lockKey := projectID
+	if lockKey == "" {
+		lockKey = "workspace:" + workspaceID
+	}
+	lock := s.projectLifecycleLock(lockKey)
 	lock.RLock()
 	return lock
 }
 
 func (s *Service) lockWorkspaceLifecycle(workspaceID string) *sync.RWMutex {
 	var projectID string
+	found := false
 	s.Store.Read(func(state api.State) {
 		for _, workspace := range state.Workspaces {
 			if workspace.ID == workspaceID {
 				projectID = workspace.ProjectID
+				found = true
 				return
 			}
 		}
 	})
-	if projectID == "" {
+	if !found {
 		return nil
 	}
-	lock := s.projectLifecycleLock(projectID)
+	lockKey := projectID
+	if lockKey == "" {
+		lockKey = "workspace:" + workspaceID
+	}
+	lock := s.projectLifecycleLock(lockKey)
 	lock.Lock()
 	return lock
 }

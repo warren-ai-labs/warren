@@ -376,7 +376,7 @@ func sessionForegroundCommand(session api.Session) string {
 func workspaceCreateResultPairs(value api.WorkspaceCreateResult) [][2]string {
 	pairs := [][2]string{
 		{"ID", value.ID},
-		{"PROJECT", value.ProjectID},
+		{"PROJECT", displayValue(value.ProjectID)},
 	}
 	if value.TaskID != "" {
 		pairs = append(pairs, [2]string{"TASK", value.TaskID})

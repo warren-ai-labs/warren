@@ -26,6 +26,7 @@ type outputSession struct {
 	hasOutputCursor   bool
 	responder         *ghostline.QueryResponder
 	programStatus     *programStatus
+	shellTimeline     *shellTimeline
 	prepareLock       *sessionLock
 	persistedSequence uint64
 }

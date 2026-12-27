@@ -652,11 +652,13 @@ public struct WarrenDesktopProjection: Sendable, Hashable {
         public let sessionIDs: [TerminalSessionID]
         fileprivate init(
             groups: [WarrenDesktopProjectGroup],
+            standaloneWorkspaces: [Workspace] = [],
             sessions: [WarrenDesktopSession],
             tabs: [ClientTab]
         ) {
             self.projectIDs = groups.map(\.project.id)
             self.workspaceIDs = groups.flatMap { $0.workspaces.map(\.id) }
+                + standaloneWorkspaces.map(\.id)
             self.tabIDs = tabs.map(\.id)
             self.sessionIDs = sessions.map(\.id)
         }
@@ -665,6 +667,9 @@ public struct WarrenDesktopProjection: Sendable, Hashable {
     public let host: WarrenDomain.Host
     public let taskGroups: [WarrenDesktopTaskGroup]
     public let groups: [WarrenDesktopProjectGroup]
+    /// Workspaces not owned by any Git Project (for example arbitrary local or
+    /// remote directory workspaces).
+    public let standaloneWorkspaces: [Workspace]
     public let sessions: [WarrenDesktopSession]
     public let tabs: [ClientTab]
     public let sessionWorkspaceIDs: [TerminalSessionID: WorkspaceID]
@@ -780,10 +785,17 @@ public struct WarrenDesktopProjection: Sendable, Hashable {
         firstWorkspaceID.flatMap { workspacesByID[$0] }
     }
 
+    /// Every Workspace in this projection, both Project-owned and standalone
+    /// directory Workspaces.
+    public var allWorkspaces: [Workspace] {
+        groups.flatMap(\.workspaces) + standaloneWorkspaces
+    }
+
     public static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.host == rhs.host
             && lhs.taskGroups == rhs.taskGroups
             && lhs.groups == rhs.groups
+            && lhs.standaloneWorkspaces == rhs.standaloneWorkspaces
             && lhs.sessions == rhs.sessions
             && lhs.tabs == rhs.tabs
             && lhs.sessionWorkspaceIDs == rhs.sessionWorkspaceIDs
@@ -797,6 +809,7 @@ public struct WarrenDesktopProjection: Sendable, Hashable {
         hasher.combine(host)
         hasher.combine(taskGroups)
         hasher.combine(groups)
+        hasher.combine(standaloneWorkspaces)
         hasher.combine(sessions)
         hasher.combine(tabs)
         hasher.combine(sessionWorkspaceIDs)
@@ -809,6 +822,7 @@ public struct WarrenDesktopProjection: Sendable, Hashable {
     public init(
         host: WarrenDomain.Host,
         groups: [WarrenDesktopProjectGroup],
+        standaloneWorkspaces: [Workspace] = [],
         tasks: [WarrenTask] = [],
         sessions: [WarrenDesktopSession] = [],
         tabs: [ClientTab] = [],
@@ -828,8 +842,9 @@ public struct WarrenDesktopProjection: Sendable, Hashable {
                 workspaces: Self.pinnedFirst(group.workspaces) { $0.pinned }
             )
         }
+        self.standaloneWorkspaces = Self.pinnedFirst(standaloneWorkspaces) { $0.pinned }
         var workspacesByTaskID: [TaskID: [Workspace]] = [:]
-        for workspace in self.groups.flatMap(\.workspaces) {
+        for workspace in self.groups.flatMap(\.workspaces) + self.standaloneWorkspaces {
             if let taskID = workspace.taskID {
                 workspacesByTaskID[taskID, default: []].append(workspace)
             }
@@ -872,7 +887,7 @@ public struct WarrenDesktopProjection: Sendable, Hashable {
         var workspacesByID: [WorkspaceID: Workspace] = [:]
         var firstWorkspaceID: WorkspaceID?
         var firstWorkspaceIDByProjectID: [ProjectID: WorkspaceID] = [:]
-        for group in groups {
+        for group in self.groups {
             for workspace in group.workspaces {
                 workspacesByID[workspace.id] = workspace
                 if firstWorkspaceID == nil {
@@ -881,6 +896,12 @@ public struct WarrenDesktopProjection: Sendable, Hashable {
                 if firstWorkspaceIDByProjectID[group.project.id] == nil {
                     firstWorkspaceIDByProjectID[group.project.id] = workspace.id
                 }
+            }
+        }
+        for workspace in self.standaloneWorkspaces {
+            workspacesByID[workspace.id] = workspace
+            if firstWorkspaceID == nil {
+                firstWorkspaceID = workspace.id
             }
         }
         self.workspacesByID = workspacesByID
@@ -944,7 +965,8 @@ public struct WarrenDesktopProjection: Sendable, Hashable {
 
         self.connectionState = connectionState
         self.reconciliationKey = ReconciliationKey(
-            groups: groups,
+            groups: self.groups,
+            standaloneWorkspaces: self.standaloneWorkspaces,
             sessions: sessions,
             tabs: tabs
         )
@@ -958,6 +980,7 @@ public struct WarrenDesktopProjection: Sendable, Hashable {
         Self(
             host: host,
             groups: groups,
+            standaloneWorkspaces: standaloneWorkspaces,
             tasks: taskGroups.map(\.task),
             sessions: sessions,
             tabs: tabs,
@@ -985,8 +1008,14 @@ public struct WarrenDesktopProjection: Sendable, Hashable {
         unreadNoticeCount: Int = 0
     ) {
         var workspacesByProjectID: [ProjectID: [Workspace]] = [:]
+        var standaloneWorkspaces: [Workspace] = []
+        let projectIDs = Set(projects.map(\.id))
         for workspace in Self.pinnedFirst(workspaces, isPinned: \.pinned) {
-            workspacesByProjectID[workspace.projectID, default: []].append(workspace)
+            if let projectID = workspace.projectID, projectIDs.contains(projectID) {
+                workspacesByProjectID[projectID, default: []].append(workspace)
+            } else {
+                standaloneWorkspaces.append(workspace)
+            }
         }
         let groups = Self.pinnedFirst(projects, isPinned: \.pinned).map { project in
             WarrenDesktopProjectGroup(
@@ -997,6 +1026,7 @@ public struct WarrenDesktopProjection: Sendable, Hashable {
         self.init(
             host: host,
             groups: groups,
+            standaloneWorkspaces: standaloneWorkspaces,
             tasks: tasks,
             sessions: sessions,
             tabs: tabs,
@@ -1195,6 +1225,7 @@ public struct WarrenDesktopProjection: Sendable, Hashable {
         return Self(
             host: host,
             groups: groups,
+            standaloneWorkspaces: standaloneWorkspaces,
             tasks: taskGroups.map(\.task),
             sessions: nextSessions,
             tabs: tabs,
@@ -1304,6 +1335,7 @@ public struct WarrenDesktopSessionMoveTarget: Identifiable, Hashable, Sendable {
 /// these intents into Host, ClientLayoutStore, or renderer operations.
 public enum WarrenDesktopAction: Hashable, Sendable {
     case addProject
+    case openFolder
     case importSuperset
     case requestNewWorkspace(ProjectID, taskID: TaskID? = nil)
     case requestProjectWorktreeImport(ProjectID)

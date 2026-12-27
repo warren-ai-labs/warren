@@ -584,9 +584,9 @@ func handoffProviderName(provider string) string {
 	}
 }
 
-// TypeSessionDraft types text into a new terminal Agent's input without
-// submitting it. It waits until the Agent has drawn its prompt, which shows as
-// output that has stopped changing.
+// TypeSessionDraft types text into a terminal Session's input. When
+// RequirePrompt is set, it verifies via OSC 133 that the shell is idle at its
+// prompt and refuses to inject into a running foreground command.
 func (s *Service) TypeSessionDraft(ctx context.Context, request api.SessionDraftRequest) error {
 	text := strings.TrimSpace(request.Text)
 	if text == "" {
@@ -600,14 +600,32 @@ func (s *Service) TypeSessionDraft(ctx context.Context, request api.SessionDraft
 	if runtime == nil || strings.EqualFold(session.RuntimeKind, "acp") {
 		return errors.New("this Session has no terminal to type into")
 	}
-	ctx, cancel := context.WithTimeout(ctx, handoffDraftTimeout)
-	defer cancel()
-	if err := s.waitTerminalPromptDrawn(ctx, session.ID); err != nil {
-		return err
+	if request.RequirePrompt {
+		if shell := s.sessionShellState(session.ID); shell != nil {
+			if !shell.AtPrompt {
+				if cmd := strings.TrimSpace(shell.RunningCommand); cmd != "" {
+					return fmt.Errorf("shell is busy running %q; wait until it returns to a prompt", cmd)
+				}
+				return errors.New("shell is busy; wait until it returns to a prompt")
+			}
+		} else {
+			return errors.New("shell prompt state is unknown; wait for a shell prompt before sending commands")
+		}
+	} else {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, handoffDraftTimeout)
+		defer cancel()
+		if err := s.waitTerminalPromptDrawn(ctx, session.ID); err != nil {
+			return err
+		}
 	}
 	unlock := s.lockAgentSessionAction(session.ID)
 	defer unlock()
-	return runtime.Input(ctx, session.Runtime, encodeTerminalText(text))
+	payload := encodeTerminalText(text)
+	if request.Submit {
+		payload = append(payload, '\r')
+	}
+	return runtime.Input(ctx, session.Runtime, payload)
 }
 
 func (s *Service) waitTerminalPromptDrawn(ctx context.Context, sessionID string) error {

@@ -88,6 +88,8 @@ func run(arguments []string) error {
 	case "version":
 		fmt.Println(version)
 		return nil
+	case "open":
+		return openCommand(args[1:])
 	case "endpoint", "server":
 		return endpointCommand(args[1:])
 	case "display":

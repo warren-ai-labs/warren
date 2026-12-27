@@ -80,6 +80,20 @@ fi
 rsvg-convert --width 660 --height 420 --output "$brand_root/dmg-background.png" "$brand_root/dmg-background.svg"
 rsvg-convert --width 1320 --height 840 --output "$brand_root/dmg-background@2x.png" "$brand_root/dmg-background.svg"
 
+# The menu bar template images. `scripts/build-app.sh` installs the 18 and
+# 36 px black renders; AppKit recolors them for light and dark menu bars.
+for menubar_color in black white; do
+    for size in 18 36 128 512; do
+        render "$brand_root/menubar-$menubar_color.svg" "$size" "$brand_root/menubar-$menubar_color-$size.png"
+    done
+done
+
+# The onboarding site serves the same icon as the Web app.
+onboarding_public_root="$repository_root/Onboarding/public"
+cp "$master_svg" "$onboarding_public_root/icon.svg"
+cp "$compact_svg" "$onboarding_public_root/favicon.svg"
+render "$master_svg" 1024 "$onboarding_public_root/icon.png"
+
 cp "$master_svg" "$web_public_root/icon.svg"
 render "$micro_svg" 16 "$web_public_root/favicon-16.png"
 render "$compact_svg" 32 "$web_public_root/favicon-32.png"
@@ -93,15 +107,21 @@ render "$master_svg" 512 "$web_public_root/icon-512.png"
 square() {
     local source="$1"
     local destination="$2"
-    # The tile is the only rounded element in the sources.
-    sed -E 's/ rx="[0-9.]+"/ rx="0"/' "$source" > "$destination"
+    # The tile is the path marked `data-tile="fill"`; iOS masks the icon
+    # itself, so the tile becomes the full square and its rim is dropped.
+    local extent
+    extent="$(sed -n 's/.*viewBox="0 0 \([0-9]*\) .*/\1/p' "$source" | head -n 1)"
+    sed -E \
+        -e "s|<path data-tile=\"fill\" d=\"[^\"]*\"|<rect data-tile=\"fill\" width=\"$extent\" height=\"$extent\"|" \
+        -e '/data-tile="rim"/d' \
+        "$source" > "$destination"
 }
 
 opaque() {
     local source="$1"
     local size="$2"
     local destination="$3"
-    rsvg-convert --width "$size" --height "$size" --background-color "#2d1912" --output "$destination" "$source"
+    rsvg-convert --width "$size" --height "$size" --background-color "#1a1816" --output "$destination" "$source"
 }
 
 # The App Icon setting previews a colorway at Home Screen size. App icon sets
@@ -146,14 +166,16 @@ for entry in 20:1 20:2 20:3 29:1 29:2 29:3 40:1 40:2 40:3 60:2 60:3 76:1 76:2 83
     opaque "$source" "$pixels" "$ios_icon_root/icon-${points}x${points}@${scale}x.png"
 done
 opaque "$ios_master_svg" 1024 "$ios_icon_root/icon-1024.png"
-preview_set "$ios_master_svg" "Caramel"
+preview_set "$ios_master_svg" "Charcoal"
+# The iOS welcome screen draws the icon itself and rounds its own corners.
+render "$ios_master_svg" 1024 "$ios_assets_root/WarrenMark.imageset/warren-mark.png"
 
-# The alternate colorways. The default (caramel) is the master above; each
+# The alternate colorways. The default (charcoal) is the master above; each
 # alternate gets a preview PNG, a Dock image for the desktop app's icon choice
 # (on the macOS grid, like the ICNS) and a single-size iOS alternate icon set.
 mkdir -p "$desktop_resources_root"
-macos_grid "$master_svg" "$macos_grid_root/caramel.svg" 100
-render "$macos_grid_root/caramel.svg" 512 "$desktop_resources_root/app-icon-caramel.png"
+macos_grid "$master_svg" "$macos_grid_root/charcoal.svg" 100
+render "$macos_grid_root/charcoal.svg" 512 "$desktop_resources_root/app-icon-charcoal.png"
 for alternate_svg in "$alternates_root"/warren-app-icon-*.svg; do
     colorway="$(basename "$alternate_svg" .svg)"
     colorway="${colorway#warren-app-icon-}"

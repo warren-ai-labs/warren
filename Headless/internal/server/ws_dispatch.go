@@ -566,6 +566,12 @@ func (p *wsPeer) handle(ctx context.Context, command api.Envelope) error {
 			return err
 		}
 		return p.writeResult(command.ID, value)
+	case "workspace.resolvePath":
+		value, err := p.server.Service.ResolveWorkspacePath(stringParam(params, "path"))
+		if err != nil {
+			return err
+		}
+		return p.writeResult(command.ID, value)
 	case "workspace.remove":
 		removeWorktree := true
 		if value, specified, err := optionalBoolParam(params, "remove_worktree"); err != nil {
@@ -745,6 +751,32 @@ func (p *wsPeer) handle(ctx context.Context, command api.Envelope) error {
 		result, err := p.server.Service.SessionHistory(ctx, id)
 		if err != nil {
 			return p.writeCanonicalError(command.ID, err)
+		}
+		return p.writeResult(command.ID, result)
+	case "session.commands.list":
+		id := stringParam(params, "session")
+		if id == "" {
+			id = stringParam(params, "id")
+		}
+		if id == "" {
+			return errors.New("session is required")
+		}
+		result, err := p.server.Service.ShellCommands(id, intParam(params, "limit"))
+		if err != nil {
+			return err
+		}
+		return p.writeResult(command.ID, result)
+	case "session.commands.output":
+		id := stringParam(params, "session")
+		if id == "" {
+			id = stringParam(params, "id")
+		}
+		if id == "" {
+			return errors.New("session is required")
+		}
+		result, err := p.server.Service.ShellCommandOutput(id, stringParam(params, "commandId"))
+		if err != nil {
+			return err
 		}
 		return p.writeResult(command.ID, result)
 	case "session.resume":

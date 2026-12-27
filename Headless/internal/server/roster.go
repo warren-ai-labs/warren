@@ -159,6 +159,7 @@ func (s *Service) RosterVersion(_ context.Context) (api.State, uint64) {
 		if session.Directory == "" {
 			session.Directory = sessionLaunchDirectory(*session, workspacePaths)
 		}
+		session.Shell = s.mergeShellTimeline(session.ID, session.Shell, session.Directory)
 		if status := s.agentStatus(session.ID); status.Activity != "" {
 			session.AgentStatus = &status
 		} else if session.Kind == "codex" || session.Kind == "claude" || session.Kind == "opencode" || session.Kind == "pi" || session.Kind == "qoder" || session.Kind == "antigravity" {

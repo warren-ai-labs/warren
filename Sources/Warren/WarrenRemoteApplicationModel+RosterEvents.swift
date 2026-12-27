@@ -322,12 +322,19 @@ extension WarrenRemoteApplicationModel {
             )
         }
         let workspaces = roster.workspaces.compactMap { value -> Workspace? in
-            guard let id = WorkspaceID(uuidString: value.id),
-                  let projectID = ProjectID(uuidString: value.project) else { return nil }
+            guard let id = WorkspaceID(uuidString: value.id) else { return nil }
+            let projectID: ProjectID?
+            if let rawProject = value.project, !rawProject.isEmpty {
+                guard let parsed = ProjectID(uuidString: rawProject) else { return nil }
+                projectID = parsed
+            } else {
+                projectID = nil
+            }
             return Workspace(
                 id: id,
                 projectID: projectID,
                 taskID: value.task.flatMap(TaskID.init(uuidString:)),
+                kind: value.kind.flatMap(WorkspaceKind.init(rawValue:)),
                 name: value.name,
                 path: value.path,
                 branch: value.branch,
@@ -733,6 +740,9 @@ extension WarrenRemoteApplicationModel {
                 sessionID: sessionID,
                 turnID: turn.id
             ))
+        }
+        for completion in longCommandTracker.observe(sessions: sessions) {
+            shellCommandCompletionSubject.send(completion)
         }
     }
 }

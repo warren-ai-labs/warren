@@ -51,6 +51,11 @@ extension WarrenRemoteApplicationModel {
                 NSLocalizedDescriptionKey: "Remote projects must use remote paths. "
                     + "Run `warren --endpoint <server> project add /path`.",
             ]))
+        case .openFolder:
+            present(NSError(domain: "WarrenRemote", code: 2, userInfo: [
+                NSLocalizedDescriptionKey: "Remote folders must use remote paths. "
+                    + "Run `warren --endpoint <server> workspace create --path /path`.",
+            ]))
         case .renameProject(let id, let name):
             request("project.rename", params: ["id": id.description, "name": name])
         case .renameTask(let id, let name):
@@ -109,11 +114,17 @@ extension WarrenRemoteApplicationModel {
             request("project.move", params: params)
         case .moveWorkspace(let workspaceID, let before):
             guard let workspace = projection.workspace(id: workspaceID),
-                  let group = projection.groups.first(where: { $0.project.id == workspace.projectID }),
-                  !deletingProjectIDs.contains(workspace.projectID),
-                  !deletingWorkspaceIDs.contains(workspaceID),
-                  !group.workspaces.contains(where: { deletingWorkspaceIDs.contains($0.id) })
+                  !deletingWorkspaceIDs.contains(workspaceID)
             else { return }
+            if let projectID = workspace.projectID {
+                guard let group = projection.groups.first(where: { $0.project.id == projectID }),
+                      !deletingProjectIDs.contains(projectID),
+                      !group.workspaces.contains(where: { deletingWorkspaceIDs.contains($0.id) })
+                else { return }
+            } else {
+                guard !projection.standaloneWorkspaces.contains(where: { deletingWorkspaceIDs.contains($0.id) })
+                else { return }
+            }
             var params = ["id": workspaceID.description]
             if let before { params["before"] = before.description }
             request("workspace.move", params: params)

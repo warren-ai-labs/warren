@@ -32,8 +32,9 @@ struct RemoteRoster: Decodable, Sendable, Equatable {
     }
     struct Workspace: Decodable, Sendable, Equatable {
         let id: String
-        let project: String
+        let project: String?
         let task: String?
+        let kind: String?
         let name: String
         let path: String
         let branch: String?
@@ -143,22 +144,28 @@ struct RemoteRoster: Decodable, Sendable, Equatable {
     struct ShellMetadata: Decodable, Sendable, Equatable {
         let atPrompt: Bool
         let runningCommand: String?
+        let startedAt: String?
         let lastCommand: String?
         let lastExitCode: Int?
         let lastExitAt: String?
+        let lastDurationMs: Int64?
 
         init(
             atPrompt: Bool = false,
             runningCommand: String? = nil,
+            startedAt: String? = nil,
             lastCommand: String? = nil,
             lastExitCode: Int? = nil,
-            lastExitAt: String? = nil
+            lastExitAt: String? = nil,
+            lastDurationMs: Int64? = nil
         ) {
             self.atPrompt = atPrompt
             self.runningCommand = runningCommand
+            self.startedAt = startedAt
             self.lastCommand = lastCommand
             self.lastExitCode = lastExitCode
             self.lastExitAt = lastExitAt
+            self.lastDurationMs = lastDurationMs
         }
     }
     struct AgentStatus: Decodable, Sendable, Equatable {

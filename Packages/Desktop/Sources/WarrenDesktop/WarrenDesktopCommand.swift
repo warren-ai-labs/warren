@@ -6,6 +6,7 @@ import WarrenDomain
 /// the reusable UI package stays free of AppDelegate dependencies.
 public enum WarrenDesktopCommand {
     public static let commandPalette = Notification.Name("WarrenDesktopCommand.commandPalette")
+    public static let openFolder = Notification.Name("WarrenDesktopCommand.openFolder")
     public static let newSession = Notification.Name("WarrenDesktopCommand.newSession")
     public static let nextTab = Notification.Name("WarrenDesktopCommand.nextTab")
     public static let previousTab = Notification.Name("WarrenDesktopCommand.previousTab")
@@ -13,6 +14,11 @@ public enum WarrenDesktopCommand {
     public static let selectTab = Notification.Name("WarrenDesktopCommand.selectTab")
     public static let selectTabIndexKey = "WarrenDesktopCommand.selectTabIndex"
     public static let findInTerminal = Notification.Name("WarrenDesktopCommand.findInTerminal")
+    public static let jumpToPreviousPrompt = Notification.Name("WarrenDesktopCommand.jumpToPreviousPrompt")
+    public static let jumpToNextPrompt = Notification.Name("WarrenDesktopCommand.jumpToNextPrompt")
+    public static let copyLastCommandOutput = Notification.Name("WarrenDesktopCommand.copyLastCommandOutput")
+    public static let showCommandHistory = Notification.Name("WarrenDesktopCommand.showCommandHistory")
+    public static let sendLastCommandToAgent = Notification.Name("WarrenDesktopCommand.sendLastCommandToAgent")
     public static let toggleSidebar = Notification.Name("WarrenDesktopCommand.toggleSidebar")
     public static let toggleInspector = Notification.Name("WarrenDesktopCommand.toggleInspector")
     /// Posted with a `WarrenDesktopSettingsDeepLink` object to open Settings

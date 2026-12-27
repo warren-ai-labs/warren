@@ -17,7 +17,9 @@ export function rememberNavigation(memory, catalog, workspaceID, sessionID = nul
   const workspace = catalog?.workspaces?.find(value => value.id === workspaceID);
   if (!workspace) return next;
 
-  next.workspaceByProjectID[workspace.project] = workspaceID;
+  if (workspace.project) {
+    next.workspaceByProjectID[workspace.project] = workspaceID;
+  }
   const tabs = workspaceTabs(catalog, workspaceID);
   if (sessionID && tabs.some(tab => tab.id === sessionID)) {
     next.sessionByWorkspaceID[workspaceID] = sessionID;

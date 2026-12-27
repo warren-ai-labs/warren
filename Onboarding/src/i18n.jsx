@@ -114,6 +114,44 @@ const messages = {
     // Offline fallback; live entries come from the repository changelog API.
     "changelog.entries": [
       {
+        version: "0.48.0",
+        dateISO: "2026-12-27",
+        date: "December 27, 2026",
+        title: "Packaged launch fix, standalone directory workspaces, external open, and OSC 133 shell timeline.",
+        summary:
+          "This release fixes the 0.47.0 packaged-app launch crash, refreshes the Warren app icon with the slanted metal W across all colorways, and turns Warren into a full standalone terminal workbench. Any local folder can now open directly as a Workspace without a Git repository, external tools and Finder can open paths via warren open, warren://open, or macOS Services, and three-layer OSC 133 shell integration tracks command history, duration, exit status, prompt jumping, and one-click handoff to an active Agent Session across Desktop, Web, and iOS.",
+        sections: [
+          {
+            title: "Fixed",
+            items: [
+              "Fixed the 0.47.0 packaged-app launch crash by replacing SwiftPM's Bundle.module font lookup in WarrenDesignSystem with a Contents/Resources-aware resolver that never traps, requiring the DesignSystem bundle in app packaging, and adding a guard test forbidding Bundle.module in production Swift sources.",
+              "Kept sidebar session titles at regular weight in every state so CJK fallback glyphs no longer appear bold next to branch labels.",
+            ],
+          },
+          {
+            title: "Added",
+            items: [
+              "Added standalone directory workspaces without requiring a Git repository across Headless, Desktop, Web, and iOS, plus Session > Open Folder… (⌘O).",
+              "Added unified external path opening via workspace.resolvePath, warren open CLI, warren://open and file:// URLs, Finder document types and Services, and POSIX-quoted file drag-and-drop onto terminals.",
+              "Added three-layer OSC 133 shell integration: prompt jumping (⌘↑ / ⌘↓), Host-side command history and output ring buffer, session.commands.list / session.commands.output RPCs, Command History across Desktop/Web/iOS (⇧⌘H), Copy Last Command Output (⇧⌘C), Send to Agent (⇧⌘A), long-command completion alerts, and smart close confirmation.",
+            ],
+          },
+          {
+            title: "Changed",
+            items: [
+              "Restored and redrew the slanted metal W across the default app icon, all five macOS/iOS colorways, Web icons, and Onboarding assets.",
+            ],
+          },
+          {
+            title: "Release notes",
+            items: [
+              "The JSON control protocol remains at 4.0 and the state schema stays at 4; nothing is migrated and there is nothing to back up before upgrading.",
+              "0.48.0 supersedes 0.47.0, whose packaged macOS archive trapped on launch when the original build directory was no longer present.",
+            ],
+          },
+        ],
+      },
+      {
         version: "0.47.0",
         dateISO: "2026-12-14",
         date: "December 14, 2026",
@@ -2538,6 +2576,44 @@ const messages = {
     "changelog.error": "更新日志暂时不可用，可以先查看仓库。",
     // Offline fallback; live entries come from the repository changelog API.
     "changelog.entries": [
+      {
+        version: "0.48.0",
+        dateISO: "2026-12-27",
+        date: "2026 年 12 月 27 日",
+        title: "修复打包启动崩溃，新增独立目录工作区、外部打开与 OSC 133 命令时间线。",
+        summary:
+          "这一版修复了 0.47.0 打包应用启动即崩溃的问题，重绘全套斜切金属 W 图标，并补齐了独立终端工作台能力。现在任意本地文件夹无需 Git 仓库即可直接作为工作区打开，可通过 warren open、warren://open、Finder 与系统服务直达终端，同时通过三层 OSC 133 壳层集成在 Desktop、Web 与 iOS 上提供命令历史、耗时与退出码追踪、提示符跳转以及一键转发给当前 Agent 会话。",
+        sections: [
+          {
+            title: "修正",
+            items: [
+              "修复 0.47.0 打包版启动即崩溃的问题：将 WarrenDesignSystem 中依赖 SwiftPM Bundle.module 的字体加载改为查找 Contents/Resources 且不崩溃的资源定位器，在打包脚本中强制校验 DesignSystem 资源包，并新增源码防回退测试禁止生产代码调用 Bundle.module。",
+              "侧栏会话标题在所有状态下保持常规字重，避免中文 PingFang 回退字形在分支行旁显得过粗。",
+            ],
+          },
+          {
+            title: "新增",
+            items: [
+              "支持非 Git 的独立目录工作区（贯穿 Headless、Desktop、Web 与 iOS），新增侧栏目录分组与 Session > Open Folder…（⌘O）。",
+              "统一外部路径打开入口：新增 workspace.resolvePath RPC、warren open CLI、warren://open 与 file:// 链接、Finder 文件夹/脚本与系统服务打开，以及向终端拖入文件时的 POSIX 单引号安全转义。",
+              "三层 OSC 133 命令时间线：支持 ⌘↑ / ⌘↓ 提示符跳转、Host 侧环形缓冲记录最近 50 条命令与 64 KB 脱敏输出、session.commands.list / session.commands.output RPC、Desktop/Web/iOS 命令历史（⇧⌘H）、复制上条命令输出（⇧⌘C）、一键发送到 Agent（⇧⌘A）、长命令完成提醒与运行中关闭确认。",
+            ],
+          },
+          {
+            title: "调整",
+            items: [
+              "回归并重绘斜切金属 W 品牌图标，同步更新五套 macOS/iOS 配色图标、Web 图标与引导页资源。",
+            ],
+          },
+          {
+            title: "版本说明",
+            items: [
+              "JSON 控制协议仍为 4.0，state schema 仍是 4；本版不迁移状态，升级前没有需要备份的东西。",
+              "0.48.0 替代 0.47.0（后者的 macOS 打包产物在构建目录不存在时会启动崩溃）。",
+            ],
+          },
+        ],
+      },
       {
         version: "0.47.0",
         dateISO: "2026-12-14",

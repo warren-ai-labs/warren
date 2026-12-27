@@ -158,6 +158,9 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
     @State var chromePopover: WarrenDesktopChromePopover?
     /// The Host a right-click asked to delete, awaiting confirmation.
     @State var pendingHostDeletion: WarrenDesktopEndpointOption?
+    /// A live shell Tab or Pane actively running a command (OSC 133 `atPrompt == false`),
+    /// awaiting confirmation before closing.
+    @State var pendingRunningClose: PendingRunningClose?
     @State var pendingRename: WarrenDesktopRenameRequest?
     /// Resource dialogs capture the Endpoint that owned their row. A dialog
     /// opened on one Host must never submit its bare ID after the user
@@ -298,6 +301,7 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
         pendingRename != nil
             || pendingDeletion != nil
             || pendingHostDeletion != nil
+            || pendingRunningClose != nil
             || isTaskCreatorPresented
             || externalModalPresented
             || isUpdating
@@ -773,6 +777,10 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
             guard !hasBlockingModal else { return }
             presentCommandPalette()
         }
+        .onReceive(NotificationCenter.default.publisher(for: WarrenDesktopCommand.openFolder)) { _ in
+            guard !hasBlockingModal else { return }
+            dispatch(.openFolder)
+        }
         .onReceive(NotificationCenter.default.publisher(for: WarrenDesktopCommand.newSession)) { _ in
             guard !hasBlockingModal else { return }
             handleNewSession(in: presentation)
@@ -988,6 +996,7 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
                 taskCreatorDialog
                 deletionDialog
                 hostDeletionDialog
+                runningCloseDialog
 
                 // An in-app update replaces the application bundle and restarts
                 // Warren; a Host update restarts the Host under it.
@@ -1190,7 +1199,7 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
                 guard let workspace = session.workspaceID.flatMap({ projection.workspace(id: $0) }) else {
                     return ""
                 }
-                let project = projection.projectGroup(id: workspace.projectID)?.project.name
+                let project = workspace.projectID.flatMap { projection.projectGroup(id: $0)?.project.name }
                 let branch = workspace.branch?.isEmpty == false ? workspace.branch : workspace.name
                 return [project, branch].compactMap { $0 }.joined(separator: " \u{00B7} ")
             }
@@ -1434,6 +1443,44 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
                 onConfirm: {
                     onDeleteEndpoint(endpoint.id)
                     dismissHostDeletion()
+                }
+            )
+            .zIndex(WarrenPresentationLayer.modal)
+        }
+    }
+
+    struct PendingRunningClose: Equatable {
+        let sessionID: TerminalSessionID
+        let tabID: String?
+        let paneID: String?
+        let commandName: String
+    }
+
+    func dismissRunningClose() {
+        withAnimation(WarrenMotion.animation(.overlay, reduceMotion: reduceMotion)) {
+            pendingRunningClose = nil
+        }
+    }
+
+    @ViewBuilder
+    var runningCloseDialog: some View {
+        if let pending = pendingRunningClose {
+            let presentation = makePresentation()
+            WarrenDesktopConfirmationDialog(
+                title: "Close running terminal?",
+                message: "\u{201C}\(pending.commandName)\u{201D} is still running in this tab. Closing it will terminate the command.",
+                confirmLabel: "Close Tab",
+                isDestructive: true,
+                onCancel: dismissRunningClose,
+                onConfirm: {
+                    dismissRunningClose()
+                    if let paneID = pending.paneID {
+                        handleClosePane(paneID: paneID, in: presentation, confirmIfRunning: false)
+                    } else if let tabID = pending.tabID {
+                        handleCloseTab(tabID, in: presentation, confirmIfRunning: false)
+                    } else {
+                        dispatch(.deleteSession(pending.sessionID))
+                    }
                 }
             )
             .zIndex(WarrenPresentationLayer.modal)
@@ -2109,6 +2156,13 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
                 ))
             }
         }
+        for workspace in projection.standaloneWorkspaces {
+            targets.append(WarrenDesktopSessionMoveTarget(
+                id: "workspace:\(workspace.id.description)",
+                title: workspace.name,
+                destination: .workspace(workspace.id)
+            ))
+        }
         return targets
     }
 
@@ -2550,7 +2604,7 @@ public struct WarrenDesktopRoot<TerminalSurface: View>: View {
             guard !deletingWorkspaceIDs.contains(workspace.id) else {
                 return (false, "This workspace is already being deleted.")
             }
-            if deletingProjectIDs.contains(liveWorkspace.projectID)
+            if liveWorkspace.projectID.map({ deletingProjectIDs.contains($0) }) == true
                 || project.map({ deletingProjectIDs.contains($0.id) }) == true {
                 return (false, "Its project is already being deleted.")
             }

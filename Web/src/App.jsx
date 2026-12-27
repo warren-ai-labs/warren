@@ -129,6 +129,12 @@ import { decodeFrame, isBinaryEnvelope } from "./wire.js";
 import { useKeyboardInset } from "./keyboard.js";
 import { mobileMoreMenuItems, projectMenuItems, sessionMenuItems, workspaceMenuItems } from "./contextmenu.js";
 import {
+  isShellHistorySession,
+  normalizeShellCommandList,
+  normalizeShellCommandOutput,
+} from "./shell-commands.js";
+import { ShellHistoryPanel } from "./shell-history.jsx";
+import {
   acknowledgeActivity,
   loadActivityAcknowledgments,
   reconcileActivityAcknowledgments,
@@ -397,6 +403,15 @@ export default function App() {
   const [gitAction, setGitAction] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [terminalSearchOpen, setTerminalSearchOpen] = useState(false);
+  const [commandHistoryOpen, setCommandHistoryOpen] = useState(false);
+  const [commandHistorySessionID, setCommandHistorySessionID] = useState(null);
+  const [commandHistoryLoading, setCommandHistoryLoading] = useState(false);
+  const [commandHistoryError, setCommandHistoryError] = useState("");
+  const [commandHistoryItems, setCommandHistoryItems] = useState([]);
+  const [commandHistorySelectedID, setCommandHistorySelectedID] = useState(null);
+  const [commandHistoryOutputLoading, setCommandHistoryOutputLoading] = useState(false);
+  const [commandHistoryOutputError, setCommandHistoryOutputError] = useState("");
+  const [commandHistoryOutputData, setCommandHistoryOutputData] = useState(null);
   // The query lives in the search field; App keeps only what a step needs,
   // so typing re-renders the field rather than all of App.
   const terminalSearchQueryRef = useRef("");
@@ -909,8 +924,14 @@ export default function App() {
         });
       }
     }
+    for (const workspace of catalog.standaloneWorkspaces || []) {
+      options.push({
+        id: workspace.id,
+        label: workspace.name || workspace.path || workspace.id,
+      });
+    }
     return options;
-  }, [catalog.projects, catalog.workspacesByProject]);
+  }, [catalog.projects, catalog.standaloneWorkspaces, catalog.workspacesByProject]);
   const tabs = useMemo(
     () => selectedWorkspaceID ? workspaceTabs(catalog, selectedWorkspaceID) : [],
     [catalog, selectedWorkspaceID],
@@ -2324,6 +2345,73 @@ export default function App() {
     clearTerminalSearch();
     terminalRef.current?.focus();
   }, [clearTerminalSearch]);
+
+  const loadShellCommandOutput = useCallback((sessionID, commandID) => {
+    if (!sessionID || !commandID) return;
+    setCommandHistorySelectedID(commandID);
+    setCommandHistoryOutputLoading(true);
+    setCommandHistoryOutputError("");
+    const sent = request(
+      "session.commands.output",
+      { session: sessionID, commandId: commandID },
+      result => {
+        setCommandHistoryOutputLoading(false);
+        setCommandHistoryOutputData(normalizeShellCommandOutput(result));
+      },
+      err => {
+        setCommandHistoryOutputLoading(false);
+        setCommandHistoryOutputError(err?.message || "Unable to load command output.");
+      },
+    );
+    if (!sent) {
+      setCommandHistoryOutputLoading(false);
+      setCommandHistoryOutputError("Not connected to Host.");
+    }
+  }, [request]);
+
+  const loadShellCommandHistory = useCallback(sessionID => {
+    if (!sessionID) return;
+    setCommandHistorySessionID(sessionID);
+    setCommandHistoryLoading(true);
+    setCommandHistoryError("");
+    setCommandHistoryOutputError("");
+    const sent = request(
+      "session.commands.list",
+      { session: sessionID, limit: 50 },
+      result => {
+        const items = normalizeShellCommandList(result);
+        setCommandHistoryLoading(false);
+        setCommandHistoryItems(items);
+        if (items.length > 0) {
+          loadShellCommandOutput(sessionID, items[0].id);
+        } else {
+          setCommandHistorySelectedID(null);
+          setCommandHistoryOutputData(null);
+        }
+      },
+      err => {
+        setCommandHistoryLoading(false);
+        setCommandHistoryError(err?.message || "Unable to load command history.");
+      },
+    );
+    if (!sent) {
+      setCommandHistoryLoading(false);
+      setCommandHistoryError("Not connected to Host.");
+    }
+  }, [loadShellCommandOutput, request]);
+
+  const openCommandHistory = useCallback(sessionOverride => {
+    const state = appStateRef.current;
+    const targetID = sessionOverride?.id || state.activeSession;
+    if (!targetID) return;
+    setCommandHistoryOpen(true);
+    loadShellCommandHistory(targetID);
+  }, [loadShellCommandHistory]);
+
+  const closeCommandHistory = useCallback(() => {
+    setCommandHistoryOpen(false);
+    terminalRef.current?.focus();
+  }, []);
 
   const runTerminalSearchQuery = useCallback(() => {
     clearTimeout(terminalSearchTimerRef.current);
@@ -4424,10 +4512,11 @@ export default function App() {
     showContextMenu(event, sessionMenuItems(session, {
       togglePin: toggleSessionPin,
       rename: renameSession,
+      commandHistory: isShellHistorySession(session) ? openCommandHistory : undefined,
       search: openTerminalSearch,
       delete: deleteSession,
     }));
-  }, [deleteSession, openTerminalSearch, renameSession, showContextMenu, toggleSessionPin]);
+  }, [deleteSession, openCommandHistory, openTerminalSearch, renameSession, showContextMenu, toggleSessionPin]);
 
   const openMobileMoreMenu = useCallback(event => {
     const state = appStateRef.current;
@@ -4439,10 +4528,11 @@ export default function App() {
       toggleGit: () => setGitOpenState(open => !open),
       togglePin: toggleSessionPin,
       rename: renameSession,
+      commandHistory: isShellHistorySession(session) ? openCommandHistory : undefined,
       search: openTerminalSearch,
       delete: deleteSession,
     }));
-  }, [deleteSession, openTerminalSearch, renameSession, setGitOpenState, showContextMenu, toggleSessionPin]);
+  }, [deleteSession, openCommandHistory, openTerminalSearch, renameSession, setGitOpenState, showContextMenu, toggleSessionPin]);
 
   const openSettings = useCallback(() => {
     navigationBeforeSettingsRef.current = captureNavigationPosition(appStateRef.current);
@@ -4952,6 +5042,7 @@ export default function App() {
                 onNewSession={handleNewSession}
                 onOpenMenu={openDrawer}
                 onOpenSearch={openSearchPanel}
+                onOpenCommandHistory={isShellHistorySession(selectedSession) ? () => openCommandHistory(selectedSession) : null}
                 onToggleGit={toggleGitPanel}
                 gitActive={gitOpen}
                 creatingSession={Boolean(creatingSessionKind)}
@@ -5099,6 +5190,29 @@ export default function App() {
           />
         )}
       </div>
+      <ShellHistoryPanel
+        open={commandHistoryOpen}
+        sessionTitle={
+          commandHistorySessionID
+            ? sessionDisplayTitle(
+                catalog.sessions.get(commandHistorySessionID) || selectedSession,
+                selectedWorkspace,
+                titleTemplate,
+              )
+            : ""
+        }
+        loading={commandHistoryLoading}
+        error={commandHistoryError}
+        commands={commandHistoryItems}
+        selectedID={commandHistorySelectedID}
+        outputLoading={commandHistoryOutputLoading}
+        outputError={commandHistoryOutputError}
+        outputData={commandHistoryOutputData}
+        onSelect={commandID => loadShellCommandOutput(commandHistorySessionID, commandID)}
+        onRefresh={() => loadShellCommandHistory(commandHistorySessionID)}
+        onClose={closeCommandHistory}
+        onCopied={announceFeedback}
+      />
       <SettingsPage
         open={settingsOpen}
         themePreference={themePreference}

@@ -37,7 +37,7 @@ extension WarrenRemoteApplicationModel {
               let workspace = projection.workspace(id: workspaceID),
               !creatingSessionWorkspaceIDs.contains(workspaceID),
               !deletingWorkspaceIDs.contains(workspaceID),
-              !deletingProjectIDs.contains(workspace.projectID) else { return false }
+              workspace.projectID.map({ !deletingProjectIDs.contains($0) }) ?? true else { return false }
         return true
     }
 
@@ -203,6 +203,11 @@ extension WarrenRemoteApplicationModel {
         guard let request = pendingTerminalOpenRequest,
               wire != nil else { return }
 
+        if request.hasPathTarget {
+            fulfillPathOpenRequest(request)
+            return
+        }
+
         if request.hasResourceTarget {
             fulfillResourceOpenRequest(request)
             return
@@ -218,6 +223,82 @@ extension WarrenRemoteApplicationModel {
             return
         }
         createSession(workspaceID: workspaceID, request: .shell)
+    }
+
+    func fulfillPathOpenRequest(_ request: WarrenTerminalOpenRequest) {
+        guard let rawPath = request.path, let wire else { return }
+        pendingTerminalOpenRequest = nil
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            struct ResolvedPath: Decodable {
+                var workspace: WarrenRemoteRoster.Workspace
+                var created: Bool
+                var targetDir: String
+                var filePath: String?
+                var isScript: Bool?
+            }
+            do {
+                let data = try await wire.request("workspace.resolvePath", params: [
+                    "path": rawPath,
+                ])
+                let resolved = try JSONDecoder().decode(ResolvedPath.self, from: data)
+                guard let workspaceID = WorkspaceID(uuidString: resolved.workspace.id) else {
+                    throw NSError(domain: "WarrenRemote", code: 32, userInfo: [
+                        NSLocalizedDescriptionKey: "The daemon returned an invalid Workspace ID.",
+                    ])
+                }
+                try await refreshRoster(using: wire)
+                publishNavigationIfChanged(
+                    WarrenDesktopNavigationReducer.reduce(
+                        navigation,
+                        action: .selectWorkspace(workspaceID),
+                        in: projection
+                    )
+                )
+
+                let existingTabs = projection.tabs(in: workspaceID)
+                if let split = request.split, request.command == nil {
+                    if existingTabs.isEmpty {
+                        createSession(workspaceID: workspaceID, request: .shell)
+                    } else {
+                        await presentSelectedSession(activatingInput: true)
+                        let commandName: Notification.Name = split == .right
+                            ? WarrenDesktopCommand.splitRight
+                            : WarrenDesktopCommand.splitBelow
+                        NotificationCenter.default.post(name: commandName, object: nil)
+                    }
+                    return
+                }
+
+                let shouldCreateNewTab = request.newTab
+                    || request.command != nil
+                    || resolved.isScript == true
+                    || existingTabs.isEmpty
+                if shouldCreateNewTab {
+                    let launch = TerminalSessionLaunchRequest(
+                        kind: .shell,
+                        command: request.command
+                    )
+                    createSession(workspaceID: workspaceID, request: launch)
+                } else {
+                    await presentSelectedSession(activatingInput: true)
+                }
+
+                if resolved.isScript == true, request.command == nil, let scriptPath = resolved.filePath {
+                    let scriptName = URL(fileURLWithPath: scriptPath).lastPathComponent
+                    NotificationCenter.default.post(
+                        name: WarrenAppPresentation.message,
+                        object: WarrenAppMessage(
+                            title: "Opened script folder",
+                            message: "Opened \(resolved.workspace.name) without auto-executing \(scriptName). Run it manually in the shell when ready."
+                        )
+                    )
+                }
+            } catch {
+                present(error)
+            }
+        }
     }
 
     func fulfillResourceOpenRequest(_ request: WarrenTerminalOpenRequest) {
@@ -239,9 +320,12 @@ extension WarrenRemoteApplicationModel {
 
         let explicitlySelectedWorkspace: Workspace?
         if let selector = request.workspace {
-            let candidates = projection.groups
+            var candidates = projection.groups
                 .filter { project == nil || $0.project.id == project?.id }
                 .flatMap(\.workspaces)
+            if project == nil {
+                candidates.append(contentsOf: projection.standaloneWorkspaces)
+            }
             guard let resolved = resolveSelector(
                 selector,
                 in: candidates,
@@ -366,6 +450,30 @@ extension WarrenRemoteApplicationModel {
             try await refreshRoster(using: wire)
         } catch {
             present(error)
+        }
+    }
+
+    @discardableResult
+    func openDirectoryWorkspace(_ folder: URL, name: String? = nil) async -> WorkspaceID? {
+        guard let wire else { return nil }
+        do {
+            var params = ["path": folder.path]
+            if let name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                params["name"] = name
+            }
+            let data = try await wire.request("workspace.create", params: params)
+            let createdID: WorkspaceID?
+            if let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let rawID = object["id"] as? String {
+                createdID = WorkspaceID(uuidString: rawID)
+            } else {
+                createdID = nil
+            }
+            try await refreshRoster(using: wire)
+            return createdID
+        } catch {
+            present(error)
+            return nil
         }
     }
 
@@ -508,7 +616,7 @@ extension WarrenRemoteApplicationModel {
     func deleteWorkspace(_ id: WorkspaceID, removeLocalWorktree: Bool) {
         guard let wire,
               let workspace = projection.workspace(id: id),
-              !deletingProjectIDs.contains(workspace.projectID),
+              workspace.projectID.map({ !deletingProjectIDs.contains($0) }) ?? true,
               deletingWorkspaceIDs.insert(id).inserted else { return }
         Task { @MainActor [weak self] in
             do {

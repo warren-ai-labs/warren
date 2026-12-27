@@ -106,6 +106,25 @@ final class WarrenDomainTests: XCTestCase {
         )
     }
 
+    func testDirectoryWorkspaceOmitsProjectIDAndRoundTripsKind() throws {
+        let workspace = Workspace(
+            projectID: nil,
+            kind: .directory,
+            name: "notes",
+            path: "/Users/alice/notes"
+        )
+        XCTAssertTrue(workspace.isDirectoryWorkspace)
+        XCTAssertNil(workspace.projectID)
+        XCTAssertEqual(workspace.kind, .directory)
+
+        let encoded = try JSONEncoder().encode(workspace)
+        let decoded = try JSONDecoder().decode(Workspace.self, from: encoded)
+        XCTAssertEqual(decoded, workspace)
+        XCTAssertTrue(decoded.isDirectoryWorkspace)
+        XCTAssertNil(decoded.projectID)
+        XCTAssertEqual(decoded.kind, .directory)
+    }
+
     func testSizeConstraintsRejectNonPositiveValues() {
         XCTAssertNotNil(LayoutSize(width: 320, height: 240))
         XCTAssertNil(LayoutSize(width: 0, height: 240))

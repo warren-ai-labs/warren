@@ -76,6 +76,29 @@ final class WarrenAttentionNotifier: NSObject {
         }
     }
 
+    /// Delivers a system notification when a long-running shell command
+    /// finishes while the person is away from that tab or window. Clicking the
+    /// notification activates Warren and switches to that Session.
+    func postShellCommandCompletion(
+        _ completion: WarrenDesktopLongCommandCompletion,
+        defaults: UserDefaults = .standard
+    ) {
+        guard Self.alertsEnabled(defaults), let center else { return }
+        if !didRequestAuthorization {
+            didRequestAuthorization = true
+            center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        }
+        let content = UNMutableNotificationContent()
+        content.title = completion.notificationTitle
+        content.subtitle = completion.sessionTitle
+        content.body = completion.notificationBody
+        content.sound = .default
+        content.threadIdentifier = completion.sessionID.description
+        content.userInfo = [Self.sessionIDKey: completion.sessionID.description]
+        let identifier = "shell-command-done-\(completion.sessionID.description)-\(Int(completion.finishedAt.timeIntervalSince1970))"
+        center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
+    }
+
     private func updateBadge(count: Int, defaults: UserDefaults) {
         let enabled = Self.isOn(WarrenPreferenceKey.agentAttentionDockBadgeEnabled, defaults: defaults)
         let label = enabled && count > 0 ? String(count) : nil

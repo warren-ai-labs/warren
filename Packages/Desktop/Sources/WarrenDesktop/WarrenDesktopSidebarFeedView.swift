@@ -132,6 +132,10 @@ struct WarrenDesktopSidebarFeedItem: Identifiable, Equatable {
     var branchDisplayName: String {
         let branch = workspace.branch?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !branch.isEmpty { return branch }
+        if workspace.isDirectoryWorkspace {
+            let abbreviated = (workspace.path as NSString).abbreviatingWithTildeInPath
+            if !abbreviated.isEmpty { return abbreviated }
+        }
         let name = workspace.name.trimmingCharacters(in: .whitespacesAndNewlines)
         return name.isEmpty ? "main" : name
     }
@@ -143,6 +147,7 @@ struct WarrenDesktopSidebarFeedItem: Identifiable, Equatable {
             session.title,
             project?.name ?? "",
             workspace.name,
+            workspace.path,
             workspace.branch ?? "",
             session.presentedKind.displayName,
         ]
@@ -154,7 +159,7 @@ struct WarrenDesktopSidebarFeedItem: Identifiable, Equatable {
 struct WarrenDesktopSidebarIdleItem: Identifiable, Equatable {
     let id: String
     let endpointID: String
-    let project: Project
+    let project: Project?
     let workspace: Workspace
     let isSelected: Bool
     let isMultiHost: Bool
@@ -166,14 +171,19 @@ struct WarrenDesktopSidebarIdleItem: Identifiable, Equatable {
     var branchDisplayName: String {
         let branch = workspace.branch?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !branch.isEmpty { return branch }
+        if workspace.isDirectoryWorkspace {
+            let abbreviated = (workspace.path as NSString).abbreviatingWithTildeInPath
+            if !abbreviated.isEmpty { return abbreviated }
+        }
         let name = workspace.name.trimmingCharacters(in: .whitespacesAndNewlines)
         return name.isEmpty ? "main" : name
     }
 
     func matches(query: String) -> Bool {
         guard !query.isEmpty else { return true }
-        return project.name.localizedCaseInsensitiveContains(query)
+        return (project?.name.localizedCaseInsensitiveContains(query) ?? false)
             || workspace.name.localizedCaseInsensitiveContains(query)
+            || workspace.path.localizedCaseInsensitiveContains(query)
             || (workspace.branch?.localizedCaseInsensitiveContains(query) ?? false)
     }
 }
@@ -493,6 +503,16 @@ struct WarrenDesktopSidebarFeedCard: View {
                             .foregroundStyle(projectColor)
                             .lineLimit(1)
                             .truncationMode(.tail)
+                    } else if item.workspace.isDirectoryWorkspace {
+                        WarrenDesktopLucideGlyph(kind: .folder, size: 12, lineWidth: 1.5)
+                            .foregroundStyle(projectColor)
+                            .frame(width: 16, height: 16)
+                            .accessibilityHidden(true)
+                        Text(item.workspace.name.isEmpty ? "Folder" : item.workspace.name)
+                            .font(WarrenTypography.ui(size: 12, weight: .regular))
+                            .foregroundStyle(projectColor)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                     } else {
                         RoundedRectangle(cornerRadius: 4, style: .continuous)
                             .strokeBorder(
@@ -516,10 +536,10 @@ struct WarrenDesktopSidebarFeedCard: View {
 
                 // Line 2 (24pt fixed): session title
                 Text(item.session.displayTitle)
-                    .font(WarrenTypography.ui(
-                        size: 14,
-                        weight: (item.isSelected || !isReceded) ? .medium : .regular
-                    ))
+                    // Regular in every state: Medium (and its PingFang
+                    // fallback for CJK) reads as bold at 14pt. Emphasis comes
+                    // from `titleColor` instead.
+                    .font(WarrenTypography.ui(size: 14, weight: .regular))
                     .foregroundStyle(titleColor)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -579,7 +599,8 @@ struct WarrenDesktopSidebarFeedCard: View {
     }
 
     private var accessibilitySummary: String {
-        "\(item.project?.name ?? "No project"), \(item.branchDisplayName)"
+        let scope = item.project?.name ?? (item.workspace.isDirectoryWorkspace ? item.workspace.name : "No project")
+        return "\(scope), \(item.branchDisplayName)"
     }
 
     private func cardFill(t3: WarrenDesktopT3Theme) -> Color {
@@ -600,6 +621,7 @@ struct WarrenDesktopSidebarFeedCard: View {
                 icon: .circleCheck,
                 label: "Done",
                 since: nil,
+                shellState: item.session.shellState,
                 color: t3.quietDoneTint,
                 spins: false
             )
@@ -609,6 +631,7 @@ struct WarrenDesktopSidebarFeedCard: View {
                 icon: .circleDotDashed,
                 label: "Waiting",
                 since: since,
+                shellState: nil,
                 color: t3.quietWaitingTint,
                 spins: false
             )
@@ -618,6 +641,7 @@ struct WarrenDesktopSidebarFeedCard: View {
                 icon: .circleDashed,
                 label: "Working",
                 since: since,
+                shellState: item.session.shellState,
                 color: t3.quietWorkingTint,
                 spins: true
             )
@@ -627,6 +651,7 @@ struct WarrenDesktopSidebarFeedCard: View {
                 icon: .circleAlert,
                 label: "Failed",
                 since: nil,
+                shellState: item.session.shellState,
                 color: t3.quietFailedTint,
                 spins: false
             )
@@ -677,6 +702,7 @@ private struct QuietStatusGlyph: View {
     let icon: WarrenDesktopLucideGlyph.Kind
     let label: String
     let since: Date?
+    var shellState: WarrenDesktopShellState? = nil
     let color: Color
     var spins: Bool = false
 
@@ -699,7 +725,19 @@ private struct QuietStatusGlyph: View {
             .frame(width: 16, height: 16)
             .contentShape(Rectangle())
 
-        if let since {
+        if let shellState, shellState.isRunningCommand {
+            TimelineView(.periodic(from: .now, by: 15)) { context in
+                let tip = shellState.statusTooltip(baseLabel: label, now: context.date)
+                glyph
+                    .warrenTooltip(tip)
+                    .accessibilityLabel(tip)
+            }
+        } else if let shellState {
+            let tip = shellState.statusTooltip(baseLabel: label)
+            glyph
+                .warrenTooltip(tip)
+                .accessibilityLabel(tip)
+        } else if let since {
             TimelineView(.periodic(from: .now, by: 15)) { context in
                 let tip = "\(label) · \(Self.formattedElapsed(since: since, now: context.date))"
                 glyph
@@ -806,24 +844,45 @@ struct WarrenDesktopSidebarIdleRow: View {
     @State private var isHovered = false
 
     private var monogram: String {
-        WarrenDesktopProjectAvatar.monogram(for: item.project.name, length: 2)
+        WarrenDesktopProjectAvatar.monogram(
+            for: item.project?.name ?? item.workspace.name,
+            length: 2
+        )
+    }
+
+    private var rowTitle: String {
+        if let project = item.project {
+            return "\(project.name) · \(item.branchDisplayName)"
+        }
+        return item.workspace.name.isEmpty ? item.branchDisplayName : item.workspace.name
     }
 
     var body: some View {
         let t3 = WarrenDesktopT3Theme(colorScheme: colorScheme)
         Button(action: onSelect) {
             HStack(spacing: 8) {
-                Text(monogram)
-                    .font(.system(size: 7.5, weight: .bold, design: .monospaced))
-                    .foregroundStyle(isHovered || item.isSelected ? t3.mutedLabel : t3.settledBadgeText)
-                    .frame(width: 15, height: 15)
-                    .background(
-                        t3.settledBadgeFill,
-                        in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    )
-                    .accessibilityHidden(true)
+                if item.project == nil && item.workspace.isDirectoryWorkspace {
+                    WarrenDesktopLucideGlyph(kind: .folder, size: 11, lineWidth: 1.5)
+                        .foregroundStyle(isHovered || item.isSelected ? t3.mutedLabel : t3.settledBadgeText)
+                        .frame(width: 15, height: 15)
+                        .background(
+                            t3.settledBadgeFill,
+                            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        )
+                        .accessibilityHidden(true)
+                } else {
+                    Text(monogram)
+                        .font(.system(size: 7.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(isHovered || item.isSelected ? t3.mutedLabel : t3.settledBadgeText)
+                        .frame(width: 15, height: 15)
+                        .background(
+                            t3.settledBadgeFill,
+                            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        )
+                        .accessibilityHidden(true)
+                }
 
-                Text("\(item.project.name) · \(item.branchDisplayName)")
+                Text(rowTitle)
                     .font(WarrenTypography.ui(size: 12, weight: item.isSelected ? .medium : .regular))
                     .foregroundStyle(item.isSelected || isHovered ? t3.foreground : t3.secondaryLabel)
                     .lineLimit(1)

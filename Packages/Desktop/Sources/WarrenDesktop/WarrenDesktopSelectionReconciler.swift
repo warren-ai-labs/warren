@@ -219,7 +219,7 @@ public enum WarrenDesktopNavigationReducer {
                 selectedTabID: state.selectedTabID,
                 memory: nextMemory
             )
-        case .addProject, .importSuperset, .requestNewWorkspace,
+        case .addProject, .openFolder, .importSuperset, .requestNewWorkspace,
              .requestProjectWorktreeImport, .setProjectAutoImportGitWorktrees,
              .requestProjectSetupScript,
              .renameTask, .renameProject, .renameWorkspace,
@@ -404,8 +404,9 @@ public enum WarrenDesktopNavigationReducer {
         case .workspace(let workspaceID):
             next.memory.tabByWorkspaceID[workspaceID.description] = tabID
             recordTab(tabID, for: selection, in: &next.memory)
-            if let workspace = projection.workspace(id: workspaceID) {
-                next.memory.workspaceByProjectID[workspace.projectID.description] = workspaceID.description
+            if let workspace = projection.workspace(id: workspaceID),
+               let projectID = workspace.projectID {
+                next.memory.workspaceByProjectID[projectID.description] = workspaceID.description
             }
         case .project:
             break
@@ -420,7 +421,9 @@ public enum WarrenDesktopNavigationReducer {
     ) -> WarrenDesktopNavigationState {
         guard let workspace = projection.workspace(id: workspaceID) else { return state }
         var next = state
-        next.memory.workspaceByProjectID[workspace.projectID.description] = workspaceID.description
+        if let projectID = workspace.projectID {
+            next.memory.workspaceByProjectID[projectID.description] = workspaceID.description
+        }
         recordSelection(.workspace(workspaceID), in: &next.memory)
         return next
     }
@@ -570,6 +573,9 @@ public enum WarrenDesktopNavigationReducer {
             if let workspace = group.workspaces.first {
                 return .workspace(workspace.id)
             }
+        }
+        if let workspace = projection.standaloneWorkspaces.first {
+            return .workspace(workspace.id)
         }
         return projection.groups.first.map { .project($0.project.id) }
     }

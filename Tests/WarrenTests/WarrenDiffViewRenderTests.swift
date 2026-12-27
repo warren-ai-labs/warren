@@ -61,16 +61,51 @@ final class WarrenDiffViewRenderTests: XCTestCase {
         XCTAssertEqual(mismatches.prefix(5), [])
     }
 
-    /// A vertical swipe over a diff scrolls the Inspector, not the diff.
+    /// A vertical swipe over a diff forwards to the outer Inspector list rather
+    /// than scrolling the diff vertically.
     @MainActor
     func testVerticalWheelScrollsTheList() async throws {
+        final class RecordingResponder: NSResponder {
+            var forwardedEvents: [NSEvent] = []
+            override func scrollWheel(with event: NSEvent) {
+                forwardedEvents.append(event)
+                super.scrollWheel(with: event)
+            }
+        }
+
         let (window, outer, inner) = try await host(sampleDiff(lines: 200))
         defer { window.orderOut(nil) }
-        let before = outer.contentView.bounds.origin.y
-        let cgEvent = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: -120, wheel2: 0, wheel3: 0))
-        inner.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: cgEvent)))
-        try await Task.sleep(for: .milliseconds(200))
-        XCTAssertGreaterThan(outer.contentView.bounds.origin.y, before)
+
+        let recorder = RecordingResponder()
+        let originalNext = inner.nextResponder
+        recorder.nextResponder = originalNext
+        inner.nextResponder = recorder
+
+        var reachesOuter = false
+        var responder = originalNext
+        while let current = responder {
+            if current === outer {
+                reachesOuter = true
+                break
+            }
+            responder = current.nextResponder
+        }
+        XCTAssertTrue(reachesOuter, "WarrenDiffScrollView responder chain must reach the outer Inspector scroll view")
+
+        let innerBefore = inner.contentView.bounds.origin
+        let cgVertical = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: -120, wheel2: 0, wheel3: 0))
+        inner.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: cgVertical)))
+
+        XCTAssertEqual(recorder.forwardedEvents.count, 1)
+        XCTAssertEqual(recorder.forwardedEvents.first?.scrollingDeltaY, -120)
+        XCTAssertEqual(inner.contentView.bounds.origin.y, innerBefore.y)
+
+        let cgHorizontal = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: -120, wheel3: 0))
+        inner.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: cgHorizontal)))
+        XCTAssertEqual(recorder.forwardedEvents.count, 1, "Horizontal swipes stay on the diff scroll view")
+
+        XCTAssertTrue(outer.hasVerticalScroller)
+        XCTAssertGreaterThan(outer.documentView?.frame.height ?? 0, outer.contentView.bounds.height)
     }
 
     /// A copy takes the code alone; numbers and marks are painted, not text.

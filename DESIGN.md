@@ -40,7 +40,7 @@ Web reachability and Public Access are enabled explicitly by the user; neither t
 
 **Project**: identity of a Git repository. Projects organize Workspaces; they are not terminal working directories.
 
-**Workspace**: a concrete, accessible local working directory under a Project, together with its Git context. The main checkout and worktrees are both Workspaces. A Workspace may additionally belong to one Task for cross-Project aggregation. A Workspace ID is stable identity; branch and path are mutable attributes.
+**Workspace**: a concrete, accessible working directory on a Host, with optional Project ownership. A Git repository's main checkout (`root`) and linked checkouts (`worktree`) belong to one Project; a standalone folder (`directory`, such as `~` or any non-Git path) has no Project (`project` omitted/nil) and provides a first-class terminal context without fabricating a Project. Any Workspace may additionally belong to at most one Task for cross-Workspace aggregation. A Workspace ID is stable identity; branch and path are mutable attributes.
 
 **Terminal Session**: interactive terminal context on a Host. It belongs to exactly one Workspace and is accessed through an open Tab; closing the Tab ends the Session. Sessions still running when the Client quits are kept by the Host and restored after restart.
 
@@ -78,10 +78,13 @@ Web reachability and Public Access are enabled explicitly by the user; neither t
 Resource Authority
 Selected Host
 ├── Task ··· aggregates zero or more Workspaces
-├── Project
-│   └── Workspace
+├── Project (optional for directory Workspaces)
+│   └── Workspace (root | worktree)
 │       └── Terminal Session
 │           └── Runtime Binding
+└── Workspace (directory, no Project)
+    └── Terminal Session
+        └── Runtime Binding
 
 Presentation Authority
 Device
@@ -113,8 +116,8 @@ Terminal Session
 
 ## 5. Required Invariants
 
-1. A Workspace belongs to exactly one Project and at most one Task.
-2. A Task may aggregate Workspaces from any Project on the same Host but never changes their Project ownership.
+1. A Workspace belongs to at most one Project (`root` and `worktree` Workspaces belong to exactly one Project; `directory` Workspaces have no Project) and at most one Task.
+2. A Task may aggregate Workspaces from any Project or standalone directory on the same Host but never changes their Project ownership.
 3. A Task's `source` and `externalID` are either both absent or both present; their pair is unique within a Host.
 4. Deleting a Task only detaches its Workspaces and never deletes Workspaces, Sessions, files, or Git worktrees.
 5. A Terminal Session belongs to exactly one Workspace.
@@ -242,6 +245,14 @@ Warren's Host *is* the terminal in this architecture, so the Host owns the proto
 - **One encoding.** A program state resolves to a `WarrenActivityMark` (`WarrenActivityMark+ProgramStatus.swift`, mirrored for the Web in `Web/src/program-status.js`), so it is drawn with the same marks, palette, and motion as an Agent's: `working` animates, `blocked` takes the attention hue split by `kind` (`permission` → approval, `question` → input, anything else → unnamed), and `error` is `failed`. Only the accessibility words name the program instead of an Agent. `idle` draws nothing. `done` draws the finished mark and, like `error`, keeps drawing until a new report replaces it, so a finished build or a failed deploy can be found later. This is a deliberate exception to §8.2's rule that a completion is a notice: a program report carries no record of having been read, so looking at the Session does not retire it.
 - **The root record's title names an Agent.** The protocol makes the root record's label the window title, so it ranks above the name Warren generated for the Session and below the user's own rename: `customTitle` first, then the program's `title`, then the Host's title. Only an Agent takes it — a plain shell is named by where it is, and a program reporting `plan` does not rename the Session it runs in. Only the root record counts: a child record's label names one thing the program is doing, not the program.
 - **A malformed report is discarded whole.** An unknown `state` never degrades into `idle`, and decoded free text is refused when it contains a control character, so a record can never act as markup or as a terminal command.
+
+### 8.4 Shell Semantic Prompt & Command Timeline (OSC 133)
+
+Shell integration emits OSC 133 prompt/command boundaries (`133;A` prompt start, `133;B` input start, `133;C` execution start, `133;D;exit` command end) plus OSC 7 working directory updates. Warren uses these markers at three layers:
+
+1. **Desktop Emulator Layer**: Ghostty handles scrollback prompt jumping (`jump_to_prompt:-1` / `1` on `⌘↑` / `⌘↓`) and Option-Click cursor movement within prompt lines (`133;B`).
+2. **Host Timeline & Multi-Client Layer**: `Headless/internal/server/shell_timeline.go` scans the PTY output stream on the Host (regardless of which client is attached) and maintains a bounded per-Session ring buffer (50 commands, 64 KB tail-capped sanitized output per command). Live timing (`startedAt`, `lastDurationMs`) overlays onto `Session.Shell` in roster snapshots and deltas without persistence; clients query history and output slices via `session.commands.list` and `session.commands.output`. `session.draft` also supports `requirePrompt` (refusing input when `atPrompt == false`) and `submit`. Desktop uses `Session.Shell` for status hover tooltips, long-command completion notifications (`>= 10s` while unfocused), and Smart Close confirmation when a command is still running; Web and iOS expose the same timeline with one-tap copyable output blocks.
+3. **Agent Handoff Layer**: Clients can fetch any command's structured metadata and output slice via `session.commands.output` and send it directly into an active Agent Session in the same Workspace (ACP composer draft or PTY `session.draft`), falling back to the clipboard if no Agent is active.
 
 ## 9. Session and Runtime Design
 

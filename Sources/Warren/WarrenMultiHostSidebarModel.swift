@@ -606,6 +606,7 @@ final class WarrenMultiHostSidebarModel: ObservableObject {
                 ? .connecting
                 : fresh.connectionState,
             projectGroups: known.projectGroups,
+            standaloneWorkspaces: known.standaloneWorkspaces,
             tasks: known.tasks,
             workspaceActivitySummaries: known.workspaceActivitySummaries,
             activeSessionsByWorkspaceID: known.activeSessionsByWorkspaceID,
@@ -638,6 +639,7 @@ final class WarrenMultiHostSidebarModel: ObservableObject {
                 host: activeHost.projection.host,
                 connectionState: activeHost.projection.connectionState,
                 projectGroups: activeHost.projection.groups,
+                standaloneWorkspaces: activeHost.projection.standaloneWorkspaces,
                 tasks: activeHost.projection.taskGroups.map(\.task),
                 workspaceActivitySummaries: activeHost.projection.workspaceActivitySummaries,
                 activeSessionsByWorkspaceID: activeHost.projection.listedSessionsByWorkspaceID,
@@ -765,14 +767,21 @@ final class WarrenMultiHostSidebarModel: ObservableObject {
             )
         }
         let workspaces = roster.workspaces.compactMap { value -> Workspace? in
-            guard let workspaceID = WorkspaceID(uuidString: value.id),
-                  let projectID = ProjectID(uuidString: value.projectID) else {
+            guard let workspaceID = WorkspaceID(uuidString: value.id) else {
                 return nil
+            }
+            let projectID: ProjectID?
+            if !value.projectID.isEmpty {
+                guard let parsed = ProjectID(uuidString: value.projectID) else { return nil }
+                projectID = parsed
+            } else {
+                projectID = nil
             }
             return Workspace(
                 id: workspaceID,
                 projectID: projectID,
                 taskID: value.taskID.flatMap(TaskID.init(uuidString:)),
+                kind: value.kind.flatMap(WorkspaceKind.init(rawValue:)),
                 name: value.name,
                 path: value.path,
                 branch: value.branch,
@@ -834,7 +843,9 @@ final class WarrenMultiHostSidebarModel: ObservableObject {
                         lastCommand: shell.lastCommand ?? "",
                         lastExitCode: shell.lastExitCode,
                         lastExitAt: WarrenRemoteApplicationModel.parseISO8601Date(shell.lastExitAt),
-                        shellName: TerminalSessionPresentation.shellName(process: value.process ?? "") ?? ""
+                        shellName: TerminalSessionPresentation.shellName(process: value.process ?? "") ?? "",
+                        commandStartedAt: WarrenRemoteApplicationModel.parseISO8601Date(shell.startedAt),
+                        lastDurationMs: shell.lastDurationMs
                     )
                 },
                 programStatusMark: value.programStatus?.mark,
@@ -880,6 +891,7 @@ final class WarrenMultiHostSidebarModel: ObservableObject {
             host: host,
             connectionState: connectionState,
             projectGroups: valueProjection.groups,
+            standaloneWorkspaces: valueProjection.standaloneWorkspaces,
             tasks: tasks,
             workspaceActivitySummaries: valueProjection.workspaceActivitySummaries,
             activeSessionsByWorkspaceID: valueProjection.listedSessionsByWorkspaceID,

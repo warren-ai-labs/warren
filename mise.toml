@@ -1,7 +1,7 @@
 min_version = "2025.10.0"
 
 [tools]
-go = "1.25.12"
+go = "1.27.4"
 xcbeautify = "latest"
 
 [env]

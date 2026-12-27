@@ -112,7 +112,7 @@ public enum WarrenTypography {
 
     private static let fontsRegistered: Bool = {
         for name in fontFileNames {
-            if let url = Bundle.module.url(forResource: name, withExtension: "ttf") {
+            if let url = WarrenDesignSystemResources.bundle?.url(forResource: name, withExtension: "ttf") {
                 CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
             }
         }

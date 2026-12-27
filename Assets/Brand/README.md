@@ -2,30 +2,28 @@
 
 ## Core Concept
 
-The icon is a `W` written as one round-capped stroke, whose
-last stroke flicks out into an ember dot, on a caramel-brown rounded tile.
+The icon is a slanted `W` built from four tapered straight strokes on a
+charcoal tile. The inner two strokes are bright polished silver and the outer
+two are darker brushed metal, so the W reads as one machined part with depth
+but no fake bevels.
 
-- The dot is the same dot Warren uses for Agent activity, so the mark carries
-  the product's core signal.
-- The middle peak sits lower than the outer arms, and the two outer arms rise
-  to nearly the same height with mirrored slants, so the W does not lean.
-- The dot sits on the extension of the last stroke, a fixed gap past its cap,
-  so it reads as part of the stroke rather than a separate element.
-- Optical sizing: the compact and micro sources draw the stroke and the dot
-  heavier (stroke ×1.15 / ×1.45, dot ×1.25 / ×1.55) so the orange survives at
-  32 and 16 px, while the master keeps the dot small so the W leads.
-- The group is shifted so the rendered ink centroid sits on the tile's
-  vertical center line.
+- The strokes are the original Warren mark (August 2026), refit to the macOS
+  tile: an n = 5 superellipse with the W centered inside the safe area.
+- The master adds a top-left radial light on the tile, a faint inner rim and
+  a soft drop shadow under the strokes. The compact and micro sources drop all
+  three and use two flat metal tones so the W stays crisp at 32 and 16 px.
 
 ## Source Files
 
 - `warren-app-icon.svg`: 1024 × 1024 master source with a radial tile
   gradient, used at 64 px and above.
-- `warren-app-icon-32.svg`: native 32 × 32 version on a flat tile, with a
-  heavier stroke and dot for crisp small rendering.
-- `warren-app-icon-16.svg`: native 16 × 16 micro version on a flat tile, with
-  the heaviest stroke and dot.
-- `warren-app-icon.png`: 1024 × 1024 preview and general bitmap.
+- `warren-app-icon-32.svg`: native 32 × 32 version on a flat tile, with flat
+  two-tone strokes and the W slightly larger for crisp small rendering.
+- `warren-app-icon-16.svg`: native 16 × 16 micro version, drawn the same way
+  as the compact source.
+- `warren-app-icon.png`: 1024 × 1024 preview and general bitmap. The iOS
+  welcome screen (`WarrenMark`) and the onboarding site (`Onboarding/public`)
+  are rendered from the same sources.
 - `Warren.icns`: macOS app icon. The sources are full-bleed tiles; the
   generator places them on the macOS icon grid (an 824 px tile inside a
   1024 px canvas, margins rounded to whole pixels at 16 and 32 px) so the icon
@@ -34,10 +32,10 @@ last stroke flicks out into an ember dot, on a caramel-brown rounded tile.
   hint and the first-launch approval steps. `scripts/build-dmg.sh` places the
   icons on the slots it draws; keep the two in sync. The generator renders
   `dmg-background.png` and `dmg-background@2x.png`.
-- `menubar-black.svg` / `menubar-white.svg`: source variants of the W on a
-  transparent background. The macOS menu bar uses a single heavier template
-  variant (stroke ×1.15, dot ×1.25, the same weight as the 32 px source) so the W stays visible at
-  18 pt; AppKit recolors it automatically for light and dark menu bars.
+- `menubar-black.svg` / `menubar-white.svg`: the four strokes in one color
+  on a transparent background, filling the canvas so the W stays visible at
+  18 pt; AppKit recolors the template automatically for light and dark menu
+  bars.
   `scripts/build-app.sh` installs `menubar-black-18.png` /
   `menubar-black-36.png` into the app bundle as `menubar-template.png` and
   `menubar-template@2x.png`.
@@ -54,37 +52,38 @@ mise run brand:assets
 mise run web:build
 ```
 
-The first command generates the macOS iconset, ICNS, Web favicons, and PWA
-PNGs; the second builds `Web/public/` into `Web/dist/`. Derived files must not
+The first command generates the macOS iconset, ICNS, menu bar templates, Web
+and onboarding favicons, PWA PNGs and the iOS icons; the second builds `Web/public/` into `Web/dist/`. Derived files must not
 be edited by hand.
 
 ## Colors
 
 | Use | Value |
 | --- | --- |
-| Tile gradient (master) | `#4a2a1e` → `#2d1912` → `#170d0a` |
-| Tile (32/16 px) | `#2d1912` |
-| W stroke | `#f7ebe2` |
-| Dot | `#ff8a5b` |
+| Tile gradient (master) | `#2a2724` → `#1a1816` → `#0f0e0d` |
+| Tile (32/16 px) | `#1c1a18` |
+| Bright strokes (master) | `#7b756a` → `#fcfaf5` → `#57524a` |
+| Dark strokes (master) | `#8a8376` → `#c4bdb0` → `#5e584f` |
+| Bright / dark strokes (32/16 px) | `#ebe6dc` / `#948d80` |
 
-The artwork is a single polyline and a circle, so it stays crisp at any size;
-the gradient is only used in the master source and replaced by a flat tile in
-the compact and micro sources. The iOS app icon is rendered from the same
-sources as an opaque square, because iOS applies its own mask.
+The tile is the path marked `data-tile="fill"`; the generator swaps it for a
+full square when it renders the opaque iOS icons, because iOS applies its own
+mask.
 
 ## Alternate Colorways
 
-Caramel is the default. `Alternates/` holds the same mark in four other
-colorways for the App Icon setting: `charcoal` (cream W, ember dot), `ember`
-(white W on an ember tile, dark dot), `paper` (near-black W on warm white,
-ember dot) and `cream` (ember W on cream, dark dot). Each is a 1024 × 1024
-master source with a rendered PNG beside it.
+Charcoal is the default. `Alternates/` holds the same mark in four other
+colorways for the App Icon setting: `caramel` (silver W on caramel brown),
+`ember` (ivory W on an ember tile), `paper` (graphite W on warm white) and
+`cream` (copper W on cream). Each keeps the master's geometry, tile light,
+rim and shadow, recolored, and is a 1024 × 1024 master source with a rendered
+PNG beside it.
 
-`mise run brand:assets` also renders, for every colorway including caramel,
+`mise run brand:assets` also renders, for every colorway including charcoal,
 the Dock image the desktop app swaps in at runtime
 (`Packages/Desktop/Sources/WarrenDesktop/Resources/app-icon-<colorway>.png`,
 on the macOS icon grid), and, for each alternate, a single-size iOS alternate
 icon set (`AppIcon-<Colorway>.appiconset`). The desktop app only replaces the
-running Dock icon; Finder keeps the bundled caramel icon, because rewriting
+running Dock icon; Finder keeps the bundled charcoal icon, because rewriting
 the bundle's icon would break its code signature. On iOS the system stores
 the choice and shows its own confirmation.

@@ -599,6 +599,7 @@ func isBackgroundRequest(method string) bool {
 		// seconds to minutes; keep them off the WebSocket reader so terminal
 		// input, heartbeats, and tab switches stay live.
 		"workspace.create",
+		"workspace.resolvePath",
 		"project.worktrees", "project.worktrees.import",
 		"session.title.regenerate",
 		"browser.session.create",

@@ -407,6 +407,8 @@ public final class GhosttySurface: Identifiable {
             builder.withCustom("keybind", "super+b=unbind")
             builder.withCustom("keybind", "super+q=unbind")
             builder.withCustom("keybind", "super+f=unbind")
+            builder.withCustom("keybind", "super+up=unbind")
+            builder.withCustom("keybind", "super+down=unbind")
             // ⌘1…⌘9 are Warren's tab shortcuts, but Ghostty defaults them to
             // goto_tab/last_tab. Unbind both the character and physical-key
             // forms; recent Ghostty versions keep consuming the physical form
@@ -638,6 +640,16 @@ public extension GhosttySurface {
     /// Jump the viewport back to the live prompt at the bottom.
     func scrollToBottom() {
         _ = performBindingAction("scroll_to_bottom")
+    }
+
+    /// Jump to the previous OSC 133 semantic prompt in scrollback.
+    func jumpToPreviousPrompt() {
+        _ = performBindingAction("jump_to_prompt:-1")
+    }
+
+    /// Jump to the next OSC 133 semantic prompt in scrollback.
+    func jumpToNextPrompt() {
+        _ = performBindingAction("jump_to_prompt:1")
     }
 
     /// Current selection text, used to prefill the find box (⌘F with a

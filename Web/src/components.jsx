@@ -438,7 +438,11 @@ function SidebarFeedCard({ item, onSelect, onContextMenu }) {
         ) : (
           <span className="feed-project">
             <span className="feed-project-empty" aria-hidden="true" />
-            <span className="feed-project-name">No project</span>
+            <span className="feed-project-name">
+              {item.workspace?.kind === "directory" || !item.workspace?.project
+                ? (item.workspace?.name || "Folder")
+                : "No project"}
+            </span>
           </span>
         )}
         <FeedStatusBadge statusKind={item.statusKind} />
@@ -666,6 +670,7 @@ function TopBarView({
   onNewSession,
   onOpenMenu,
   onOpenSearch,
+  onOpenCommandHistory = null,
   onToggleGit,
   gitActive,
   creatingSession = false,
@@ -702,6 +707,17 @@ function TopBarView({
         <button type="button" className="chrome-button topbar-search" aria-label="Search projects" data-tooltip="Search" data-tooltip-shortcut="⌘K" onClick={onOpenSearch}>
           <SearchIcon />
         </button>
+        {onOpenCommandHistory && (
+          <button
+            type="button"
+            className="chrome-button"
+            aria-label="Command history"
+            data-tooltip="Command history"
+            onClick={onOpenCommandHistory}
+          >
+            <KubaiIcon name="history" />
+          </button>
+        )}
         <button
           type="button"
           className={`chrome-button${gitActive ? " active" : ""}`}

@@ -98,7 +98,7 @@ extension WarrenDesktopSettingsView {
                 }
                 .padding(14)
 
-                Text("Changes the icon in the Dock and app switcher while Warren is running. Finder keeps the Caramel icon.")
+                Text("Changes the icon in the Dock and app switcher while Warren is running. Finder keeps the Charcoal icon.")
                     .font(WarrenTypography.settingsMeta)
                     .foregroundStyle(palette.meta)
                     .fixedSize(horizontal: false, vertical: true)

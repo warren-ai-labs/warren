@@ -116,15 +116,21 @@ export function buildCatalog(input = rosterFromMessage()) {
     sessions.set(tab.session, sessionForTab(tab));
     append(tabsByWorkspace, tab.workspace, tab);
   }
+  const projectsByID = new Map(projects.map(project => [project.id, project]));
+  const standaloneWorkspaces = [];
   for (const workspace of workspaces) {
-    append(workspacesByProject, workspace.project, workspace);
+    if (workspace.project) {
+      append(workspacesByProject, workspace.project, workspace);
+    } else {
+      standaloneWorkspaces.push(workspace);
+    }
   }
 
-  const projectsByID = new Map(projects.map(project => [project.id, project]));
   return {
     ...roster,
     projects,
     workspaces,
+    standaloneWorkspaces,
     sessions,
     tabsByWorkspace,
     workspacesByProject,

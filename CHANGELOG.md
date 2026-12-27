@@ -4,6 +4,26 @@ All notable changes to Warren are documented here.
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-27
+
+This release fixes the `0.47.0` packaged-app launch crash, refreshes the Warren app icon with the slanted metal W across all colorways, and turns Warren into a full standalone terminal workbench. Any local folder can now open directly as a Workspace without a Git repository, external tools and Finder can open paths via `warren open`, `warren://open`, or macOS Services, and three-layer OSC 133 shell integration tracks command history, duration, exit status, prompt jumping, and one-click handoff to an active Agent Session across Desktop, Web, and iOS.
+
+### Fixed
+- **Packaged app launch crash (`0.47.0` regression):** replaced SwiftPM's generated `Bundle.module` lookup in `WarrenDesignSystem` (`WarrenTypography` font registration) with a `Contents/Resources`-aware `WarrenDesignSystemResources` resolver that returns `nil` instead of trapping when the original `.build` directory is absent, made `WarrenDesignSystem_WarrenDesignSystem.bundle` required during app packaging, and added a source guard test forbidding `Bundle.module` in production Swift sources.
+- **Sidebar session title weight:** kept sidebar session titles at regular weight across every state so CJK PingFang fallback glyphs no longer read as bold next to branch labels.
+
+### Added
+- **Standalone directory workspaces:** made `Workspace.projectID` optional and introduced `"directory"` workspaces across Headless, Desktop, Web, and iOS, with a dedicated sidebar directory group and `Session > Open Folder…` (`⌘O`).
+- **External path opening & terminal drag-and-drop:** added `workspace.resolvePath` RPC, `warren open [PATH]` CLI (`--new-tab`, `--split`, `--cmd`, `--headless`), `warren://open` and `file://` URL routing, Finder `.command`/folder document types and Services ("New Warren Tab at Folder"), and POSIX-safe single-quoted drag-and-drop of files onto terminals.
+- **Three-layer OSC 133 shell command timeline:** added Ghostty prompt jumping (`⌘↑` / `⌘↓`), Host-side streaming OSC 133 / OSC 7 command capture (ring buffer of 50 commands with 64 KB sanitized output tail), `session.commands.list` and `session.commands.output` RPCs, `⌘⇧C` Copy Last Command Output, `⌘⇧H` Command History across Desktop/Web/iOS, `⌘⇧A` Send to Agent, long-command completion alerts, and smart close confirmation while a command is running.
+
+### Changed
+- **Slanted metal W brand icons:** restored and redrew the slanted metal W across the default app icon, all five macOS/iOS icon colorways, Web favicons, and Onboarding assets.
+
+### Release notes
+- The JSON control protocol remains at 4.0 and the state schema stays at 4; nothing is migrated and there is nothing to back up before upgrading.
+- `0.48.0` supersedes `0.47.0`, whose packaged macOS archive trapped on launch when the original build directory was no longer present.
+
 ## [0.47.0] - 2026-12-14
 
 This release sharpens typography, program icons, and cross-client agent stream consistency across macOS and the Web UI. Edge-to-edge Simple Icons program glyphs now share the same optical weight as Kubai line icons and agent marks, while noisy or broken small-size marks such as `curl`, `htop`, and `composer` switch to crisp Kubai line icons. Shortcut badges move to system sans-serif so modifier symbols (`⌘⌥⇧⌃↵⏎`) no longer misalign in monospaced fallback fonts, and Markdown inline code keeps CJK characters at full prose size while keeping Latin code compact. Underneath, conversation reading layout is refined, Desktop and iOS share a single agent stream sync policy aligned with Web, and the test suite runs cleanly offscreen without flashing AppKit windows.

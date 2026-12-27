@@ -110,6 +110,9 @@ func (s *Service) recordOutputWithCursorMode(
 			if changed {
 				programChanged = true
 			}
+			if outputSession.observeShellTimeline(chunk, time.Now().UTC()) {
+				programChanged = true
+			}
 		}
 		if !clientAnswersQueries && outputSession.responder != nil {
 			replies = append(replies, outputSession.responder.Feed(chunk)...)

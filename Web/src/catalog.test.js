@@ -697,3 +697,22 @@ test("a roster delta keeps the Session objects it did not change", () => {
   assert.notEqual(after.sessions.get("session-b"), before.sessions.get("session-b"));
   assert.equal(after.sessions.get("session-b").kind, "codex");
 });
+
+test("catalog indexes standalone directory workspaces without a project", () => {
+  const catalog = buildCatalog(rosterFromMessage({
+    projects: [{ id: "project-a", name: "warren", path: "/repos/warren" }],
+    workspaces: [
+      { id: "ws-repo", project: "project-a", kind: "root", name: "warren", path: "/repos/warren", branch: "main" },
+      { id: "ws-dir", kind: "directory", name: "notes", path: "/Users/alice/notes" },
+    ],
+    sessions: [
+      { id: "session-dir", workspace: "ws-dir", lifecycle: "running", title: "Shell" },
+    ],
+  }));
+
+  assert.equal(catalog.workspacesByProject.get("project-a").length, 1);
+  assert.equal(catalog.workspacesByProject.has(undefined), false);
+  assert.equal(catalog.standaloneWorkspaces.length, 1);
+  assert.equal(catalog.standaloneWorkspaces[0].id, "ws-dir");
+  assert.equal(workspaceTabs(catalog, "ws-dir")[0].id, "session-dir");
+});

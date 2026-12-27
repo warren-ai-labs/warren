@@ -7637,3 +7637,274 @@ button.agent-input-reason.locked:hover {
     font-size: max(16px, 1em);
   }
 }
+
+/* OSC 133 Command History modal */
+.shell-history-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--color-bg-overlay);
+}
+
+.shell-history-dialog {
+  width: min(860px, 100%);
+  height: min(560px, 85vh);
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-default);
+  border-radius: 12px;
+  overflow: hidden;
+  color: var(--color-text-primary);
+}
+
+.shell-history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.shell-history-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.shell-history-title h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.shell-history-subtitle {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.shell-history-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shell-history-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.shell-history-icon-btn:hover {
+  background: var(--fill-hover);
+  color: var(--color-text-primary);
+}
+
+.shell-history-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.shell-history-split {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+}
+
+.shell-history-list {
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+  overflow-y: auto;
+  border-right: 1px solid var(--color-border-subtle);
+}
+
+.shell-history-row {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.shell-history-row:hover {
+  background: var(--fill-hover);
+}
+
+.shell-history-row.selected {
+  background: var(--fill-selected);
+}
+
+.shell-history-dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 5px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--color-text-tertiary);
+}
+
+.shell-history-dot.tone-success {
+  background: var(--color-status-success);
+}
+
+.shell-history-dot.tone-error {
+  background: var(--color-status-danger);
+}
+
+.shell-history-dot.tone-running {
+  background: var(--color-status-working);
+}
+
+.shell-history-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.shell-history-cmd {
+  font-family: "Warren Inline Mono", monospace;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shell-history-meta {
+  display: flex;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+
+.shell-history-output-pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.shell-history-output-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.shell-history-output-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.shell-history-output-meta code {
+  font-family: "Warren Inline Mono", monospace;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shell-history-dir {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shell-history-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 5px 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 6px;
+  background: var(--color-bg-raised);
+  color: var(--color-text-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.shell-history-copy-btn:hover {
+  background: var(--fill-hover);
+}
+
+.shell-history-output-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 14px;
+  background: var(--color-bg-sunken);
+}
+
+.shell-history-truncated {
+  margin: 0 0 8px;
+  font-size: 11px;
+  color: var(--color-status-warning);
+}
+
+.shell-history-pre {
+  margin: 0;
+  font-family: "Warren Inline Mono", monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.shell-history-empty {
+  margin: auto;
+  padding: 24px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.shell-history-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--color-text-tertiary);
+}
+
+.shell-history-error {
+  color: var(--color-text-danger);
+}
+
+@media (max-width: 767px) {
+  .shell-history-split {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(140px, 42%) minmax(0, 1fr);
+  }
+  .shell-history-list {
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+}

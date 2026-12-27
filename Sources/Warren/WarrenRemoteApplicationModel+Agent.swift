@@ -80,7 +80,7 @@ extension WarrenRemoteApplicationModel {
                 return projection.session(id: sessionID) != nil
             }
             let workspace = session.workspaceID.flatMap { projection.workspace(id: $0) }
-            let project = workspace.flatMap { projection.projectGroup(id: $0.projectID)?.project.name }
+            let project = workspace?.projectID.flatMap { projection.projectGroup(id: $0)?.project.name }
             let branch = workspace.flatMap { value in
                 value.branch?.isEmpty == false ? value.branch : value.name
             }
@@ -1184,15 +1184,17 @@ extension WarrenRemoteApplicationModel {
             ?? previous?.shellName
             ?? ""
         let lastExitAt = parseISO8601Date(shell.lastExitAt)
+        let hostStartedAt = parseISO8601Date(shell.startedAt)
         let commandStartedAt: Date?
         if shell.atPrompt {
             commandStartedAt = nil
+        } else if let hostStartedAt {
+            commandStartedAt = hostStartedAt
         } else if previous?.isRunningCommand == true {
             commandStartedAt = previous?.commandStartedAt ?? lastExitAt ?? now
         } else {
-            // A fresh client meets a command already running. The previous
-            // command's end is a closer start than this observation, so prefer
-            // it when it is the only thing known.
+            // A fresh client meets a command already running without a Host
+            // timestamp. Fall back to the previous command's end or now.
             commandStartedAt = lastExitAt ?? now
         }
         return WarrenDesktopShellState(
@@ -1202,7 +1204,8 @@ extension WarrenRemoteApplicationModel {
             lastExitCode: shell.lastExitCode,
             lastExitAt: lastExitAt,
             shellName: shellName,
-            commandStartedAt: commandStartedAt
+            commandStartedAt: commandStartedAt,
+            lastDurationMs: shell.lastDurationMs
         )
     }
 

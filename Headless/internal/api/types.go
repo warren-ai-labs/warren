@@ -68,11 +68,14 @@ type WorktreeCandidate struct {
 
 type Workspace struct {
 	ID                  string `json:"id"`
-	ProjectID           string `json:"project"`
+	// ProjectID is the owning Git Project, or empty for standalone directory
+	// workspaces (Kind == "directory").
+	ProjectID           string `json:"project,omitempty"`
 	TaskID              string `json:"task,omitempty"`
 	Name                string `json:"name"`
 	Path                string `json:"path"`
 	Branch              string `json:"branch,omitempty"`
+	// Kind is "root", "worktree", or "directory".
 	Kind                string `json:"kind"`
 	CreationRequestID   string `json:"creationRequestId,omitempty"`
 	CreationRequestHash string `json:"creationRequestHash,omitempty"`
@@ -117,6 +120,18 @@ type WorkspaceCreateResult struct {
 	Workspace
 	Created     bool `json:"created"`
 	GitWorktree bool `json:"gitWorktree"`
+}
+
+// WorkspaceResolvePathResult reports the Workspace matched or created when
+// opening a local filesystem path externally (CLI, deep link, Finder, Services).
+type WorkspaceResolvePathResult struct {
+	Workspace      Workspace `json:"workspace"`
+	Project        *Project  `json:"project,omitempty"`
+	Created        bool      `json:"created"`
+	ProjectCreated bool      `json:"projectCreated,omitempty"`
+	TargetDir      string    `json:"targetDir"`
+	FilePath       string    `json:"filePath,omitempty"`
+	IsScript       bool      `json:"isScript,omitempty"`
 }
 
 type Session struct {
@@ -290,6 +305,8 @@ type SessionShell struct {
 	AtPrompt bool `json:"atPrompt"`
 	// RunningCommand is the command line the shell is executing now.
 	RunningCommand string `json:"runningCommand,omitempty"`
+	// StartedAt is when the currently running command began executing (133;C).
+	StartedAt *time.Time `json:"startedAt,omitempty"`
 	// LastCommand is the command line of the most recently completed command.
 	LastCommand string `json:"lastCommand,omitempty"`
 	// LastExitCode is the status the shell reported for the last command. It
@@ -297,6 +314,39 @@ type SessionShell struct {
 	LastExitCode *int `json:"lastExitCode,omitempty"`
 	// LastExitAt is when the last command finished.
 	LastExitAt *time.Time `json:"lastExitAt,omitempty"`
+	// LastDurationMs is the elapsed runtime in milliseconds of the most
+	// recently completed command (133;C to 133;D).
+	LastDurationMs *int64 `json:"lastDurationMs,omitempty"`
+}
+
+// ShellCommandRecord describes one shell command captured by the Host's OSC 133
+// timeline ring for a running Session.
+type ShellCommandRecord struct {
+	ID              string     `json:"id"`
+	Command         string     `json:"command,omitempty"`
+	Directory       string     `json:"directory,omitempty"`
+	ExitCode        *int       `json:"exitCode,omitempty"`
+	StartedAt       time.Time  `json:"startedAt"`
+	FinishedAt      *time.Time `json:"finishedAt,omitempty"`
+	DurationMs      *int64     `json:"durationMs,omitempty"`
+	Running         bool       `json:"running,omitempty"`
+	OutputBytes     int        `json:"outputBytes"`
+	OutputTruncated bool       `json:"outputTruncated,omitempty"`
+}
+
+// ShellCommandsListResult is returned by `session.commands.list`. Commands are
+// ordered from most recent to oldest.
+type ShellCommandsListResult struct {
+	Session  string               `json:"session"`
+	Commands []ShellCommandRecord `json:"commands"`
+}
+
+// ShellCommandOutputResult is returned by `session.commands.output` with the
+// sanitized plain-text output captured between OSC 133;C and 133;D.
+type ShellCommandOutputResult struct {
+	Session string             `json:"session"`
+	Record  ShellCommandRecord `json:"record"`
+	Output  string             `json:"output"`
 }
 
 // PaneGroup is one whole-screen arrangement of running Sessions. It is durable

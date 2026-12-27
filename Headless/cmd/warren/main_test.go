@@ -2110,8 +2110,8 @@ func TestRunMissingArgumentsReturnUsageError(t *testing.T) {
 		message   string
 		usage     string
 	}{
-		{[]string{"workspace", "create"}, "missing PROJECT_ID", "warren workspace create PROJECT_ID"},
-		{[]string{"worktree", "create"}, "missing PROJECT_ID", "warren worktree create PROJECT_ID"},
+		{[]string{"workspace", "create"}, "missing PROJECT_ID --branch BRANCH or --path PATH", "warren workspace create PROJECT_ID"},
+		{[]string{"worktree", "create"}, "missing PROJECT_ID --branch BRANCH or --path PATH", "warren worktree create PROJECT_ID"},
 		{[]string{"worktree", "create", "PROJECT_ID"}, "missing --branch BRANCH", "warren worktree create PROJECT_ID"},
 		{[]string{"workspace"}, "workspace command is required", "warren workspace list"},
 		{[]string{"task", "create"}, "missing --name NAME", "warren task create --name NAME"},

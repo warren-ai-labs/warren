@@ -60,9 +60,13 @@ type HandoffBriefResult struct {
 	Text    string           `json:"text"`
 }
 
-// SessionDraftRequest types text into a terminal Agent's input without
-// submitting it, once the Agent has drawn its prompt.
+// SessionDraftRequest types text into a terminal Session's input. By default it
+// waits for an Agent prompt and does not submit; setting RequirePrompt verifies
+// via OSC 133 that a shell is idle at its prompt before writing, and Submit
+// appends a carriage return to execute the command.
 type SessionDraftRequest struct {
-	Session string `json:"session"`
-	Text    string `json:"text"`
+	Session       string `json:"session"`
+	Text          string `json:"text"`
+	Submit        bool   `json:"submit,omitempty"`
+	RequirePrompt bool   `json:"requirePrompt,omitempty"`
 }

@@ -425,6 +425,8 @@ final class WarrenRemoteApplicationModel: ObservableObject {
     var lastPrimaryLineBySessionID: [TerminalSessionID: String] = [:]
     var agentCompletionTracker = WarrenAgentCompletionTracker()
     let agentCompletionSubject = PassthroughSubject<WarrenAgentCompletionEvent, Never>()
+    var longCommandTracker = WarrenDesktopLongCommandTracker()
+    let shellCommandCompletionSubject = PassthroughSubject<WarrenDesktopLongCommandCompletion, Never>()
     var activityAcknowledgments = WarrenDesktopActivityAcknowledgments()
     var suppressFramedAnchorUpdates: Set<TerminalSessionID> = []
     /// Sessions with a live daemon-side output subscription feeding their
@@ -507,6 +509,11 @@ final class WarrenRemoteApplicationModel: ObservableObject {
     /// The publisher does not replay old events to a newly attached client.
     var agentCompletionEvents: AnyPublisher<WarrenAgentCompletionEvent, Never> {
         agentCompletionSubject.eraseToAnyPublisher()
+    }
+
+    /// Events emitted when a shell command lasting at least 10 seconds finishes.
+    var shellCommandCompletionEvents: AnyPublisher<WarrenDesktopLongCommandCompletion, Never> {
+        shellCommandCompletionSubject.eraseToAnyPublisher()
     }
 
     init(
@@ -786,6 +793,7 @@ final class WarrenRemoteApplicationModel: ObservableObject {
         observedWorkingAgentSessionIDs.removeAll()
         activityUpdatedAtBySessionID.removeAll()
         agentCompletionTracker = WarrenAgentCompletionTracker()
+        longCommandTracker = WarrenDesktopLongCommandTracker()
         tabOrderByWorkspaceID.removeAll()
         activityAcknowledgments = WarrenDesktopActivityAcknowledgments()
         lastReportedScreenSessions.removeAll()

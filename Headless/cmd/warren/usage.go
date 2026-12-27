@@ -36,6 +36,7 @@ Usage:
   warren [--endpoint NAME | --server URL --token TOKEN] [--json] [-q] <command>
 
 Commands:
+  open [PATH]                       open a folder, repo, or script in Warren
   remote status|enable|disable|share|rotate  serverless remote access (Bolthole)
   relay connect|share
   agent create|list|current|send|read|wait|attach|remove|rename|pin|move
@@ -444,7 +445,7 @@ title it left behind:
 	case "project.move":
 		return fmt.Sprintf("Usage:\n  warren %s move PROJECT_ID [--before OTHER_PROJECT_ID]\n", name)
 	case "workspace.create", "workspace.add":
-		return fmt.Sprintf("Usage:\n  warren %s create PROJECT_ID --branch BRANCH [--name NAME] [--path PATH]\n", name)
+		return fmt.Sprintf("Usage:\n  warren %s create PROJECT_ID --branch BRANCH [--name NAME] [--path PATH]\n  warren %s create --path PATH [--name NAME] [--task TASK_ID]\n", name, name)
 	case "workspace.remove", "workspace.delete":
 		return fmt.Sprintf("Usage:\n  warren %s remove WORKSPACE_ID [--force] [--keep-worktree]\n", name)
 	case "workspace.rename":

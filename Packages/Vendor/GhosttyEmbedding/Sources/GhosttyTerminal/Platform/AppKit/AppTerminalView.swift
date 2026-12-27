@@ -109,6 +109,7 @@
 
             inputHandler = TerminalKeyEventHandler(view: self)
             setupTrackingArea()
+            registerForDraggedTypes([.fileURL])
 
             core.isAttached = { [weak self] in self?.window != nil }
             core.scaleFactor = { [weak self] in

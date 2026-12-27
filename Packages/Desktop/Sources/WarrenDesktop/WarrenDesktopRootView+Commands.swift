@@ -243,7 +243,7 @@ extension WarrenDesktopRoot {
     /// Where the group lives: the project and the branch.
     func paneGroupContext(presentation: Presentation) -> String {
         if let workspace = presentation.workspace {
-            let project = projection.projectGroup(id: workspace.projectID)?.project.name
+            let project = workspace.projectID.flatMap { projection.projectGroup(id: $0)?.project.name }
             let branch = workspace.branch?.isEmpty == false ? workspace.branch : workspace.name
             return [project, branch].compactMap { $0 }.joined(separator: " \u{00B7} ")
         }
@@ -644,7 +644,7 @@ extension WarrenDesktopRoot {
     func pruneSplitTreesForDeletedScopes() {
         var liveScopeKeys: Set<String> = []
         let endpointScope = "endpoint-\(selectedEndpointID)-"
-        for workspace in projection.groups.flatMap(\.workspaces) {
+        for workspace in projection.allWorkspaces {
             liveScopeKeys.insert(endpointScope + "workspace-\(workspace.id.rawValue.uuidString)")
         }
         let pruned = splitTrees.filter { key, _ in
@@ -948,17 +948,30 @@ extension WarrenDesktopRoot {
     ///
     /// `tabID` of nil means the selected Tab, which is what the keyboard
     /// shortcut asks for.
-    func handleCloseTab(_ tabID: String?, in presentation: Presentation) {
+    func handleCloseTab(_ tabID: String?, in presentation: Presentation, confirmIfRunning: Bool = true) {
         guard let scope = currentScopeKey(presentation: presentation),
               let targetTabID = tabID ?? navigation.selectedTabID else { return }
         if let item = scopeSplitTree(presentation: presentation).item(forTabID: targetTabID) {
-            handleClosePane(paneID: item.id, in: presentation)
+            handleClosePane(paneID: item.id, in: presentation, confirmIfRunning: confirmIfRunning)
             return
         }
         // Not a pane: the Tab is its own Session, so that is all there is to
         // end. The layout keeps the pane focus it had.
         guard let sessionID = presentation.tabs
             .first(where: { $0.id == targetTabID })?.sessionID else { return }
+        if confirmIfRunning,
+           let session = projection.session(id: sessionID),
+           let runningCommand = WarrenDesktopShellCloseGuard.runningCommandWarning(for: session) {
+            withAnimation(WarrenMotion.animation(.overlay, reduceMotion: reduceMotion)) {
+                pendingRunningClose = PendingRunningClose(
+                    sessionID: sessionID,
+                    tabID: targetTabID,
+                    paneID: nil,
+                    commandName: runningCommand
+                )
+            }
+            return
+        }
         dispatch(.deleteSession(sessionID))
     }
 
@@ -993,7 +1006,7 @@ extension WarrenDesktopRoot {
     /// The layout change applies immediately; deleting the Session still waits
     /// for the Host to confirm it, so a failed delete cannot hide a running
     /// process.
-    func handleClosePane(paneID: String? = nil, in presentation: Presentation) {
+    func handleClosePane(paneID: String? = nil, in presentation: Presentation, confirmIfRunning: Bool = true) {
         guard let scope = currentScopeKey(presentation: presentation) else { return }
         // A close names the pane it applies to. The scope's layout owns the
         // panes, so the named pane decides which tree is being closed — and a
@@ -1005,6 +1018,20 @@ extension WarrenDesktopRoot {
         let targetPaneID = paneID ?? currentActivePaneID(presentation: presentation, tree: tree)
         guard let item = tree.item(for: targetPaneID) else { return }
         let sessionID = presentation.tabs.first(where: { $0.id == item.tabID })?.sessionID
+        if confirmIfRunning,
+           let sessionID,
+           let session = projection.session(id: sessionID),
+           let runningCommand = WarrenDesktopShellCloseGuard.runningCommandWarning(for: session) {
+            withAnimation(WarrenMotion.animation(.overlay, reduceMotion: reduceMotion)) {
+                pendingRunningClose = PendingRunningClose(
+                    sessionID: sessionID,
+                    tabID: item.tabID,
+                    paneID: targetPaneID,
+                    commandName: runningCommand
+                )
+            }
+            return
+        }
         let shapesTheLayout = scopeTree.contains(paneID: targetPaneID)
 
         if shapesTheLayout, let newTree = tree.remove(paneID: targetPaneID) {

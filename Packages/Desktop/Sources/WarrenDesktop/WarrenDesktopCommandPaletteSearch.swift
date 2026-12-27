@@ -205,7 +205,7 @@ enum WarrenDesktopCommandPaletteSearch {
         private(set) var boosts: [Kind: Int] = [:]
         private(set) var providerKinds: [Kind: TerminalSessionKind] = [:]
 
-        private var workspaceContext: [WorkspaceID: (project: Project, workspace: Workspace)] = [:]
+        private var workspaceContext: [WorkspaceID: (project: Project?, workspace: Workspace)] = [:]
 
         init(projection: WarrenDesktopProjection) {
             self.projection = projection
@@ -280,17 +280,26 @@ enum WarrenDesktopCommandPaletteSearch {
                     addWorkspace(workspace, in: project)
                 }
             }
+            for workspace in projection.standaloneWorkspaces {
+                workspaceContext[workspace.id] = (nil, workspace)
+                addWorkspace(workspace, in: nil)
+            }
         }
 
-        private mutating func addWorkspace(_ workspace: Workspace, in project: Project) {
+        private mutating func addWorkspace(_ workspace: Workspace, in project: Project?) {
             let title = Self.workspaceTitle(workspace)
             let branch = workspace.branch?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let mark = projection.mark(in: workspace.id)
             // A worktree whose branch equals its name would otherwise render as
             // `Project › review` next to a title that already says `review`.
-            let context = title.lowercased() == workspace.name.lowercased()
-                ? project.name
-                : "\(project.name) › \(workspace.name)"
+            let context: String
+            if let project {
+                context = title.lowercased() == workspace.name.lowercased()
+                    ? project.name
+                    : "\(project.name) › \(workspace.name)"
+            } else {
+                context = Self.displayPath(workspace.path)
+            }
             add(
                 .workspace(workspace.id),
                 title: title,
@@ -301,7 +310,7 @@ enum WarrenDesktopCommandPaletteSearch {
                     branch,
                     (workspace.path as NSString).lastPathComponent,
                 ],
-                contextValues: [project.name, workspace.name, branch],
+                contextValues: [project?.name, workspace.name, branch],
                 status: mark.map(Status.mark) ?? (workspace.pinned ? .pinned : nil),
                 boost: Status.boost(mark: mark, pinned: workspace.pinned)
             )
@@ -372,8 +381,11 @@ enum WarrenDesktopCommandPaletteSearch {
         private mutating func addSession(_ session: WarrenDesktopSession, tab: ClientTab?) {
             let workspaceID = projection.sessionWorkspaceIDs[session.id] ?? session.workspaceID
             let pair = workspaceID.flatMap { workspaceContext[$0] }
-            let context = pair.map {
-                "\($0.project.name) › \(Self.workspaceTitle($0.workspace))"
+            let context = pair.map { entry in
+                if let project = entry.project {
+                    return "\(project.name) › \(Self.workspaceTitle(entry.workspace))"
+                }
+                return Self.workspaceTitle(entry.workspace)
             } ?? ""
             let title = Self.sessionTitle(session, tab: tab)
             let command = TerminalSessionPresentation.commandLabel(
@@ -402,7 +414,7 @@ enum WarrenDesktopCommandPaletteSearch {
                 ],
                 contextValues: [
                     context,
-                    pair?.project.name,
+                    pair?.project?.name,
                     pair?.workspace.name,
                     branch,
                 ],

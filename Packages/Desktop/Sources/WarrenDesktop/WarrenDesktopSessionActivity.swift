@@ -36,9 +36,11 @@ public struct WarrenDesktopShellState: Hashable, Sendable {
     /// process named a shell. It stays put while a command runs, so the row's
     /// title does not jump to the command's name.
     public let shellName: String
-    /// When the running command started, observed by this client at the prompt
-    /// transition. Nil when at the prompt or when the start was never seen.
+    /// When the running command started, reported by the Host's OSC 133
+    /// timeline (or observed on this client when absent). Nil when at the prompt.
     public let commandStartedAt: Date?
+    /// Elapsed runtime in milliseconds of the most recently completed command.
+    public let lastDurationMs: Int64?
 
     public init(
         atPrompt: Bool,
@@ -47,7 +49,8 @@ public struct WarrenDesktopShellState: Hashable, Sendable {
         lastExitCode: Int? = nil,
         lastExitAt: Date? = nil,
         shellName: String = "",
-        commandStartedAt: Date? = nil
+        commandStartedAt: Date? = nil,
+        lastDurationMs: Int64? = nil
     ) {
         self.atPrompt = atPrompt
         self.runningCommand = runningCommand
@@ -56,6 +59,7 @@ public struct WarrenDesktopShellState: Hashable, Sendable {
         self.lastExitAt = lastExitAt
         self.shellName = shellName
         self.commandStartedAt = commandStartedAt
+        self.lastDurationMs = lastDurationMs
     }
 
     /// A command is running when the shell is past its prompt.

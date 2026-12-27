@@ -47,6 +47,7 @@ public struct WarrenDesktopSidebarHostProjection: Identifiable, Hashable, Sendab
     public let host: WarrenDomain.Host?
     public let connectionState: WarrenDesktopConnectionState
     public let projectGroups: [WarrenDesktopProjectGroup]
+    public let standaloneWorkspaces: [Workspace]
     /// Host-local Tasks used to preserve task labels and attach/detach menus
     /// on the reused Workspace row. Tasks are not rendered as an aggregated
     /// section in v1.
@@ -78,6 +79,7 @@ public struct WarrenDesktopSidebarHostProjection: Identifiable, Hashable, Sendab
         host: WarrenDomain.Host? = nil,
         connectionState: WarrenDesktopConnectionState,
         projectGroups: [WarrenDesktopProjectGroup] = [],
+        standaloneWorkspaces: [Workspace] = [],
         tasks: [WarrenTask] = [],
         workspaceActivitySummaries: [WorkspaceID: WarrenDesktopWorkspaceActivitySummary] = [:],
         activeSessionsByWorkspaceID: [WorkspaceID: [WarrenDesktopSession]] = [:],
@@ -89,6 +91,7 @@ public struct WarrenDesktopSidebarHostProjection: Identifiable, Hashable, Sendab
         self.host = host
         self.connectionState = connectionState
         self.projectGroups = projectGroups
+        self.standaloneWorkspaces = standaloneWorkspaces
         self.tasks = tasks
         self.workspaceActivitySummaries = workspaceActivitySummaries
         self.activeSessionsByWorkspaceID = activeSessionsByWorkspaceID
@@ -140,9 +143,11 @@ public struct WarrenDesktopSidebarProjection: Equatable, Sendable {
     public func workspace(
         _ reference: WarrenDesktopHostResourceRef<WorkspaceID>
     ) -> Workspace? {
-        host(for: reference.endpointID)?.projectGroups
+        guard let host = host(for: reference.endpointID) else { return nil }
+        return host.projectGroups
             .flatMap(\.workspaces)
             .first { $0.id == reference.id }
+            ?? host.standaloneWorkspaces.first { $0.id == reference.id }
     }
 }
 

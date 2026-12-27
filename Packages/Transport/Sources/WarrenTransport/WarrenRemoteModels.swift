@@ -1186,22 +1186,28 @@ public struct WarrenRemoteRoster: Codable, Equatable, Hashable, Sendable {
     public struct ShellMetadata: Codable, Equatable, Hashable, Sendable {
         public let atPrompt: Bool
         public let runningCommand: String?
+        public let startedAt: String?
         public let lastCommand: String?
         public let lastExitCode: Int?
         public let lastExitAt: String?
+        public let lastDurationMs: Int64?
 
         public init(
             atPrompt: Bool = false,
             runningCommand: String? = nil,
+            startedAt: String? = nil,
             lastCommand: String? = nil,
             lastExitCode: Int? = nil,
-            lastExitAt: String? = nil
+            lastExitAt: String? = nil,
+            lastDurationMs: Int64? = nil
         ) {
             self.atPrompt = atPrompt
             self.runningCommand = runningCommand
+            self.startedAt = startedAt
             self.lastCommand = lastCommand
             self.lastExitCode = lastExitCode
             self.lastExitAt = lastExitAt
+            self.lastDurationMs = lastDurationMs
         }
     }
 

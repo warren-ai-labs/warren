@@ -122,10 +122,22 @@ public enum WorkspaceMergeState: String, Codable, CaseIterable, Hashable, Sendab
     }
 }
 
+/// Classification of a Workspace on a Host.
+///
+/// Git-backed projects own `root` and `worktree` workspaces; `directory`
+/// workspaces point at an arbitrary local or remote directory without a
+/// parent Project.
+public enum WorkspaceKind: String, Codable, CaseIterable, Hashable, Sendable {
+    case root
+    case worktree
+    case directory
+}
+
 public struct Workspace: Identifiable, Codable, Hashable, Sendable {
     public let id: WorkspaceID
-    public let projectID: ProjectID
+    public let projectID: ProjectID?
     public var taskID: TaskID?
+    public var kind: WorkspaceKind?
     public var name: String
     public var path: String
     public var branch: String?
@@ -138,7 +150,8 @@ public struct Workspace: Identifiable, Codable, Hashable, Sendable {
     public var managedWorktree: Bool
     /// Git's lock marker for this worktree. Locked checkouts are preserved.
     public var worktreeLocked: Bool
-    /// Host-owned sidebar order within its project. Zero is the legacy
+    /// Host-owned sidebar order within its project (or among standalone
+    /// directory workspaces when `projectID` is nil). Zero is the legacy
     /// fallback (creation order).
     public var order: Int
     public var createdAt: Date?
@@ -148,8 +161,9 @@ public struct Workspace: Identifiable, Codable, Hashable, Sendable {
 
     public init(
         id: WorkspaceID = WorkspaceID(),
-        projectID: ProjectID,
+        projectID: ProjectID? = nil,
         taskID: TaskID? = nil,
+        kind: WorkspaceKind? = nil,
         name: String,
         path: String,
         branch: String? = nil,
@@ -164,6 +178,7 @@ public struct Workspace: Identifiable, Codable, Hashable, Sendable {
         self.id = id
         self.projectID = projectID
         self.taskID = taskID
+        self.kind = kind
         self.name = name
         self.path = path
         self.branch = branch
@@ -176,6 +191,12 @@ public struct Workspace: Identifiable, Codable, Hashable, Sendable {
         self.lastActivityAt = lastActivityAt
     }
 
+    /// True when this Workspace is a standalone directory not owned by a Git
+    /// Project.
+    public var isDirectoryWorkspace: Bool {
+        kind == .directory || projectID == nil
+    }
+
     /// The moment this Workspace was last active, as far as the Host can say.
     public var lastActiveAt: Date? { lastActivityAt ?? createdAt }
 
@@ -183,6 +204,7 @@ public struct Workspace: Identifiable, Codable, Hashable, Sendable {
         case id
         case projectID
         case taskID
+        case kind
         case name
         case path
         case branch
@@ -198,8 +220,9 @@ public struct Workspace: Identifiable, Codable, Hashable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(WorkspaceID.self, forKey: .id)
-        projectID = try container.decode(ProjectID.self, forKey: .projectID)
+        projectID = try container.decodeIfPresent(ProjectID.self, forKey: .projectID)
         taskID = try container.decodeIfPresent(TaskID.self, forKey: .taskID)
+        kind = try container.decodeIfPresent(WorkspaceKind.self, forKey: .kind)
         name = try container.decode(String.self, forKey: .name)
         path = try container.decode(String.self, forKey: .path)
         branch = try container.decodeIfPresent(String.self, forKey: .branch)

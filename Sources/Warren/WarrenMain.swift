@@ -126,6 +126,7 @@ private final class WarrenAppDelegate: NSObject, NSApplicationDelegate, NSWindow
         launchDaemonMenuBar()
         presentMainWindowIfNeeded()
         NSApp.mainMenu = buildMainMenu(target: self)
+        NSApp.servicesProvider = self
         // The catalog is shared with the CLI and is the authoritative endpoint
         // selection.
         let catalog = WarrenEndpointCatalog.load()
@@ -198,6 +199,47 @@ private final class WarrenAppDelegate: NSObject, NSApplicationDelegate, NSWindow
                 NotificationCenter.default.post(
                     name: WarrenDesktopCommand.openSettings,
                     object: request
+                )
+            }
+        }
+    }
+
+    /// macOS Services entry point ("New Warren Tab at Folder") declared in
+    /// `Support/Info.plist`. Accepts selected Finder folders, files, or plain
+    /// path strings and opens a fresh shell tab in the resolved Workspace.
+    @objc func openFolderService(
+        _ pasteboard: NSPasteboard,
+        userData: String?,
+        error: AutoreleasingUnsafeMutablePointer<NSString?>
+    ) {
+        var paths: [String] = []
+        if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [
+            .urlReadingFileURLsOnly: true,
+        ]) as? [URL] {
+            for url in urls where url.isFileURL {
+                let path = url.path.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !path.isEmpty {
+                    paths.append(path)
+                }
+            }
+        }
+        if paths.isEmpty, let raw = pasteboard.string(forType: .string) {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                paths.append(trimmed)
+            }
+        }
+        guard !paths.isEmpty else {
+            error.pointee = "No folder or file path was provided to Warren." as NSString
+            return
+        }
+        presentMainWindowIfNeeded()
+        NSApp.activate(ignoringOtherApps: true)
+        DispatchQueue.main.async {
+            for path in paths {
+                NotificationCenter.default.post(
+                    name: WarrenAppCommand.openTerminal,
+                    object: WarrenTerminalOpenRequest(filePath: path, newTab: true)
                 )
             }
         }
@@ -825,6 +867,14 @@ private final class WarrenAppDelegate: NSObject, NSApplicationDelegate, NSWindow
         newSessionItem.target = target
         newSessionItem.representedObject = WarrenDesktopCommand.newSession.rawValue
 
+        let openFolderItem = sessionMenu.addItem(
+            withTitle: "Open Folder…",
+            action: #selector(WarrenAppDelegate.postCommand(_:)),
+            keyEquivalent: "o"
+        )
+        openFolderItem.target = target
+        openFolderItem.representedObject = WarrenDesktopCommand.openFolder.rawValue
+
         let nextTabItem = sessionMenu.addItem(
             withTitle: "Next Tab",
             action: #selector(WarrenAppDelegate.postCommand(_:)),
@@ -873,6 +923,52 @@ private final class WarrenAppDelegate: NSObject, NSApplicationDelegate, NSWindow
         findItem.target = target
         findItem.keyEquivalentModifierMask = [.command]
         findItem.representedObject = WarrenDesktopCommand.findInTerminal.rawValue
+
+        sessionMenu.addItem(.separator())
+        let previousPromptItem = sessionMenu.addItem(
+            withTitle: "Previous Prompt",
+            action: #selector(WarrenAppDelegate.postCommand(_:)),
+            keyEquivalent: String(UnicodeScalar(NSUpArrowFunctionKey)!)
+        )
+        previousPromptItem.target = target
+        previousPromptItem.keyEquivalentModifierMask = [.command]
+        previousPromptItem.representedObject = WarrenDesktopCommand.jumpToPreviousPrompt.rawValue
+
+        let nextPromptItem = sessionMenu.addItem(
+            withTitle: "Next Prompt",
+            action: #selector(WarrenAppDelegate.postCommand(_:)),
+            keyEquivalent: String(UnicodeScalar(NSDownArrowFunctionKey)!)
+        )
+        nextPromptItem.target = target
+        nextPromptItem.keyEquivalentModifierMask = [.command]
+        nextPromptItem.representedObject = WarrenDesktopCommand.jumpToNextPrompt.rawValue
+
+        let copyLastOutputItem = sessionMenu.addItem(
+            withTitle: "Copy Last Command Output",
+            action: #selector(WarrenAppDelegate.postCommand(_:)),
+            keyEquivalent: "c"
+        )
+        copyLastOutputItem.target = target
+        copyLastOutputItem.keyEquivalentModifierMask = [.command, .shift]
+        copyLastOutputItem.representedObject = WarrenDesktopCommand.copyLastCommandOutput.rawValue
+
+        let commandHistoryItem = sessionMenu.addItem(
+            withTitle: "Command History…",
+            action: #selector(WarrenAppDelegate.postCommand(_:)),
+            keyEquivalent: "h"
+        )
+        commandHistoryItem.target = target
+        commandHistoryItem.keyEquivalentModifierMask = [.command, .shift]
+        commandHistoryItem.representedObject = WarrenDesktopCommand.showCommandHistory.rawValue
+
+        let sendToAgentItem = sessionMenu.addItem(
+            withTitle: "Send Last Command to Agent",
+            action: #selector(WarrenAppDelegate.postCommand(_:)),
+            keyEquivalent: "a"
+        )
+        sendToAgentItem.target = target
+        sendToAgentItem.keyEquivalentModifierMask = [.command, .shift]
+        sendToAgentItem.representedObject = WarrenDesktopCommand.sendLastCommandToAgent.rawValue
 
         sessionMenu.addItem(.separator())
         let sidebarItem = sessionMenu.addItem(
@@ -1094,6 +1190,11 @@ enum WarrenMenuScope {
         WarrenDesktopCommand.selectTab,
         WarrenDesktopCommand.commandPalette,
         WarrenDesktopCommand.findInTerminal,
+        WarrenDesktopCommand.jumpToPreviousPrompt,
+        WarrenDesktopCommand.jumpToNextPrompt,
+        WarrenDesktopCommand.copyLastCommandOutput,
+        WarrenDesktopCommand.showCommandHistory,
+        WarrenDesktopCommand.sendLastCommandToAgent,
         WarrenDesktopCommand.toggleSidebar,
         WarrenDesktopCommand.peekSidebar,
         WarrenDesktopCommand.toggleInspector,

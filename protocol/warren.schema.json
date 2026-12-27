@@ -568,6 +568,16 @@
           "resultRef": "api.SessionHistoryResult"
         },
         {
+          "method": "session.commands.list",
+          "paramsRef": "{session: string, limit?: number}",
+          "resultRef": "api.ShellCommandsListResult"
+        },
+        {
+          "method": "session.commands.output",
+          "paramsRef": "{session: string, commandId?: string}",
+          "resultRef": "api.ShellCommandOutputResult"
+        },
+        {
           "method": "session.handoff.status",
           "paramsRef": "api.HandoffStatusRequest",
           "resultRef": "api.HandoffStatus"
@@ -799,8 +809,13 @@
         },
         {
           "method": "workspace.create",
-          "paramsRef": "{...}",
+          "paramsRef": "{project?: string, branch?: string, task?: string, name?: string, path?: string, requestId?: string} (project+branch for git worktree, or path without project for directory workspace)",
           "resultRef": "api.WorkspaceCreateResult"
+        },
+        {
+          "method": "workspace.resolvePath",
+          "paramsRef": "{path: string}",
+          "resultRef": "api.WorkspaceResolvePathResult"
         },
         {
           "method": "workspace.remove",

@@ -376,7 +376,8 @@ func resourceCommand(args []string) error {
 		return fmt.Errorf("unsupported command: %s %s", resource, action)
 	}
 	request := normalizedParams(params, resource, action)
-	if resource == "project" && action == "add" {
+	if (resource == "project" && action == "add") ||
+		(resource == "workspace" && (action == "create" || action == "add") && stringValue(request, "path") != "") {
 		path, err := absoluteProjectPath(stringValue(request, "path"))
 		if err != nil {
 			return err

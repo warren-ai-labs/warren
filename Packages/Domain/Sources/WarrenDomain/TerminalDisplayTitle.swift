@@ -249,18 +249,18 @@ public enum WarrenAppearanceMode: String, CaseIterable, Sendable {
 /// Which colorway the app icon is drawn in. Every colorway is the same mark;
 /// only the tile and ink colors change. The sources live in `Assets/Brand`.
 public enum WarrenAppIconColorway: String, CaseIterable, Sendable {
-    /// Cream W and ember dot on a caramel-brown tile. The bundled icon.
-    case caramel
-    /// Cream W and ember dot on charcoal.
+    /// Silver metal W on a charcoal tile. The bundled icon.
     case charcoal
-    /// White W and dark dot on an ember tile.
+    /// Silver metal W on a caramel-brown tile.
+    case caramel
+    /// Ivory metal W on an ember tile.
     case ember
-    /// Near-black W and ember dot on warm white.
+    /// Graphite metal W on warm white.
     case paper
-    /// Ember W and dark dot on cream.
+    /// Copper metal W on cream.
     case cream
 
-    public static let defaultValue = Self.caramel
+    public static let defaultValue = Self.charcoal
 
     /// Tolerates an unwritten or hand-edited preference rather than trapping.
     public init(storedValue: String?) {
@@ -269,8 +269,8 @@ public enum WarrenAppIconColorway: String, CaseIterable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .caramel: "Caramel"
         case .charcoal: "Charcoal"
+        case .caramel: "Caramel"
         case .ember: "Ember"
         case .paper: "Paper"
         case .cream: "Cream"

@@ -26,6 +26,11 @@ private struct WarrenWorkspaceCreatorContext: Equatable {
     let taskID: TaskID?
 }
 
+private struct WarrenCommandHistoryTarget: Identifiable, Equatable {
+    let id: TerminalSessionID
+    let title: String
+}
+
 private enum WarrenEndpointScopedModalError: LocalizedError {
     case endpointChanged
 
@@ -42,6 +47,7 @@ struct WarrenCompositionRoot: View {
     @StateObject private var browserFocusModel = WarrenBrowserViewerFocusModel.shared
     @State private var surfaceManager: TerminalSurfaceManager
     @State private var isProjectImporterPresented = false
+    @State private var isFolderImporterPresented = false
     @State private var supersetImportPreview: SupersetImportPreview?
     @State private var isSupersetImporting = false
     @State private var workspaceCreatorContext: WarrenWorkspaceCreatorContext?
@@ -54,6 +60,7 @@ struct WarrenCompositionRoot: View {
     @State private var worktreeImportLoading = false
     @State private var terminalSearchPresented = false
     @State private var terminalSearchSessionID: TerminalSessionID?
+    @State private var commandHistoryTarget: WarrenCommandHistoryTarget?
     @State private var updateStatus: WarrenDesktopUpdateStatus = .none
     @StateObject private var presentation = WarrenPresentationCoordinator()
     @ObservedObject private var diskImagePrompt = WarrenDiskImagePrompt.shared
@@ -432,12 +439,24 @@ struct WarrenCompositionRoot: View {
             onCompletion: importProject
         )
         .modifier(WarrenProjectFileDialogLabels())
+        .background {
+            Color.clear
+                .fileImporter(
+                    isPresented: $isFolderImporterPresented,
+                    allowedContentTypes: [.folder],
+                    allowsMultipleSelection: false,
+                    onCompletion: importDirectoryWorkspace
+                )
+        }
         .onReceive(NotificationCenter.default.publisher(for: WebCommand.copyLocalURL)) { _ in
             guard selectedEndpointCapabilities.canCopyLocalWebURL else { return }
             remoteModel.copyLocalWebURL()
         }
         .onReceive(remoteModel.agentCompletionEvents) { event in
             handleAgentCompletion(event)
+        }
+        .onReceive(remoteModel.shellCommandCompletionEvents) { completion in
+            handleShellCommandCompletion(completion)
         }
         .modifier(WarrenAttentionAlertsModifier(model: remoteModel) { handle(.openSession($0)) })
         .onReceive(NotificationCenter.default.publisher(for: WarrenAppCommand.openTerminal)) { note in
@@ -450,6 +469,36 @@ struct WarrenCompositionRoot: View {
             NSApp.keyWindow?.makeFirstResponder(nil)
             terminalSearchSessionID = remoteModel.focusedTerminalSessionID
             terminalSearchPresented = terminalSearchSessionID != nil
+        }
+        .onReceive(NotificationCenter.default.publisher(for: WarrenDesktopCommand.jumpToPreviousPrompt)) { _ in
+            guard let sessionID = remoteModel.focusedTerminalSessionID else { return }
+            surfaceManager.surface(for: sessionID)?.jumpToPreviousPrompt()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: WarrenDesktopCommand.jumpToNextPrompt)) { _ in
+            guard let sessionID = remoteModel.focusedTerminalSessionID else { return }
+            surfaceManager.surface(for: sessionID)?.jumpToNextPrompt()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: WarrenDesktopCommand.copyLastCommandOutput)) { _ in
+            guard let sessionID = remoteModel.focusedTerminalSessionID else { return }
+            remoteModel.copyShellCommandOutput(sessionID: sessionID)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: WarrenDesktopCommand.showCommandHistory)) { _ in
+            guard let sessionID = remoteModel.focusedTerminalSessionID else { return }
+            NSApp.keyWindow?.makeFirstResponder(nil)
+            let title = activeProjection.tabs.first(where: { $0.sessionID == sessionID })?.title ?? "Shell"
+            commandHistoryTarget = WarrenCommandHistoryTarget(id: sessionID, title: title)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: WarrenDesktopCommand.sendLastCommandToAgent)) { _ in
+            guard let sessionID = remoteModel.focusedTerminalSessionID else { return }
+            remoteModel.sendShellCommandOutputToAgent(sessionID: sessionID)
+        }
+        .sheet(item: $commandHistoryTarget) { target in
+            WarrenShellCommandHistorySheet(
+                sessionID: target.id,
+                sessionTitle: target.title,
+                model: remoteModel,
+                onDismiss: { commandHistoryTarget = nil }
+            )
         }
         .onReceive(NotificationCenter.default.publisher(for: WarrenAppPresentation.message)) { note in
             guard let message = note.object as? WarrenAppMessage else { return }
@@ -553,6 +602,7 @@ struct WarrenCompositionRoot: View {
             // instead of allowing a later confirmation to target a different
             // Host with a colliding UUID.
             workspaceCreatorContext = nil
+            commandHistoryTarget = nil
             dismissSetupScript()
             dismissWorktreeImport()
             if !selectedEndpointCapabilities.canAddProject {
@@ -599,6 +649,7 @@ struct WarrenCompositionRoot: View {
             || (setupScriptProjectID != nil && setupScriptEndpointID == selectedEndpointID)
             || (worktreeImportProjectID != nil && worktreeImportEndpointID == selectedEndpointID)
             || terminalSearchPresented
+            || commandHistoryTarget != nil
     }
 
     @ViewBuilder
@@ -731,6 +782,12 @@ struct WarrenCompositionRoot: View {
         if action == .addProject {
             if selectedEndpointCapabilities.canAddProject {
                 isProjectImporterPresented = true
+            }
+        } else if action == .openFolder {
+            if selectedEndpointCapabilities.canAddProject {
+                isFolderImporterPresented = true
+            } else {
+                remoteModel.perform(action)
             }
         } else if action == .importSuperset {
             if selectedEndpointCapabilities.canImportSuperset {
@@ -940,6 +997,15 @@ struct WarrenCompositionRoot: View {
             activeProjection.tabs.first(where: { $0.id == tabID })?.sessionID
         }
         guard !NSApp.isActive || selectedSessionID != event.sessionID else { return }
+        WarrenDesktopNotificationSound.playAgentCompletionSoundIfEnabled()
+    }
+
+    private func handleShellCommandCompletion(_ completion: WarrenDesktopLongCommandCompletion) {
+        let selectedSessionID = activeNavigation.selectedTabID.flatMap { tabID in
+            activeProjection.tabs.first(where: { $0.id == tabID })?.sessionID
+        }
+        guard !NSApp.isActive || selectedSessionID != completion.sessionID else { return }
+        WarrenAttentionNotifier.shared.postShellCommandCompletion(completion)
         WarrenDesktopNotificationSound.playAgentCompletionSoundIfEnabled()
     }
 
@@ -1496,6 +1562,24 @@ struct WarrenCompositionRoot: View {
                     if hasScopedAccess { folder.stopAccessingSecurityScopedResource() }
                 }
                 await remoteModel.addProject(folder)
+            }
+        case .failure(let error):
+            remoteModel.report(error)
+        }
+    }
+
+    private func importDirectoryWorkspace(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            guard let folder = urls.first else { return }
+            Task {
+                let hasScopedAccess = folder.startAccessingSecurityScopedResource()
+                defer {
+                    if hasScopedAccess { folder.stopAccessingSecurityScopedResource() }
+                }
+                if let workspaceID = await remoteModel.openDirectoryWorkspace(folder) {
+                    handle(.openWorkspace(workspaceID))
+                }
             }
         case .failure(let error):
             remoteModel.report(error)

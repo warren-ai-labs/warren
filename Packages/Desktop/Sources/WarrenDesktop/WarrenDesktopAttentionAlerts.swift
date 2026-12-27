@@ -68,7 +68,7 @@ public enum WarrenDesktopAttentionAlerts {
                 guard let workspace = session.workspaceID.flatMap({ projection.workspace(id: $0) }) else {
                     return ""
                 }
-                let project = projection.projectGroup(id: workspace.projectID)?.project.name
+                let project = workspace.projectID.flatMap { projection.projectGroup(id: $0)?.project.name }
                 let branch = workspace.branch?.isEmpty == false ? workspace.branch : workspace.name
                 return [project, branch].compactMap { $0 }.joined(separator: " \u{00B7} ")
             }

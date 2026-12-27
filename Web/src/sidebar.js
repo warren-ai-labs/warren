@@ -126,6 +126,7 @@ export function matchesFeedQuery(item, rawQuery = "") {
     item.title,
     item.project?.name,
     item.workspace?.name,
+    item.workspace?.path,
     item.workspace?.branch,
     item.provider,
   ];
@@ -161,7 +162,9 @@ export function buildFeedItems(
     const isStopped = Boolean(session.lifecycle && session.lifecycle !== "running");
     const isSelected = Boolean(activeSessionID && session.id === activeSessionID);
     const title = terminalTabTitle(session, workspace || {});
-    const branch = workspace?.branch || workspace?.name || "main";
+    const isDirectoryWorkspace = workspace?.kind === "directory" || (workspace && !workspace.project);
+    const branch = workspace?.branch
+      || (isDirectoryWorkspace ? (workspace.path || workspace.name || "") : (workspace?.name || "main"));
     const provider = sessionProvider(session);
     const statusKind = feedStatusKind(session, workspace);
     const acknowledgedLifecycle = acknowledgments[session.id] ?? null;
@@ -206,12 +209,15 @@ export function buildFeedItems(
   for (const workspace of catalog?.workspaces || []) {
     if (liveWorkspaceIDs.has(workspace.id)) continue;
     const project = projectsByID.get(workspace.project) || null;
+    const isDirectoryWorkspace = workspace.kind === "directory" || !workspace.project;
+    const label = workspace.branch
+      || (isDirectoryWorkspace ? (workspace.name || workspace.path || "") : (workspace.name || "main"));
     const item = {
       id: workspace.id,
       workspace,
       project,
-      title: workspace.branch || workspace.name || "main",
-      branch: workspace.branch || workspace.name || "main",
+      title: label,
+      branch: label,
       isSelected: Boolean(activeWorkspaceID && workspace.id === activeWorkspaceID && !activeSessionID),
       sortTime: parseTimestamp(workspace.lastActiveAt) ?? parseTimestamp(workspace.createdAt) ?? 0,
     };

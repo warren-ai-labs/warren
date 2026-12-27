@@ -163,7 +163,7 @@ func requiredPositionals(resource, action string) []string {
 	case "project.remove", "project.delete", "project.rename", "project.pin", "project.move":
 		return []string{"PROJECT_ID"}
 	case "workspace.create", "workspace.add":
-		return []string{"PROJECT_ID"}
+		return nil
 	case "workspace.remove", "workspace.delete", "workspace.rename", "workspace.pin", "workspace.move":
 		return []string{"WORKSPACE_ID"}
 	case "session.remove", "session.delete", "session.kill", "session.rename", "session.pin", "session.move",
@@ -211,8 +211,13 @@ func missingRequiredFlag(resource, action string, params map[string]any) string 
 			return "--title TITLE"
 		}
 	case "workspace.create", "workspace.add":
-		if stringValue(params, "branch") == "" {
-			return "--branch BRANCH"
+		hasProject := len(positionals(params)) > 0 || stringValue(params, "project") != ""
+		if hasProject {
+			if stringValue(params, "branch") == "" {
+				return "--branch BRANCH"
+			}
+		} else if stringValue(params, "path") == "" {
+			return "PROJECT_ID --branch BRANCH or --path PATH"
 		}
 	case "pane.rename":
 		if stringValue(params, "name") == "" {
@@ -309,6 +314,8 @@ var bareBooleanFlags = map[string]bool{
 	"raw":                   true,
 	"share":                 true,
 	"open":                  true,
+	"new-tab":               true,
+	"headless":              true,
 	"terminal":              true,
 	"text":                  true,
 	"text-only":             true,

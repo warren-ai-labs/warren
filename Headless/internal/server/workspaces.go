@@ -51,6 +51,10 @@ func (s *Service) createWorkspace(
 	if err != nil {
 		return api.WorkspaceCreateResult{}, err
 	}
+	projectID = strings.TrimSpace(projectID)
+	if projectID == "" {
+		return s.createDirectoryWorkspace(taskID, name, path, requestID)
+	}
 	branch = strings.TrimSpace(branch)
 	if branch == "" {
 		return api.WorkspaceCreateResult{}, errors.New("branch is required")
@@ -192,6 +196,85 @@ func (s *Service) createWorkspace(
 	}
 	s.invalidateMerge()
 	return api.WorkspaceCreateResult{Workspace: workspace, Created: true, GitWorktree: gitCreated}, nil
+}
+
+func (s *Service) CreateDirectoryWorkspace(path, name, taskID, requestID string) (api.WorkspaceCreateResult, error) {
+	result, err := s.createWorkspace("", taskID, "", name, path, requestID, false, nil)
+	return withoutWorkspaceCreationMetadata(result), err
+}
+
+func (s *Service) createDirectoryWorkspace(
+	taskID, name, path, requestID string,
+) (api.WorkspaceCreateResult, error) {
+	rawPath := strings.TrimSpace(path)
+	if rawPath == "" {
+		return api.WorkspaceCreateResult{}, errors.New("path is required when project is omitted")
+	}
+	resolved, err := filepath.Abs(expandHome(rawPath))
+	if err != nil {
+		return api.WorkspaceCreateResult{}, fmt.Errorf("resolve directory path: %w", err)
+	}
+	resolved = filepath.Clean(resolved)
+	info, err := os.Stat(resolved)
+	if err != nil || !info.IsDir() {
+		return api.WorkspaceCreateResult{}, fmt.Errorf("workspace path is not a directory: %s", resolved)
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = directoryWorkspaceDefaultName(resolved)
+	}
+	requestHash := ""
+	if requestID != "" {
+		requestHash = creationRequestHash("workspace.create", "", taskID, "", name, resolved, "false", "null")
+	}
+
+	dirLock := s.projectLifecycleLock("directory")
+	dirLock.Lock()
+	defer dirLock.Unlock()
+
+	state := s.Store.Snapshot()
+	if replay, found, err := workspaceCreationReplay(&state, requestID, requestHash); err != nil {
+		return api.WorkspaceCreateResult{}, err
+	} else if found {
+		return replay, nil
+	}
+	if err := taskExists(&state, taskID); err != nil {
+		return api.WorkspaceCreateResult{}, err
+	}
+	for _, existing := range state.Workspaces {
+		if existing.ProjectID == "" && samePath(existing.Path, resolved) {
+			return api.WorkspaceCreateResult{Workspace: existing, Created: false}, nil
+		}
+	}
+	workspace := api.Workspace{
+		ID:                  store.NewID(),
+		ProjectID:           "",
+		TaskID:              taskID,
+		Name:                name,
+		Path:                resolved,
+		Branch:              "",
+		Kind:                "directory",
+		CreationRequestID:   requestID,
+		CreationRequestHash: requestHash,
+		CreatedAt:           time.Now().UTC(),
+	}
+	if replay, found, err := s.insertWorkspaceForCreation(&workspace); err != nil {
+		return api.WorkspaceCreateResult{}, err
+	} else if found {
+		return replay, nil
+	}
+	return api.WorkspaceCreateResult{Workspace: workspace, Created: true}, nil
+}
+
+func directoryWorkspaceDefaultName(cleanPath string) string {
+	if home, err := os.UserHomeDir(); err == nil && home != "" && samePath(cleanPath, home) {
+		return "~"
+	}
+	base := filepath.Base(cleanPath)
+	if base == "" || base == "." || base == string(filepath.Separator) {
+		return cleanPath
+	}
+	return base
 }
 
 func (s *Service) runSetupScript(project api.Project, workspace api.Workspace, setupArgs []string) error {

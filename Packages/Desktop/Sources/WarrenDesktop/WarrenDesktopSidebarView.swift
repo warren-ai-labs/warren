@@ -221,7 +221,7 @@ struct WarrenDesktopSidebar: View {
         case .project(let projectID):
             return projection.firstWorkspace(in: projectID)?.id
         case nil:
-            return projection.groups.first?.workspaces.first?.id
+            return projection.firstWorkspace?.id
         }
     }
 
@@ -254,6 +254,23 @@ struct WarrenDesktopSidebar: View {
                         }
                     }
                 }
+                for workspace in host.standaloneWorkspaces {
+                    let sessions = host.activeSessionsByWorkspaceID[workspace.id] ?? []
+                    for session in sessions {
+                        let isSelected = isCurrentHost
+                            && session.tabID != nil
+                            && session.tabID == selectedTabID
+                        result.append(WarrenDesktopSidebarFeedItem(
+                            id: "\(host.endpointID).\(session.id.description)",
+                            endpointID: host.endpointID,
+                            project: nil,
+                            workspace: workspace,
+                            session: session,
+                            isSelected: isSelected,
+                            isMultiHost: true
+                        ))
+                    }
+                }
             }
         } else {
             for group in projection.groups {
@@ -271,6 +288,21 @@ struct WarrenDesktopSidebar: View {
                             isMultiHost: false
                         ))
                     }
+                }
+            }
+            for workspace in projection.standaloneWorkspaces {
+                let sessions = projection.listedSessionsByWorkspaceID[workspace.id] ?? []
+                for session in sessions {
+                    let isSelected = session.tabID != nil && session.tabID == selectedTabID
+                    result.append(WarrenDesktopSidebarFeedItem(
+                        id: "\(activeEndpointID).\(session.id.description)",
+                        endpointID: activeEndpointID,
+                        project: nil,
+                        workspace: workspace,
+                        session: session,
+                        isSelected: isSelected,
+                        isMultiHost: false
+                    ))
                 }
             }
         }
@@ -300,6 +332,23 @@ struct WarrenDesktopSidebar: View {
                         ))
                     }
                 }
+                for workspace in host.standaloneWorkspaces {
+                    let sessions = host.activeSessionsByWorkspaceID[workspace.id] ?? []
+                    guard sessions.isEmpty else { continue }
+                    let isSelected = sidebarResourceSelection
+                        == .workspace(WarrenDesktopHostResourceRef(
+                            endpointID: host.endpointID,
+                            id: workspace.id
+                        ))
+                    result.append(WarrenDesktopSidebarIdleItem(
+                        id: "\(host.endpointID).idle.\(workspace.id.description)",
+                        endpointID: host.endpointID,
+                        project: nil,
+                        workspace: workspace,
+                        isSelected: isSelected,
+                        isMultiHost: true
+                    ))
+                }
             }
         } else {
             for group in projection.groups {
@@ -316,6 +365,19 @@ struct WarrenDesktopSidebar: View {
                         isMultiHost: false
                     ))
                 }
+            }
+            for workspace in projection.standaloneWorkspaces {
+                let sessions = projection.listedSessionsByWorkspaceID[workspace.id] ?? []
+                guard sessions.isEmpty else { continue }
+                let isSelected = selection == .workspace(workspace.id)
+                result.append(WarrenDesktopSidebarIdleItem(
+                    id: "\(activeEndpointID).idle.\(workspace.id.description)",
+                    endpointID: activeEndpointID,
+                    project: nil,
+                    workspace: workspace,
+                    isSelected: isSelected,
+                    isMultiHost: false
+                ))
             }
         }
         return result

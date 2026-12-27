@@ -77,7 +77,7 @@ func backfillActivity(state *api.State) bool {
 			workspace.LastActivityAt = &stamp
 			changed = true
 		}
-		if earliest, ok := earliestRunningByWorkspace[workspace.ID]; ok {
+		if earliest, ok := earliestRunningByWorkspace[workspace.ID]; ok && workspace.ProjectID != "" {
 			if current, seen := earliestRunningByProject[workspace.ProjectID]; !seen || earliest.Before(current) {
 				earliestRunningByProject[workspace.ProjectID] = earliest
 			}
@@ -128,7 +128,7 @@ func runningProjects(state *api.State) map[string]bool {
 		if session.Lifecycle != "running" || session.WorkspaceID == "" {
 			continue
 		}
-		if projectID, ok := projectByWorkspace[session.WorkspaceID]; ok {
+		if projectID, ok := projectByWorkspace[session.WorkspaceID]; ok && projectID != "" {
 			running[projectID] = true
 		}
 	}
